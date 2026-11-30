@@ -114,6 +114,11 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .envivo-header p{font-size:.82rem;color:var(--text2);margin-top:4px}
 .btn-crear-rep{padding:14px 28px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:10px;color:#fff;cursor:pointer;font-family:'Poppins',sans-serif;font-weight:700;font-size:.9rem;display:flex;align-items:center;gap:8px;margin:0 auto;transition:all .2s}
 .btn-crear-rep:hover{transform:translateY(-1px)}
+#rep-toolbar{display:none;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+#rep-toolbar .btn-crear-rep{margin:0}
+.rep-vista-tabs{display:flex;gap:3px;background:var(--bg3);border:1px solid var(--border);padding:3px;border-radius:10px;margin-left:auto}
+.rep-vista-tab{padding:7px 16px;border:none;border-radius:8px;background:transparent;color:var(--text2);cursor:pointer;font-family:'Poppins',sans-serif;font-weight:600;font-size:.78rem;transition:all .15s;white-space:nowrap}
+.rep-vista-tab.active{background:var(--accent);color:#fff}
 .rep-item{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;align-items:center;gap:14px;cursor:pointer;transition:all .15s}
 .rep-item:hover{border-color:var(--accent)}
 .rep-tile-grid{width:69px;height:69px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;border-radius:9px;overflow:hidden;background:var(--bg3);flex-shrink:0}
@@ -1237,15 +1242,20 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
   <div class="demo-rep-card" id="demo-rep-card"></div>
   <p style="text-align:center;font-size:.82rem;color:var(--text2);margin-top:8px">Únete a una organización para gestionar repertorios en vivo.</p>
 </div>
+    <div id="rep-toolbar">
+      <button class="btn-crear-rep solo-admin cuenta-solo-admin-oculto" onclick="abrirModalRepertorio()">＋ Crear Repertorio</button>
+      <div class="rep-vista-tabs">
+        <button type="button" class="rep-vista-tab active" id="rep-vista-tab-actuales" onclick="cambiarVistaRepertorios('actuales')">Actuales</button>
+        <button type="button" class="rep-vista-tab" id="rep-vista-tab-anteriores" onclick="cambiarVistaRepertorios('anteriores')">Anteriores</button>
+      </div>
+    </div>
     <div id="rep-empty" style="text-align:center;padding:10px 0">
       <div class="empty-state" style="margin-bottom:20px">
         <div class="es-icon"><svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><g transform="translate(0,512)scale(0.1,-0.1)" fill="currentColor"><path d="M1089 4827c-56-37-79-95-79-204l0-93-118 0c-202 0-318-44-443-169-86-86-140-179-164-286-23-98-23-3051 0-3141 52-203 200-361 405-430 52-18 99-19 832-19 769 0 777 0 804 21 53 39 69 71 69 134 0 63-16 95-69 134-27 21-39 21-784 26-845 6-793 1-869 77-21 21-48 57-58 78-19 39-20 69-23 1063l-2 1022 1969 0 1970 0 3-262c3-256 4-264 27-301 31-51 91-81 149-74 50 5 87 29 120 77 22 33 22 37 22 374 1 918-1 1161-11 1209-6 29-29 90-50 136-31 67-54 98-116 160-127 127-243 171-444 171l-117 0-4 103c-4 116-20 156-78 194-63 43-167 23-213-41-19-26-23-48-27-141l-5-110-532-3-531-2-4 109c-2 92-6 114-24 138-73 98-195 98-268 0-18-24-22-46-24-138l-4-109-531 2-532 3-5 110c-4 93-8 115-27 141-46 64-149 84-214 41zm-79-699c0-110 12-149 59-191 54-49 106-56 169-25 76 37 92 71 92 194l0 104 535 0 535 0 0-95c0-76 4-104 20-134 57-113 223-113 280 0 16 30 20 58 20 134l0 95 535 0 535 0 0-104c0-123 16-157 92-194 63-31 115-24 169 25 47 42 59 81 59 191l0 82 108 0c128 0 186-22 245-90 64-75 67-96 67-447l0-313-1970 0-1970 0 0 313c0 351 3 372 67 447 59 68 117 90 246 90l107 0 0-82zM3472 2595c-163-30-363-117-492-214-84-63-214-199-269-280-64-94-137-253-167-366-35-132-44-355-21-490 41-233 144-438 306-608 228-240 523-367 852-367 192 0 355 38 524 123 276 138 491 387 589 682 75 229 75 504 0 730-35 105-112 254-173 335-62 82-198 214-276 267-134 90-308 161-463 188-103 18-310 18-410 0zm378-319c167-35 308-112 431-235 167-168 249-364 249-601 0-237-82-433-249-601-167-166-364-248-597-249-180 0-329 44-474 141-189 127-319 318-366 539-18 84-18 256 0 340 70 331 329 592 661 665 80 18 264 18 345 1zM3615 2066c-37-17-70-52-84-89-17-45-14-499 3-542 19-45 301-382 335-399 69-36 134-27 188 26 42 40 58 94 43 147-12 44-17 52-155 216l-100 120-5 217c-5 236-7 242-72 291-34 25-113 32-153 13z"/></g></svg></div>
         <p id="rep-empty-msg">No hay repertorios creados</p>
       </div>
-      <button class="btn-crear-rep solo-admin cuenta-solo-admin-oculto" onclick="abrirModalRepertorio()">＋ Crear Repertorio</button>
     </div>
     <div id="rep-list" style="display:none">
-      <button class="btn-crear-rep solo-admin cuenta-solo-admin-oculto" onclick="abrirModalRepertorio()" style="margin-bottom:20px">＋ Crear Repertorio</button>
       <div id="rep-items"></div>
     </div>
   </div>
@@ -2702,7 +2712,7 @@ function renderOrgs() {
           </div>
         </div>
       </div>` : ''
-    d.innerHTML = `<div class="org-avatar">${o.nombre.charAt(0).toUpperCase()}</div><div style="flex:1"><div class="org-name">${o.nombre}${o.codigo ? ' <span style="font-size:.72rem;font-weight:600;color:var(--text2);background:var(--bg3);border-radius:6px;padding:1px 7px;margin-left:4px;letter-spacing:.5px" title="Código de la organización">#${o.codigo}</span>' : ''}</div><div class="org-rol">${o.rol === 'administrador' ? 'Administrador' : 'Participante'}</div></div>${o.activa ? '<div class="org-check">✓</div>' : ''}${orgMenuBtn}`
+    d.innerHTML = `<div class="org-avatar">${o.nombre.charAt(0).toUpperCase()}</div><div style="flex:1"><div class="org-name">${o.nombre}${o.codigo ? ' <span style="font-size:.72rem;font-weight:600;color:var(--text2);background:var(--bg3);border-radius:6px;padding:1px 7px;margin-left:4px;letter-spacing:.5px" title="Código de la organización">#' + o.codigo + '</span>' : ''}</div><div class="org-rol">${o.rol === 'administrador' ? 'Administrador' : 'Participante'}</div></div>${o.activa ? '<div class="org-check">✓</div>' : ''}${orgMenuBtn}`
     d.onclick = () => seleccionarOrg(i)
     lista.appendChild(d)
   })
@@ -4121,6 +4131,7 @@ function mostrarCargandoEnVivo(si) {
     document.getElementById('envivo-demo').style.display = 'none'
     document.getElementById('rep-empty').style.display = 'none'
     document.getElementById('rep-list').style.display = 'none'
+    document.getElementById('rep-toolbar').style.display = 'none'
   }
 }
 
@@ -4138,6 +4149,7 @@ async function cargarRepertorios() {
     document.getElementById('envivo-demo').style.display = 'block'
     document.getElementById('rep-empty').style.display = 'none'
     document.getElementById('rep-list').style.display = 'none'
+    document.getElementById('rep-toolbar').style.display = 'none'
     await renderRepDemoCard()
     return
   }
@@ -4147,6 +4159,7 @@ async function cargarRepertorios() {
   if (!orgActivo) {
     mostrarCargandoEnVivo(false)
     document.getElementById('rep-empty').style.display = 'block'
+    document.getElementById('rep-toolbar').style.display = 'flex'
     return
   }
 
@@ -4188,12 +4201,64 @@ async function cargarRepertorios() {
   renderRepertorios()
 }
 
+// ─── VISTA ACTUALES / ANTERIORES ───
+// Un repertorio es "actual" mientras su fecha (la del calendario, no el título)
+// sea hoy o una fecha futura, o si no tiene fecha asignada. En cuanto esa fecha
+// queda en el pasado, se va solo a "Anteriores" sin que nadie lo borre ni lo mueva.
+var repVistaActual = 'actuales'
+
+function repFechaHoyStr() {
+  var d = new Date()
+  var mm = String(d.getMonth() + 1).padStart(2, '0')
+  var dd = String(d.getDate()).padStart(2, '0')
+  return d.getFullYear() + '-' + mm + '-' + dd
+}
+
+function repEsActual(rep) {
+  return !rep.fecha || rep.fecha >= repFechaHoyStr()
+}
+
+window.cambiarVistaRepertorios = function(v) {
+  if (repVistaActual === v) return
+  repVistaActual = v
+  var tA = document.getElementById('rep-vista-tab-actuales')
+  var tP = document.getElementById('rep-vista-tab-anteriores')
+  if (tA) tA.classList.toggle('active', v === 'actuales')
+  if (tP) tP.classList.toggle('active', v === 'anteriores')
+  renderRepertorios()
+}
+
 // ─── RENDER LISTA REPERTORIOS ───
 function renderRepertorios() {
-  if (repertoriosCache.length === 0) {
+  var toolbar = document.getElementById('rep-toolbar')
+  if (toolbar) toolbar.style.display = 'flex'
+
+  var lista = repertoriosCache.filter(function(r) {
+    return repVistaActual === 'actuales' ? repEsActual(r) : !repEsActual(r)
+  })
+  lista.sort(function(a, b) {
+    var fa = a.fecha || ''
+    var fb = b.fecha || ''
+    if (repVistaActual === 'actuales') {
+      if (!fa) return -1
+      if (!fb) return 1
+      return fa < fb ? -1 : (fa > fb ? 1 : 0)
+    }
+    return fa < fb ? 1 : (fa > fb ? -1 : 0)
+  })
+
+  if (lista.length === 0) {
     var esAdmin = !!(orgs.find(function(o){ return o.activa }) && orgs.find(function(o){ return o.activa }).rol === 'administrador')
     var msgEl = document.getElementById('rep-empty-msg')
-    if (msgEl) msgEl.textContent = esAdmin ? 'No hay repertorios creados' : 'El administrador aún no ha creado repertorios'
+    if (msgEl) {
+      if (repertoriosCache.length === 0) {
+        msgEl.textContent = esAdmin ? 'No hay repertorios creados' : 'El administrador aún no ha creado repertorios'
+      } else if (repVistaActual === 'anteriores') {
+        msgEl.textContent = 'No hay repertorios anteriores'
+      } else {
+        msgEl.textContent = 'No hay repertorios actuales'
+      }
+    }
     document.getElementById('rep-empty').style.display = 'block'
     document.getElementById('rep-list').style.display = 'none'
     return
@@ -4205,7 +4270,7 @@ function renderRepertorios() {
   var orgActivo = orgs.find(function(o){ return o.activa })
   var esAdmin = !!(orgActivo && orgActivo.rol === 'administrador')
 
-  repertoriosCache.forEach((rep) => {
+  lista.forEach((rep) => {
     const fecha = rep.fecha
       ? new Date(rep.fecha + 'T12:00:00').toLocaleDateString('es-CL', {day:'numeric', month:'short', year:'numeric'})
       : 'Sin fecha'
