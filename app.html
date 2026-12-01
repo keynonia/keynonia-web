@@ -3326,6 +3326,92 @@ window.editarCancion = function() {
   window.location.href = 'editor.html?edit=' + songDropdownId
 }
 
+// ─── AÑADIR A REPERTORIO (desde el menú ⋯ de Mis Canciones) ───
+var repCrearDesdeCancionId = null
+
+window.abrirAnadirARepertorio = async function() {
+  if (!songDropdownId) return
+  var menu = document.getElementById('song-dropdown-menu')
+  if (menu) menu.classList.remove('active')
+
+  var lista = document.getElementById('anadir-rep-lista')
+  lista.innerHTML = '<div class="notif-vacio">Cargando…</div>'
+  abrirModal('modal-anadir-repertorio')
+
+  var orgActivo = orgs.find(function(o){ return o.activa })
+  if (!orgActivo) { lista.innerHTML = '<div class="notif-vacio">No se encontró tu organización.</div>'; return }
+
+  const { data, error } = await supabase
+    .from('repertorios')
+    .select('id, titulo, fecha')
+    .eq('organizacion_id', orgActivo.id)
+
+  if (error) { lista.innerHTML = '<div class="notif-vacio">Error al cargar repertorios.</div>'; return }
+
+  var hoy = repFechaHoyStr()
+  var actuales = (data || []).filter(function(r){ return !r.fecha || r.fecha >= hoy })
+  actuales.sort(function(a, b) {
+    var fa = a.fecha || '', fb = b.fecha || ''
+    if (!fa) return -1
+    if (!fb) return 1
+    return fa < fb ? -1 : (fa > fb ? 1 : 0)
+  })
+
+  if (actuales.length === 0) {
+    lista.innerHTML = '<div class="notif-vacio">No tienes repertorios actuales. Crea uno nuevo abajo.</div>'
+    return
+  }
+
+  lista.innerHTML = actuales.map(function(r) {
+    var fechaTxt = r.fecha ? new Date(r.fecha + 'T12:00:00').toLocaleDateString('es-CL', {day:'numeric', month:'short'}) : 'Sin fecha'
+    return '<div class="notif-fila" onclick="agregarCancionARepertorioExistente(\'' + r.id + '\')">' +
+      '<span class="notif-nombre">' + esc(r.titulo) + '</span>' +
+      '<span class="notif-tipo">' + fechaTxt + '</span>' +
+    '</div>'
+  }).join('')
+}
+
+window.agregarCancionARepertorioExistente = async function(repertorioId) {
+  var cancionId = songDropdownId
+  if (!cancionId) return
+  cerrarModal('modal-anadir-repertorio')
+
+  const { data: existentes } = await supabase
+    .from('repertorio_canciones')
+    .select('id')
+    .eq('repertorio_id', repertorioId)
+    .eq('cancion_id', cancionId)
+
+  if (existentes && existentes.length > 0) {
+    showToast('Esa canción ya está en ese repertorio', '#e74c3c')
+    songDropdownId = null
+    return
+  }
+
+  const { count } = await supabase
+    .from('repertorio_canciones')
+    .select('id', { count: 'exact', head: true })
+    .eq('repertorio_id', repertorioId)
+
+  const { error } = await supabase.from('repertorio_canciones').insert({
+    repertorio_id: repertorioId,
+    cancion_id: cancionId,
+    orden: count || 0
+  })
+
+  songDropdownId = null
+  if (error) { showToast('Error al agregar: ' + error.message, '#e74c3c'); return }
+  showToast('✓ Canción agregada al repertorio')
+}
+
+window.crearRepertorioDesdeCancion = function() {
+  var cancionId = songDropdownId
+  if (!cancionId) return
+  cerrarModal('modal-anadir-repertorio')
+  abrirModalRepertorio()
+  repCrearDesdeCancionId = cancionId
+}
+
 // ═══ Menú catálogo global (Cuenta Maestra) ═══
 var catalogoDropdownId = null
 var catalogoDropdownTitulo = ''
@@ -3991,6 +4077,7 @@ var repEditandoId = null
 // ─── MODAL CREAR / EDITAR REPERTORIO ───
 window.abrirModalRepertorio = function() {
   repEditandoId = null
+  repCrearDesdeCancionId = null
   document.getElementById('modal-rep-titulo-txt').textContent = 'Nuevo Repertorio'
   document.getElementById('rep-guardar-btn').textContent = 'Crear Repertorio'
   document.getElementById('rep-titulo').value = ''
@@ -4059,14 +4146,14 @@ window.crearRepertorio = async function() {
   var orgActivo = orgs.find(function(o){ return o.activa })
   if (!orgActivo) { alert('No se encontró tu organización.'); return }
 
-  const { error } = await supabase.from('repertorios').insert({
+  const { data: nuevoRep, error } = await supabase.from('repertorios').insert({
     organizacion_id: orgActivo.id,
     titulo: titulo,
     fecha: fecha || null,
     horario: horario || null,
     descripcion: descripcion || null,
     creado_por: currentUser.id
-  })
+  }).select('id').single()
 
   if (error) { showToast('Error al crear repertorio: ' + error.message, '#e74c3c'); return }
 
@@ -4074,6 +4161,21 @@ window.crearRepertorio = async function() {
   document.getElementById('rep-titulo').value=''
   document.getElementById('rep-horario').value=''
   document.getElementById('rep-descripcion').value=''
+
+  // Si este repertorio se creó desde "Añadir a Repertorio" de una canción
+  // (botón "Crear Nuevo Repertorio"), esa canción se agrega automáticamente.
+  if (repCrearDesdeCancionId && nuevoRep) {
+    var cancionParaAgregar = repCrearDesdeCancionId
+    repCrearDesdeCancionId = null
+    const { error: errAgregar } = await supabase.from('repertorio_canciones').insert({
+      repertorio_id: nuevoRep.id,
+      cancion_id: cancionParaAgregar,
+      orden: 0
+    })
+    if (errAgregar) showToast('Repertorio creado, pero hubo un error al agregar la canción: ' + errAgregar.message, '#e74c3c')
+    else showToast('✓ Repertorio creado y canción agregada')
+  }
+
   await cargarRepertorios()
 }
 
@@ -11535,9 +11637,28 @@ aplicarNavegacionPendiente()
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
     Editar
   </div>
+  <div class="dropdown-item" onclick="abrirAnadirARepertorio()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M21 8h-6M18 5v6"/></svg>
+    Añadir a Repertorio
+  </div>
   <div class="dropdown-item danger" onclick="abrirConfirmarEliminarCancion()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
     Eliminar
+  </div>
+</div>
+
+<!-- MODAL: AÑADIR A REPERTORIO (desde Mis Canciones) -->
+<div class="modal-overlay" id="modal-anadir-repertorio">
+  <div class="modal">
+    <div class="modal-title">Añadir a Repertorio</div>
+    <p style="font-size:.82rem;color:var(--text2);margin-bottom:14px;text-align:center">Elige un repertorio actual o crea uno nuevo.</p>
+    <div class="notif-lista" id="anadir-rep-lista"></div>
+    <div class="modal-actions">
+      <button class="btn-confirm" style="flex:1" onclick="crearRepertorioDesdeCancion()">＋ Crear Nuevo Repertorio</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="cerrarModal('modal-anadir-repertorio')">Cancelar</button>
+    </div>
   </div>
 </div>
 
