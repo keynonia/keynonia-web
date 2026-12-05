@@ -9733,7 +9733,7 @@ var ens = {
   wave: null, timer: null, ultKey: '', autoplaySiguiente: false, pasando: false,
   draft: [], snap: '', confirmando: false, confirmaTipo: '', pendiente: null, catalogo: false, cfgBase: null, override: null, alcance: null, preguntandoAlcance: false,
   dTab: 'archivo', dLink: '', dName: '', dYT: '', dYTName: '', dErr: '',
-  secSel: null, guardando: false, canal: null
+  secSel: null, guardando: false, canal: null, origenId: null
 }
 var ENS_NB = 110
 var ensUrlActual = null
@@ -9900,6 +9900,34 @@ function ensFilaTabla(fila){
   if(ens.catalogo){ delete fila.organizacion_id; fila.fuente = 'youtube'; fila.enlace_url = null; fila.archivo_nombre = null }
   return fila
 }
+/* Si esta canción viene del catálogo global (ens.origenId) y lo que se acaba de guardar
+   incluye YouTube (video público por naturaleza; el audio/archivo nunca se comparte por
+   ser privado/con derechos), se usa para llenar el catálogo compartido — solo si el
+   catálogo todavía no tiene nada ahí (nunca se sobreescribe lo que ya exista). Así el
+   trabajo de sección/seguir-acordes de una organización se comparte con todas. */
+async function ensSincronizarCatalogoSiCorresponde(filaGuardada){
+  try {
+    if(ens.catalogo || !ens.origenId || !filaGuardada || !filaGuardada.yt_url) return
+    var rc = await supabase.from('ensayo_catalogo').select('*').eq('cancion_id', ens.origenId).maybeSingle()
+    if(rc.error) return
+    var actual = rc.data || null
+    var faltaYt = !actual || !actual.yt_url
+    var faltaMarcas = !actual || !Array.isArray(actual.marcas_yt) || !actual.marcas_yt.length
+    var faltaAcordes = !actual || !Array.isArray(actual.marcas_acordes_yt) || !actual.marcas_acordes_yt.length
+    if(!faltaYt && !faltaMarcas && !faltaAcordes) return   // el catálogo ya tiene todo esto; no se toca
+    var relleno = {
+      cancion_id: ens.origenId,
+      yt_url: faltaYt ? filaGuardada.yt_url : actual.yt_url,
+      yt_nombre: faltaYt ? (filaGuardada.yt_nombre || null) : actual.yt_nombre,
+      marcas_yt: faltaMarcas ? (filaGuardada.marcas_yt || []) : actual.marcas_yt,
+      marcas_acordes_yt: faltaAcordes ? (filaGuardada.marcas_acordes_yt || []) : actual.marcas_acordes_yt,
+      fuente: 'youtube', enlace_url: null, archivo_nombre: null, marcas_archivo: (actual && actual.marcas_archivo) || [], marcas_acordes_archivo: (actual && actual.marcas_acordes_archivo) || [],
+      updated_at: new Date().toISOString(), updated_by: currentUser.id
+    }
+    if(!actual){ relleno.aportada_por_organizacion_id = ens.orgId; relleno.aportada_automaticamente = true }
+    await supabase.from('ensayo_catalogo').upsert(relleno, { onConflict: 'cancion_id' })
+  } catch(e){ console.warn('No se pudo sincronizar con el catálogo global:', e) }
+}
 async function ensAlAbrirCancion(cancion, esPreview){
   ensDetener()
   ens.cancionId = null
@@ -9915,6 +9943,7 @@ async function ensAlAbrirCancion(cancion, esPreview){
   ens.catalogo = !!esPreview   // canción del catálogo: solo YouTube, la edita únicamente la cuenta maestra
   ens.orgId = ens.catalogo ? null : (cancion.organizacion_id || org.id)
   ens.esAdmin = ens.catalogo ? !!esCuentaMaestra() : org.rol === 'administrador'
+  ens.origenId = (!ens.catalogo && cancion.origen_cancion_id) ? cancion.origen_cancion_id : null
   try { ens.modo = localStorage.getItem(ENS_LS_MODO) === 'grupal' ? 'grupal' : 'individual' } catch(e){}
   try { ens.autoSig = localStorage.getItem(ENS_LS_SIG) === '1' } catch(e){}
   try { ens.seguir = localStorage.getItem(ENS_LS_SEGUIR) === '1' } catch(e){}
@@ -11127,6 +11156,7 @@ async function ensGuardarInterno(){
       var r2 = await supabase.from('repertorio_canciones').update({ ensayo_override: nuevo }).eq('repertorio_id', repRepertorioOrigenId).eq('cancion_id', ens.cancionId)
       if(!r2.error) ens.override = nuevo
     }
+    try { await ensSincronizarCatalogoSiCorresponde(ens.cfgBase) } catch(e){}
     ens.guardando = false
   }
   ensFusionarCfg()

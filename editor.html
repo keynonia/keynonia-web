@@ -1758,6 +1758,28 @@ async function guardarCancion() {
 
       if (errUpdate) throw new Error('Error al guardar: ' + errUpdate.message)
 
+      // Si esta canción viene del catálogo global, y el catálogo todavía no tiene
+      // secciones propias, aprovechamos este trabajo para llenarlo (no se sobreescribe
+      // nada que ya exista ahí). Así el trabajo de una organización se comparte con todas.
+      if (cancionOriginal && cancionOriginal.origen_cancion_id) {
+        try {
+          const { data: catActual } = await supabase
+            .from('canciones')
+            .select('datos')
+            .eq('id', cancionOriginal.origen_cancion_id)
+            .maybeSingle()
+          var catVacio = !catActual || !catActual.datos || !Array.isArray(catActual.datos.secciones) || !catActual.datos.secciones.length
+          if (catVacio) {
+            await supabase
+              .from('canciones')
+              .update({ datos: { secciones: secciones } })
+              .eq('id', cancionOriginal.origen_cancion_id)
+          }
+        } catch (errCat) {
+          console.warn('No se pudo sincronizar con el catálogo global:', errCat)
+        }
+      }
+
       showToast('✓ Canción actualizada')
       setTimeout(volverAMain, 900)
 
