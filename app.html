@@ -390,11 +390,15 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .rep-view-titulo{font-size:1.1rem;font-weight:700;color:var(--text)}
 .rep-view-fecha{font-size:.78rem;color:var(--text2);margin-top:3px}
 .rep-view-descripcion{font-size:.75rem;color:var(--text2);margin-top:4px;font-style:italic}
-.rep-song-tono-display{padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:.78rem;font-weight:600;white-space:nowrap;flex-shrink:0}
+.rep-song-tono-display{padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:.78rem;font-weight:600;white-space:nowrap;flex-shrink:0;min-width:68px;text-align:center}
 .rep-song-enlaces-btn{background:none;border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:1.1rem;line-height:1;padding:3px 8px;cursor:pointer;flex-shrink:0;transition:all .15s}
 .rep-song-enlaces-btn:hover{border-color:var(--accent);color:var(--accent)}
 .rep-view-body{flex:1;overflow-y:auto;padding:20px}
-.rep-song-item{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;margin-bottom:8px}
+.rep-song-item{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--border)}
+.rep-song-item:last-child{border-bottom:none}
+.rep-song-list-header{display:flex;align-items:center;gap:12px;padding:0 4px 8px}
+.rsh-spacer{flex:1;min-width:0}
+.rsh-col{font-size:.64rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;text-align:center;line-height:1.25;flex-shrink:0}
 .rep-song-cover{width:44px;height:44px;border-radius:7px;background:var(--bg3);flex-shrink:0;overflow:hidden}
 .rep-song-cover img{width:100%;height:100%;object-fit:cover}
 .rep-song-info{flex:1;min-width:0}
@@ -718,7 +722,7 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .miembro-tipo-select:disabled{opacity:.5;cursor:default}
 .miembro-rol-badge{font-size:.65rem;font-weight:600;padding:2px 7px;border-radius:10px;background:var(--bg3);color:var(--text2);white-space:nowrap}
 
-.rep-song-cantante{display:flex;align-items:center;gap:6px;font-size:.72rem;color:var(--text2);cursor:pointer;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;white-space:nowrap;transition:all .15s;flex-shrink:0}
+.rep-song-cantante{display:flex;align-items:center;justify-content:center;gap:6px;font-size:.72rem;color:var(--text2);cursor:pointer;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;white-space:nowrap;transition:all .15s;flex-shrink:0;min-width:96px}
 .rep-song-cantante:hover{border-color:var(--accent);color:var(--accent)}
 .rep-song-cantante svg{width:11px;height:11px;flex-shrink:0}
 .cantante-dropdown{position:absolute;background:var(--bg2);border:1px solid var(--border);border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:60;min-width:200px;overflow:hidden;display:none}
@@ -726,7 +730,7 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .cantante-opt{padding:10px 14px;font-size:.8rem;color:var(--text);cursor:pointer;transition:background .15s;display:flex;align-items:center;gap:8px}
 .cantante-opt:hover{background:var(--bg3)}
 .cantante-opt.sin-asignar{color:var(--text2);font-style:italic}
-.rep-song-tono-cantante{padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:.78rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:all .15s}
+.rep-song-tono-cantante{padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:.78rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:all .15s;min-width:68px;text-align:center}
 .rep-song-tono-cantante:hover{border-color:var(--accent)}
 .rep-song-tono-pendiente{padding:4px 10px;background:var(--bg3);border:1px dashed var(--border);border-radius:6px;color:var(--text2);font-size:.78rem;cursor:pointer;white-space:nowrap;flex-shrink:0}
 /* ── TOUR DE ONBOARDING ── */
@@ -5099,7 +5103,15 @@ function renderRepSongs() {
     container.innerHTML = '<div class="rep-empty-songs">No hay canciones en este repertorio.<br>Toca "Agregar Canciones" para empezar.</div>'
     return
   }
-  container.innerHTML = ''
+  container.innerHTML = `
+    <div class="rep-song-list-header">
+      <div style="width:44px;flex-shrink:0"></div>
+      <div class="rsh-spacer"></div>
+      <div class="rsh-col" style="min-width:96px">Canta</div>
+      <div class="rsh-col" style="min-width:68px">Tonalidad<br>cantante</div>
+      <div style="width:30px;flex-shrink:0"></div>
+    </div>
+  `
   var orgActivo = orgs.find(function(o){ return o.activa })
   var esAdmin = !!(orgActivo && orgActivo.rol === 'administrador')
   var miMiembro = repMiembrosCache.find(function(m){ return m.user_id === currentUser.id })
