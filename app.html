@@ -282,8 +282,8 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .rep-ad-plus:hover{background:rgba(255,255,255,.06)}
 .rep-ad-plus svg{width:20px;height:20px}
 /* Tipografía tipo Spotify: títulos en negrita, artistas en regular */
-.song-title,.rep-song-title,.hgrid-title{font-family:'Figtree','Poppins',sans-serif;font-weight:700}
-.song-artist,.rep-song-artist,.hgrid-artist{font-family:'Figtree','Poppins',sans-serif;font-weight:400}
+.song-title,.rep-song-title,.rep-song-list-title,.hgrid-title{font-family:'Figtree','Poppins',sans-serif;font-weight:700}
+.song-artist,.rep-song-artist,.rep-song-list-artist,.hgrid-artist{font-family:'Figtree','Poppins',sans-serif;font-weight:400}
 
 /* ===== Formato de acorde · Editar · Anotaciones ===== */
 .rep-lyr-section{position:relative}
@@ -399,11 +399,12 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .rep-song-list-header{display:flex;align-items:center;gap:12px;padding:0 4px 8px}
 .rsh-spacer{flex:1;min-width:0}
 .rsh-col{font-size:.64rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;text-align:center;line-height:1.25;flex-shrink:0}
+.rsh-col-left{font-size:.64rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;text-align:left}
 .rep-song-cover{width:44px;height:44px;border-radius:7px;background:var(--bg3);flex-shrink:0;overflow:hidden}
 .rep-song-cover img{width:100%;height:100%;object-fit:cover}
 .rep-song-info{flex:1;min-width:0}
-.rep-song-title{font-size:.88rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rep-song-artist{font-size:.75rem;color:var(--text2);margin-top:2px}
+.rep-song-list-title{font-size:.88rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rep-song-list-artist{font-size:.75rem;color:var(--text2);margin-top:2px}
 .rep-song-override-badge{display:inline-block;margin-left:7px;padding:1px 7px;border-radius:9px;background:rgba(43,110,255,.15);color:var(--accent);font-size:.62rem;font-weight:600;letter-spacing:.02em;vertical-align:middle;white-space:nowrap}
 .rep-song-tono{padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.78rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:all .15s}
 .rep-song-reorder{display:flex;flex-direction:column;gap:2px;flex-shrink:0}
@@ -5106,7 +5107,7 @@ function renderRepSongs() {
   container.innerHTML = `
     <div class="rep-song-list-header">
       <div style="width:44px;flex-shrink:0"></div>
-      <div class="rsh-spacer"></div>
+      <div class="rsh-spacer rsh-col-left">Canciones</div>
       <div class="rsh-col" style="min-width:96px">Canta</div>
       <div class="rsh-col" style="min-width:68px">Tonalidad<br>cantante</div>
       <div style="width:30px;flex-shrink:0"></div>
@@ -5167,8 +5168,8 @@ function renderRepSongs() {
         ${cancion.portada_url ? `<img src="${esc(cancion.portada_url)}" alt="${esc(cancion.titulo)}"/>` : ''}
       </div>
       <div class="rep-song-info">
-        <div class="rep-song-title">${esc(cancion.titulo)}${edicionLocalBadgeHtml}</div>
-        <div class="rep-song-artist">${esc(artistaNombre)}</div>
+        <div class="rep-song-list-title">${esc(cancion.titulo)}${edicionLocalBadgeHtml}</div>
+        <div class="rep-song-list-artist">${esc(artistaNombre)}</div>
       </div>
       ${cantanteHtml}
       ${tonoHtml}
@@ -5785,8 +5786,8 @@ window.abrirRepDemo = async function() {
         ${c.portada_url ? '<img src="'+esc(c.portada_url)+'" style="width:100%;height:100%;object-fit:cover"/>' : ''}
       </div>
       <div style="flex:1;min-width:0">
-        <div class="rep-song-title">${esc(c.titulo)}</div>
-        <div class="rep-song-artist">${esc(artistaNombre)}</div>
+        <div class="rep-song-list-title">${esc(c.titulo)}</div>
+        <div class="rep-song-list-artist">${esc(artistaNombre)}</div>
       </div>
       ${c.tono ? '<span style="font-size:.75rem;font-weight:600;color:var(--accent);padding:3px 8px;background:var(--bg3);border-radius:6px;flex-shrink:0">'+esc(c.tono)+'</span>' : ''}
       ${cantanteHtml}
