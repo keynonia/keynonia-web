@@ -417,6 +417,22 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .btn-agregar-canciones{width:100%;padding:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:10px;color:#fff;cursor:pointer;font-family:'Poppins',sans-serif;font-weight:700;font-size:.9rem;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .2s;margin-bottom:16px}
 .btn-agregar-canciones:hover{transform:translateY(-1px)}
 .rep-empty-songs{text-align:center;padding:40px 20px;color:var(--text2);font-size:.85rem}
+.rsh-col-mobile{display:none}
+@media(max-width:640px){
+  #rep-view-songs .rep-song-list-header{display:grid;grid-template-columns:69px 1fr auto 30px;column-gap:12px}
+  #rep-view-songs .rep-song-list-header div[style*="width:69px"]{grid-column:1;grid-row:1}
+  #rep-view-songs .rsh-spacer.rsh-col-left{grid-column:2;grid-row:1}
+  #rep-view-songs .rep-song-list-header .rsh-col{display:none}
+  #rep-view-songs .rep-song-list-header div[style*="width:30px"]{display:none}
+  #rep-view-songs .rsh-col-mobile{display:block;grid-column:3;grid-row:1;text-align:right;font-size:.64rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+  #rep-view-songs .rep-song-item{display:grid;grid-template-columns:69px 1fr auto 30px;column-gap:12px;row-gap:4px;align-items:center}
+  #rep-view-songs .rep-song-cover{grid-column:1;grid-row:1/span 2}
+  #rep-view-songs .rep-song-info{grid-column:2;grid-row:1/span 2;min-width:0}
+  #rep-view-songs .rep-song-cantante{grid-column:3;grid-row:1;justify-self:end;min-width:0;max-width:100%}
+  #rep-view-songs .rep-song-tono-cantante,#rep-view-songs .rep-song-tono-display{grid-column:3;grid-row:2;justify-self:end;min-width:0;text-align:right}
+  #rep-view-songs .rep-song-enlaces-btn{grid-column:4;grid-row:1/span 2;justify-self:end;align-self:center}
+  #rep-view-songs .rep-song-reorder,#rep-view-songs .rep-song-quitar{grid-column:5;grid-row:1/span 2}
+}
 
 /* SELECTOR DE TONO */
 .tono-selector{position:fixed;background:var(--bg2);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:800;padding:12px;display:none;flex-wrap:wrap;gap:6px;max-width:220px}
@@ -5110,6 +5126,7 @@ function renderRepSongs() {
       <div class="rsh-spacer rsh-col-left">Canciones</div>
       <div class="rsh-col" style="min-width:96px">Canta</div>
       <div class="rsh-col" style="min-width:68px">Tonalidad<br>cantante</div>
+      <div class="rsh-col-mobile">Tonalidad Cantante</div>
       <div style="width:30px;flex-shrink:0"></div>
     </div>
   `
