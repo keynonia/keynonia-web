@@ -8656,35 +8656,34 @@ function repActivarSeccion(secId, scroll){
   if(scroll !== false) repScrollTeleprompter(secId)
 }
 
-/* Teleprompter: al activar una sección (clic o MIDI) que no cabe completa en la pantalla,
-   baja muy lento (como un teleprompter) solo hasta revelar la primera línea con acorde+letra
-   de esa sección (o solo letra, si no tiene acordes), y ahí se detiene. Si la sección ya se ve
-   entera desde donde está el scroll, no hace nada — nunca baja más de lo necesario. */
+/* Teleprompter: al activar una sección (clic o MIDI), el objetivo NUNCA es la propia sección
+   activada — es la primera línea con acorde+letra (o solo letra, si no tiene acordes) de la
+   SECCIÓN SIGUIENTE. Si la activada es corta y ya deja ver dónde empieza la que sigue, no hace
+   falta nada. Si la activada es tan larga que tapa toda la pantalla y no deja ver el comienzo de
+   la siguiente, baja muy lento (como un teleprompter) solo hasta revelarlo, y ahí se detiene. */
 function repScrollTeleprompter(secId){
   var cont = document.getElementById('rep-scroll-area')
   var sec = document.querySelector('.rep-lyr-section[data-section="'+secId+'"]')
   if(!cont || !sec) return
   var contRect = cont.getBoundingClientRect()
   var secRect = sec.getBoundingClientRect()
-  // La sección completa ya es visible dentro del área visible: no hace falta tocar el scroll.
-  if(secRect.top >= contRect.top - 1 && secRect.bottom <= contRect.bottom + 1) return
-  // El objetivo SIEMPRE es la primera línea de acorde de la sección (o de letra, si no tiene
-  // acordes) — nunca el encabezado de la sección en sí. Si la pantalla es tan chica que alinear
-  // el inicio de la sección no alcanza a revelar esa primera línea, hay que seguir bajando hasta
-  // lograrlo (antes se quedaba a mitad de camino, solo con el borde de la sección asomando).
-  var target = sec.querySelector('.rep-chord-line') || sec.querySelector('.rep-lyric-line') || sec.querySelector('.rep-chord-chips') || sec
-  var targetRect = target.getBoundingClientRect()
-  var destino
-  if(targetRect.top < contRect.top - 1){
-    // La primera línea quedó arriba de lo visible (ej. al retroceder): revelar su borde superior.
-    destino = cont.scrollTop + (targetRect.top - contRect.top) - 12
-  } else if(targetRect.bottom > contRect.bottom + 1){
-    // La primera línea todavía no se alcanza a ver: bajar lo justo para revelarla, ni un poco más.
-    destino = cont.scrollTop + (targetRect.bottom - contRect.bottom) + 20
-  } else {
-    return // esa primera línea ya se alcanza a ver, no hace falta mover nada
-  }
   var maxScroll = cont.scrollHeight - cont.clientHeight
+  // Si la sección recién activada ni siquiera se alcanza a ver (saltamos lejos, adelante o atrás),
+  // primero hay que traerla a pantalla — ahí todavía no corresponde mirar la que sigue.
+  if(secRect.bottom < contRect.top - 1 || secRect.top > contRect.bottom + 1){
+    var destinoBase = cont.scrollTop + (secRect.top - contRect.top)
+    destinoBase = Math.max(0, Math.min(destinoBase, maxScroll))
+    repScrollSuaveA(cont, destinoBase)
+    return
+  }
+  // Sección siguiente en la canción (no la activada).
+  var siguiente = sec.nextElementSibling
+  while(siguiente && !siguiente.classList.contains('rep-lyr-section')) siguiente = siguiente.nextElementSibling
+  if(!siguiente) return // es la última sección de la canción: no hay nada más que revelar
+  var target = siguiente.querySelector('.rep-chord-line') || siguiente.querySelector('.rep-lyric-line') || siguiente.querySelector('.rep-chord-chips') || siguiente
+  var targetRect = target.getBoundingClientRect()
+  if(targetRect.bottom <= contRect.bottom + 1) return // ya se alcanza a ver, no hace falta mover nada
+  var destino = cont.scrollTop + (targetRect.bottom - contRect.bottom) + 20
   destino = Math.max(0, Math.min(destino, maxScroll))
   repScrollSuaveA(cont, destino)
 }
