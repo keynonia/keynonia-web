@@ -8710,11 +8710,11 @@ function repScrollTeleprompter(secId){
   // Fase 1: scroll normal (ágil) al inicio de la sección — se ve completo antes de seguir.
   if(Math.abs(destinoA - cont.scrollTop) >= 2) repScrollSuaveA(cont, destinoA, 450)
   // Fase 2 (si hace falta): tras una breve pausa en el inicio, bajar MUY lento tipo teleprompter
-  // (10% más lento todavía sobre el ajuste anterior).
+  // (30% menos de velocidad todavía sobre el ajuste anterior).
   if(destinoB > destinoA + 1){
     _repTeleTimeout = setTimeout(function(){
       var distancia = destinoB - destinoA
-      var duracionLenta = Math.min(56100, Math.max(8250, distancia * 85))
+      var duracionLenta = Math.min(80000, Math.max(11800, distancia * 121))
       repScrollSuaveA(cont, destinoB, duracionLenta)
     }, 550)
   }
