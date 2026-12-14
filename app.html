@@ -8656,39 +8656,48 @@ function repActivarSeccion(secId, scroll){
   if(scroll !== false) repScrollTeleprompter(secId)
 }
 
-/* Teleprompter: al activar una sección (clic o MIDI), el objetivo NUNCA es la propia sección
-   activada — es la primera línea con acorde+letra (o solo letra, si no tiene acordes) de la
-   SECCIÓN SIGUIENTE. Si la activada es corta y ya deja ver dónde empieza la que sigue, el destino
-   es simplemente llevar el inicio de la sección activada arriba de todo (navegación normal). Si la
-   activada es tan larga que, aun alineada arriba, tapa el comienzo de la siguiente, baja un poco
-   más (lento, como teleprompter) solo hasta revelarlo, y ahí se detiene — nunca menos que alinear
-   la sección activada, nunca más que lo justo para ver esa primera línea de la que sigue.
-   Se recalcula SIEMPRE al activar una sección, esté o no ya parcialmente visible — si no, navegar
-   a una sección que ya asoma un pedazo en pantalla no hacía nada. */
+/* Teleprompter, en DOS fases reales (no un solo salto):
+   Fase 1 — siempre, al activar una sección, ir a su propio inicio (arriba de todo), como
+   navegación normal: así primero se lee el comienzo de la sección, nunca se parte a medias.
+   Fase 2 — solo si, ya arriba de la sección activada, su contenido es tan largo que tapa el
+   comienzo de la SECCIÓN SIGUIENTE, seguir bajando — ahora sí, muy lento, como un teleprompter —
+   justo hasta revelar la primera línea con acorde+letra (o solo letra) de esa sección siguiente,
+   y ahí detenerse. Si la activada es corta y ya deja ver dónde empieza la que sigue, la fase 2 no
+   hace nada. Se recalcula SIEMPRE, esté o no la sección ya parcialmente visible. */
+var _repTeleTimeout = null
 function repScrollTeleprompter(secId){
   var cont = document.getElementById('rep-scroll-area')
   var sec = document.querySelector('.rep-lyr-section[data-section="'+secId+'"]')
   if(!cont || !sec) return
+  clearTimeout(_repTeleTimeout)
   var contRect = cont.getBoundingClientRect()
   var secRect = sec.getBoundingClientRect()
   var maxScroll = cont.scrollHeight - cont.clientHeight
   if(maxScroll <= 0) return
-  // (a) Navegación normal: posición que deja el inicio de la sección activada arriba de todo.
-  var destino = cont.scrollTop + (secRect.top - contRect.top)
-  // (b) Sección siguiente en la canción (no la activada): si partiendo de (a) su primera línea
-  // con acorde/letra todavía quedaría tapada, seguir bajando justo hasta revelarla.
+  // Fase 1: inicio de la sección activada, arriba de todo.
+  var destinoA = Math.max(0, Math.min(cont.scrollTop + (secRect.top - contRect.top), maxScroll))
+  // Fase 2: sección siguiente — cuánto haría falta bajar, partiendo de destinoA, para revelar
+  // su primera línea con acorde/letra.
   var siguiente = sec.nextElementSibling
   while(siguiente && !siguiente.classList.contains('rep-lyr-section')) siguiente = siguiente.nextElementSibling
+  var destinoB = destinoA
   if(siguiente){
     var target = siguiente.querySelector('.rep-chord-line') || siguiente.querySelector('.rep-lyric-line') || siguiente.querySelector('.rep-chord-chips') || siguiente
     var targetRect = target.getBoundingClientRect()
     var targetBottomAbs = cont.scrollTop + (targetRect.bottom - contRect.top)
-    var destinoB = targetBottomAbs - cont.clientHeight + 20
-    if(destinoB > destino) destino = destinoB
+    var necesario = targetBottomAbs - cont.clientHeight + 20
+    if(necesario > destinoA) destinoB = Math.max(0, Math.min(necesario, maxScroll))
   }
-  destino = Math.max(0, Math.min(destino, maxScroll))
-  if(Math.abs(destino - cont.scrollTop) < 2) return
-  repScrollSuaveA(cont, destino)
+  // Fase 1: scroll normal (ágil) al inicio de la sección — se ve completo antes de seguir.
+  if(Math.abs(destinoA - cont.scrollTop) >= 2) repScrollSuaveA(cont, destinoA, 450)
+  // Fase 2 (si hace falta): tras una breve pausa en el inicio, bajar MUY lento tipo teleprompter.
+  if(destinoB > destinoA + 1){
+    _repTeleTimeout = setTimeout(function(){
+      var distancia = destinoB - destinoA
+      var duracionLenta = Math.min(15000, Math.max(2000, distancia * 15))
+      repScrollSuaveA(cont, destinoB, duracionLenta)
+    }, 550)
+  }
 }
 
 var _repScrollRAF = null
