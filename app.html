@@ -8275,6 +8275,14 @@ function repCorregirDesborde(){
   }
 }
 
+// Nota: el chequeo de desborde se hace SINCRÓNICO (sin requestAnimationFrame).
+// Leer scrollWidth/clientWidth ya fuerza el reflow necesario tras el cambio de
+// la variable CSS, así que no hace falta esperar un frame — y esperar un frame
+// es justamente lo que permitía que, en celular (toques rápidos y seguidos),
+// varias llamadas se superpusieran y el tope dejara de respetarse para quien
+// tocara + más rápido (normalmente el acorde, por quedar más veces pegado al
+// límite). Haciéndolo síncrono, cada toque se resuelve antes de que el
+// siguiente pueda empezar, así que el tope es parejo para letra y acorde.
 window.repAjustarPref = function(campo, delta){
   var limites = { lineH:[1.1,2.5], lyrSz:[0.75,2.0], chdSz:[0.65,1.6] }
   var nuevo = Math.round((repPrefs[campo]+delta)*100)/100
@@ -8282,18 +8290,12 @@ window.repAjustarPref = function(campo, delta){
   var anterior = repPrefs[campo]
   repPrefs[campo] = nuevo
   repAplicarPrefs()
-  if(delta > 0 && (campo === 'lyrSz' || campo === 'chdSz') && repPrefs.showL && repPrefs.showC){
-    requestAnimationFrame(function(){
-      if(repChordLyrDesborda()){
-        repPrefs[campo] = anterior
-        repAplicarPrefs()
-      } else {
-        repGuardarPreferencias()
-      }
-    })
-  } else {
-    repGuardarPreferencias()
+  if(delta > 0 && (campo === 'lyrSz' || campo === 'chdSz') && repPrefs.showL && repPrefs.showC && repChordLyrDesborda()){
+    repPrefs[campo] = anterior
+    repAplicarPrefs()
+    return
   }
+  repGuardarPreferencias()
 }
 
 window.repAjustarAmbos = function(delta){
@@ -8305,32 +8307,20 @@ window.repAjustarAmbos = function(delta){
   repPrefs.lyrSz = nuevoLyr
   repPrefs.chdSz = nuevoChd
   repAplicarPrefs()
-  if(delta > 0 && repPrefs.showL && repPrefs.showC){
-    requestAnimationFrame(function(){
-      if(repChordLyrDesborda()){
-        repPrefs.lyrSz = antLyr
-        repPrefs.chdSz = antChd
-        repAplicarPrefs()
-      } else {
-        repGuardarPreferencias()
-      }
-    })
-  } else {
-    repGuardarPreferencias()
+  if(delta > 0 && repPrefs.showL && repPrefs.showC && repChordLyrDesborda()){
+    repPrefs.lyrSz = antLyr
+    repPrefs.chdSz = antChd
+    repAplicarPrefs()
+    return
   }
+  repGuardarPreferencias()
 }
 
 window.repSetCols = function(n){
   repPrefs.cols = n
   repAplicarPrefs()
-  if(repPrefs.showL && repPrefs.showC){
-    requestAnimationFrame(function(){
-      repCorregirDesborde()
-      repGuardarPreferencias()
-    })
-  } else {
-    repGuardarPreferencias()
-  }
+  if(repPrefs.showL && repPrefs.showC) repCorregirDesborde()
+  repGuardarPreferencias()
 }
 
 function repAplicarPrefs(){
