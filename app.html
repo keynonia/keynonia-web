@@ -8674,6 +8674,13 @@ function repScrollTeleprompter(secId){
   var secRect = sec.getBoundingClientRect()
   var maxScroll = cont.scrollHeight - cont.clientHeight
   if(maxScroll <= 0) return
+  // En celular, Anterior/Siguiente quedan en una franja fija (position:fixed) que FLOTA encima
+  // del contenido: no le resta alto real al contenedor de scroll, solo lo tapa visualmente.
+  // Si no se descuenta, el cálculo cree que hay más espacio visible del que en verdad se ve,
+  // y se detiene antes de lo necesario, dejando líneas escondidas detrás de esos botones.
+  var navInferior = document.querySelector('.rep-mobile-nav.activo')
+  var altoNavInferior = navInferior ? navInferior.getBoundingClientRect().height : 0
+  var altoVisible = cont.clientHeight - altoNavInferior
   // Fase 1: inicio de la sección activada, arriba de todo.
   var destinoA = Math.max(0, Math.min(cont.scrollTop + (secRect.top - contRect.top), maxScroll))
   // Fase 2: sección siguiente — cuánto haría falta bajar, partiendo de destinoA, para revelar
@@ -8704,7 +8711,7 @@ function repScrollTeleprompter(secId){
     }
     var targetRect = target.getBoundingClientRect()
     var targetBottomAbs = cont.scrollTop + (targetRect.bottom - contRect.top)
-    var necesario = targetBottomAbs - cont.clientHeight + margen
+    var necesario = targetBottomAbs - altoVisible + margen
     if(necesario > destinoA) destinoB = Math.max(0, Math.min(necesario, maxScroll))
   }
   // Fase 1: scroll normal (ágil) al inicio de la sección — se ve completo antes de seguir.
