@@ -8677,24 +8677,44 @@ function repScrollTeleprompter(secId){
   // Fase 1: inicio de la sección activada, arriba de todo.
   var destinoA = Math.max(0, Math.min(cont.scrollTop + (secRect.top - contRect.top), maxScroll))
   // Fase 2: sección siguiente — cuánto haría falta bajar, partiendo de destinoA, para revelar
-  // su primera línea con acorde/letra.
+  // su primera línea con acorde+letra (o solo letra, o solo acordes en modo Solo Acordes).
+  // El objetivo real NO es siempre "la primera línea y nada más": si la sección siguiente no
+  // tiene letra (instrumental) y el modo actual sí muestra letra, esa línea de acordes es TODO
+  // su contenido — ahí hay que revelar la sección completa (su propio borde inferior), no
+  // cortarla a mitad con un margen que apenas asoma el acorde. Si sí tiene letra, el objetivo es
+  // la línea de letra bajo ese primer acorde (eso ya incluye el acorde, que va arriba de ella).
+  // En modo Solo Acordes (sin letra en pantalla) alcanza con la primera línea de acordes.
   var siguiente = sec.nextElementSibling
   while(siguiente && !siguiente.classList.contains('rep-lyr-section')) siguiente = siguiente.nextElementSibling
   var destinoB = destinoA
   if(siguiente){
-    var target = siguiente.querySelector('.rep-chord-line') || siguiente.querySelector('.rep-lyric-line') || siguiente.querySelector('.rep-chord-chips') || siguiente
+    var mostrandoLetra = !!(repPrefs && repPrefs.showL)
+    var primerChord = siguiente.querySelector('.rep-chord-line') || siguiente.querySelector('.rep-chord-chips')
+    var lyrLine = siguiente.querySelector('.rep-lyric-line')
+    var target, margen
+    if(mostrandoLetra && lyrLine){
+      target = lyrLine; margen = 24
+    } else if(mostrandoLetra){
+      // Modo con letra activo pero la sección siguiente no tiene (instrumental): revelarla entera.
+      target = siguiente; margen = 20
+    } else if(primerChord){
+      target = primerChord; margen = 24
+    } else {
+      target = siguiente; margen = 20
+    }
     var targetRect = target.getBoundingClientRect()
     var targetBottomAbs = cont.scrollTop + (targetRect.bottom - contRect.top)
-    var necesario = targetBottomAbs - cont.clientHeight + 20
+    var necesario = targetBottomAbs - cont.clientHeight + margen
     if(necesario > destinoA) destinoB = Math.max(0, Math.min(necesario, maxScroll))
   }
   // Fase 1: scroll normal (ágil) al inicio de la sección — se ve completo antes de seguir.
   if(Math.abs(destinoA - cont.scrollTop) >= 2) repScrollSuaveA(cont, destinoA, 450)
-  // Fase 2 (si hace falta): tras una breve pausa en el inicio, bajar MUY lento tipo teleprompter.
+  // Fase 2 (si hace falta): tras una breve pausa en el inicio, bajar MUY lento tipo teleprompter
+  // (el doble de lento que un scroll normal: así da tiempo a leer mientras baja).
   if(destinoB > destinoA + 1){
     _repTeleTimeout = setTimeout(function(){
       var distancia = destinoB - destinoA
-      var duracionLenta = Math.min(15000, Math.max(2000, distancia * 15))
+      var duracionLenta = Math.min(20000, Math.max(3000, distancia * 30))
       repScrollSuaveA(cont, destinoB, duracionLenta)
     }, 550)
   }
