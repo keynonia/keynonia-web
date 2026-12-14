@@ -8653,10 +8653,55 @@ function repActivarSeccion(secId, scroll){
   repActiveSec = secId
   document.querySelectorAll('.rep-sec-btn').forEach(function(b){ b.classList.toggle('active', b.dataset.sk===secId) })
   document.querySelectorAll('.rep-lyr-section').forEach(function(el){ el.classList.toggle('activa', el.dataset.section===secId) })
-  if(scroll !== false){
-    var el = document.querySelector('.rep-lyr-section[data-section="'+secId+'"]')
-    if(el) el.scrollIntoView({behavior:'smooth', block:'start'})
+  if(scroll !== false) repScrollTeleprompter(secId)
+}
+
+/* Teleprompter: al activar una sección (clic o MIDI) que no cabe completa en la pantalla,
+   baja muy lento (como un teleprompter) solo hasta revelar la primera línea con acorde+letra
+   de esa sección (o solo letra, si no tiene acordes), y ahí se detiene. Si la sección ya se ve
+   entera desde donde está el scroll, no hace nada — nunca baja más de lo necesario. */
+function repScrollTeleprompter(secId){
+  var cont = document.getElementById('rep-scroll-area')
+  var sec = document.querySelector('.rep-lyr-section[data-section="'+secId+'"]')
+  if(!cont || !sec) return
+  var contRect = cont.getBoundingClientRect()
+  var secRect = sec.getBoundingClientRect()
+  // La sección completa ya es visible dentro del área visible: no hace falta tocar el scroll.
+  if(secRect.top >= contRect.top - 1 && secRect.bottom <= contRect.bottom + 1) return
+  // Objetivo: primera línea de acorde de la sección (o de letra, si no tiene acordes).
+  var target = sec.querySelector('.rep-chord-line') || sec.querySelector('.rep-lyric-line') || sec.querySelector('.rep-chord-chips')
+  var destino
+  if(secRect.top < contRect.top - 1){
+    // Venimos de más arriba: primero hay que alinear el inicio de la sección con el tope visible.
+    destino = cont.scrollTop + (secRect.top - contRect.top)
+  } else if(target){
+    var targetRect = target.getBoundingClientRect()
+    if(targetRect.bottom <= contRect.bottom + 1) return // esa primera línea ya se alcanza a ver
+    destino = cont.scrollTop + (targetRect.bottom - contRect.bottom) + 20
+  } else {
+    destino = cont.scrollTop + (secRect.bottom - contRect.bottom) + 20
   }
+  var maxScroll = cont.scrollHeight - cont.clientHeight
+  destino = Math.max(0, Math.min(destino, maxScroll))
+  repScrollSuaveA(cont, destino)
+}
+
+var _repScrollRAF = null
+function repScrollSuaveA(cont, destino, duracionMs){
+  if(_repScrollRAF){ cancelAnimationFrame(_repScrollRAF); _repScrollRAF = null }
+  var inicio = cont.scrollTop, delta = destino - inicio
+  if(Math.abs(delta) < 2) return
+  var dur = duracionMs || Math.min(2200, Math.max(900, Math.abs(delta) * 2.2))
+  var t0 = null
+  function paso(ts){
+    if(t0 === null) t0 = ts
+    var p = Math.min(1, (ts - t0) / dur)
+    var ease = p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2) / 2
+    cont.scrollTop = inicio + delta * ease
+    if(p < 1) _repScrollRAF = requestAnimationFrame(paso)
+    else _repScrollRAF = null
+  }
+  _repScrollRAF = requestAnimationFrame(paso)
 }
 
 function repAvanzarSeccion(direccion){
