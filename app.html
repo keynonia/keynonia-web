@@ -4544,21 +4544,27 @@ async function cargarListaNotificar(orgId) {
     return
   }
 
-  _notifMiembros = data.map(function(m){
+  // Los miembros desactivados no aparecen en este listado: no reciben repertorios ni
+  // notificaciones de esta organización mientras estén desactivados, así que no tiene
+  // sentido poder seleccionarlos aquí (ni a mano ni con "Notificar a todos").
+  _notifMiembros = data.filter(function(m){ return m.activo !== false }).map(function(m){
     var nombre = m.apodo || (m.profiles && (m.profiles.nombre || m.profiles.correo)) || 'Sin nombre'
     var tipo = m.tipo === 'cantante' ? 'Cantante' : (m.tipo === 'musico' ? 'Músico' : '')
-    return { id: m.id, nombre: nombre, tipo: tipo, activo: m.activo !== false }
+    return { id: m.id, nombre: nombre, tipo: tipo }
   }).sort(function(a, b){ return a.nombre.localeCompare(b.nombre, 'es') })
+
+  if (_notifMiembros.length === 0) {
+    lista.innerHTML = '<div class="notif-vacio">No hay miembros activos en esta organización.</div>'
+    return
+  }
 
   lista.innerHTML = ''
   _notifMiembros.forEach(function(m){
     var fila = document.createElement('label')
     fila.className = 'notif-fila'
-    if (!m.activo) fila.style.opacity = '0.55'
     fila.innerHTML = '<input type="checkbox" class="notif-check" value="' + esc(m.id) + '"/>' +
       '<span class="notif-nombre">' + esc(m.nombre) + '</span>' +
-      (m.tipo ? '<span class="notif-tipo">' + esc(m.tipo) + '</span>' : '') +
-      (!m.activo ? '<span class="notif-tipo" title="No se incluye en Notificar a todos">Inactivo</span>' : '')
+      (m.tipo ? '<span class="notif-tipo">' + esc(m.tipo) + '</span>' : '')
     lista.appendChild(fila)
   })
 }
@@ -4576,20 +4582,17 @@ window.notificarSeleccionados = async function() {
 }
 
 window.notificarATodos = async function() {
-  // "Notificar a todos" = todos los miembros ACTIVOS de la organización.
-  // Los miembros desactivados (p. ej. un equipo de otra organización que solo
-  // vino de visita) quedan excluidos por defecto; si se quiere notificar a
-  // alguien desactivado puntualmente, se puede marcar a mano con "Notificar seleccionados".
-  var idsActivos = _notifMiembros.filter(function(m){ return m.activo }).map(function(m){ return m.id })
-  if (idsActivos.length === 0) {
+  // La lista (_notifMiembros) ya viene filtrada a solo miembros activos
+  // (cargarListaNotificar excluye a los desactivados). Igual se envían los ids
+  // explícitos (no null) para que, aunque el servidor no filtre por "activo",
+  // nunca le llegue nada a un miembro desactivado.
+  if (_notifMiembros.length === 0) {
     showToast('No hay miembros activos para notificar en esta organización.', '#e67e22')
     return
   }
-  document.querySelectorAll('#notif-lista .notif-check').forEach(function(c){
-    c.checked = idsActivos.indexOf(c.value) !== -1
-  })
+  document.querySelectorAll('#notif-lista .notif-check').forEach(function(c){ c.checked = true })
   await new Promise(function(r){ setTimeout(r, 350) })
-  await _enviarNotificacionA(idsActivos)
+  await _enviarNotificacionA(_notifMiembros.map(function(m){ return m.id }))
 }
 
 async function _enviarNotificacionA(miembroIds) {
