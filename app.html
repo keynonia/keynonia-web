@@ -8668,18 +8668,21 @@ function repScrollTeleprompter(secId){
   var secRect = sec.getBoundingClientRect()
   // La sección completa ya es visible dentro del área visible: no hace falta tocar el scroll.
   if(secRect.top >= contRect.top - 1 && secRect.bottom <= contRect.bottom + 1) return
-  // Objetivo: primera línea de acorde de la sección (o de letra, si no tiene acordes).
-  var target = sec.querySelector('.rep-chord-line') || sec.querySelector('.rep-lyric-line') || sec.querySelector('.rep-chord-chips')
+  // El objetivo SIEMPRE es la primera línea de acorde de la sección (o de letra, si no tiene
+  // acordes) — nunca el encabezado de la sección en sí. Si la pantalla es tan chica que alinear
+  // el inicio de la sección no alcanza a revelar esa primera línea, hay que seguir bajando hasta
+  // lograrlo (antes se quedaba a mitad de camino, solo con el borde de la sección asomando).
+  var target = sec.querySelector('.rep-chord-line') || sec.querySelector('.rep-lyric-line') || sec.querySelector('.rep-chord-chips') || sec
+  var targetRect = target.getBoundingClientRect()
   var destino
-  if(secRect.top < contRect.top - 1){
-    // Venimos de más arriba: primero hay que alinear el inicio de la sección con el tope visible.
-    destino = cont.scrollTop + (secRect.top - contRect.top)
-  } else if(target){
-    var targetRect = target.getBoundingClientRect()
-    if(targetRect.bottom <= contRect.bottom + 1) return // esa primera línea ya se alcanza a ver
+  if(targetRect.top < contRect.top - 1){
+    // La primera línea quedó arriba de lo visible (ej. al retroceder): revelar su borde superior.
+    destino = cont.scrollTop + (targetRect.top - contRect.top) - 12
+  } else if(targetRect.bottom > contRect.bottom + 1){
+    // La primera línea todavía no se alcanza a ver: bajar lo justo para revelarla, ni un poco más.
     destino = cont.scrollTop + (targetRect.bottom - contRect.bottom) + 20
   } else {
-    destino = cont.scrollTop + (secRect.bottom - contRect.bottom) + 20
+    return // esa primera línea ya se alcanza a ver, no hace falta mover nada
   }
   var maxScroll = cont.scrollHeight - cont.clientHeight
   destino = Math.max(0, Math.min(destino, maxScroll))
