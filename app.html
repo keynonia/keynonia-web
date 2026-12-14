@@ -8693,14 +8693,14 @@ function repScrollTeleprompter(secId){
     var lyrLine = siguiente.querySelector('.rep-lyric-line')
     var target, margen
     if(mostrandoLetra && lyrLine){
-      target = lyrLine; margen = 20
+      target = lyrLine; margen = 30
     } else if(mostrandoLetra){
       // Modo con letra activo pero la sección siguiente no tiene (instrumental): revelarla entera.
-      target = siguiente; margen = 20
+      target = siguiente; margen = 30
     } else if(primerChord){
-      target = primerChord; margen = 18
+      target = primerChord; margen = 27
     } else {
-      target = siguiente; margen = 18
+      target = siguiente; margen = 27
     }
     var targetRect = target.getBoundingClientRect()
     var targetBottomAbs = cont.scrollTop + (targetRect.bottom - contRect.top)
@@ -8710,11 +8710,11 @@ function repScrollTeleprompter(secId){
   // Fase 1: scroll normal (ágil) al inicio de la sección — se ve completo antes de seguir.
   if(Math.abs(destinoA - cont.scrollTop) >= 2) repScrollSuaveA(cont, destinoA, 450)
   // Fase 2 (si hace falta): tras una breve pausa en el inicio, bajar MUY lento tipo teleprompter
-  // (50% más lento todavía sobre el ajuste anterior).
+  // (10% más lento todavía sobre el ajuste anterior).
   if(destinoB > destinoA + 1){
     _repTeleTimeout = setTimeout(function(){
       var distancia = destinoB - destinoA
-      var duracionLenta = Math.min(51000, Math.max(7500, distancia * 77))
+      var duracionLenta = Math.min(56100, Math.max(8250, distancia * 85))
       repScrollSuaveA(cont, destinoB, duracionLenta)
     }, 550)
   }
