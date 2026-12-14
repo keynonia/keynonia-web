@@ -538,6 +538,7 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .rep-lyric-line.clean{white-space:normal!important;word-wrap:break-word}
 .rep-empty-line{height:9px}
 .rep-chord-chips{display:flex;flex-wrap:wrap;gap:6px}
+.rep-chord-chips + .rep-chord-chips{margin-top:8px}
 .rep-chord-chip{padding:3px 9px;background:rgba(224,92,74,.1);border:1px solid rgba(224,92,74,.3);border-radius:5px;color:#e05c4a;font-family:'Consolas','Courier New',monospace;font-weight:700;font-size:var(--chord-sz)}
 
 .rep-pill-green{background:#1a3a35;border-width:2px;border-color:#1DB89A!important;color:#1DB89A}
@@ -7489,22 +7490,25 @@ function repFmtContent(content){
   var sl=repPrefs.showL, sc=repPrefs.showC
   if(!sl && !sc){ return '' }
   if(sc && !sl){
-    var chords=[]
+    // Un grupo de acordes por cada línea original (misma línea de la fuente = misma fila
+    // visual), para no mezclar los acordes de líneas distintas en una sola tira corrida.
     lines.forEach(function(line){
-      var i=0
+      var chords=[], i=0
       while(i<line.length){
         if(line[i]==='['){ var j=line.indexOf(']',i); if(j<0) break; chords.push(line.slice(i+1,j)); i=j+1 }
         else i++
       }
+      if(!chords.length) return
+      res+='<div class="rep-chord-chips">'
+      chords.forEach(function(c){
+        var ix=c.trim()?kxChN++:-1
+        if(kxChOn() && ix>=0){ res+='<span class="rep-chord-chip kx-ch'+(kxEsSel(ix)?' sel':'')+'" data-ix="'+ix+'" onclick="kxChClick(this,event)">'+esc(c)+'</span>'; return }
+        var cq=repCqAttr(c)
+        res+='<span class="rep-chord-chip'+(cq?' rep-cq':'')+'"'+cq+'>'+esc(c)+'</span>'
+      })
+      res+='</div>'
     })
-    res='<div class="rep-chord-chips">'
-    chords.forEach(function(c){
-      var ix=c.trim()?kxChN++:-1
-      if(kxChOn() && ix>=0){ res+='<span class="rep-chord-chip kx-ch'+(kxEsSel(ix)?' sel':'')+'" data-ix="'+ix+'" onclick="kxChClick(this,event)">'+esc(c)+'</span>'; return }
-      var cq=repCqAttr(c)
-      res+='<span class="rep-chord-chip'+(cq?' rep-cq':'')+'"'+cq+'>'+esc(c)+'</span>'
-    })
-    return res+'</div>'
+    return res
   }
   lines.forEach(function(line){
     if(!line.trim()){ res+='<div class="rep-empty-line"></div>'; return }
