@@ -2424,7 +2424,7 @@ async function cargarOrganizacionesReales() {
   // ── Cargar membresías reales ──
   const { data: miembros, error } = await supabase
     .from('miembros')
-    .select('id, rol, organizacion_id, activo, organizaciones(id, nombre, codigo, formato_acordes)')
+    .select('id, rol, organizacion_id, activo, organizaciones(id, nombre, codigo, formato_acordes, creado_por)')
     .eq('user_id', currentUser.id)
 
   // FIX CARGA EN VIVO: si falló por red y ya teníamos organizaciones cargadas,
@@ -2454,6 +2454,7 @@ async function cargarOrganizacionesReales() {
     // organización (por un admin) — no ve repertorios en En Vivo ni recibe notificaciones
     // de ella, pero sigue viendo con normalidad Mis Canciones/Catálogo/etc.
     miembroActivo: m.activo !== false,
+    creado_por: (m.organizaciones && m.organizaciones.creado_por) || null,
     formato: Array.isArray(m.organizaciones && m.organizaciones.formato_acordes) ? m.organizaciones.formato_acordes : null,
     activa: i === 0
   }))
@@ -2844,11 +2845,23 @@ async function cargarMiembrosOrg() {
       : `<div style="width:30px;height:30px;border-radius:50%;background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:.75rem;color:var(--text2)">${esc((apodo||correo).charAt(0).toUpperCase())}</div>`
     var esEsteAdmin = m.rol === 'administrador'
     var miembroActivo = m.activo !== false
-    var menuBtn = (esAdmin && !esEsteAdmin) ? `
+    var esDueno = orgActivo.creado_por && m.user_id === orgActivo.creado_por
+    var esYo = m.user_id === currentUser.id
+    var opcionAdmin = esEsteAdmin
+      ? `<div onclick="quitarAdmin('${m.id}','${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            Quitar Admin
+          </div>`
+      : `<div onclick="hacerAdmin('${m.id}','${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+            Hacer Administrador
+          </div>`
+    var menuBtn = (esAdmin && !esDueno && !esYo) ? `
       <div style="position:relative;flex-shrink:0">
         <button class="btn-icon" onclick="toggleMenuMiembro(event,'menu-m-${m.id}')" style="background:none;border:none;cursor:pointer;color:var(--text2);font-size:1.1rem;padding:4px 6px;border-radius:6px" title="Opciones">⋯</button>
         <div id="menu-m-${m.id}" style="display:none;position:absolute;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);z-index:200;min-width:190px;overflow:hidden">
-          <div onclick="toggleActivoMiembro('${m.id}', ${miembroActivo ? 'false' : 'true'}, '${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+          ${opcionAdmin}
+          <div onclick="toggleActivoMiembro('${m.id}', ${miembroActivo ? 'false' : 'true'}, '${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/></svg>
             ${miembroActivo ? 'Desactivar miembro' : 'Activar miembro'}
           </div>
@@ -2939,6 +2952,23 @@ window.toggleMenuMiembro = function(e, menuId) {
     if (menu) menu.style.display = 'none'
     document.removeEventListener('click', cerrar)
   }, { once: true })
+}
+
+window.hacerAdmin = async function(miembroId, correo) {
+  if (!await confirmar('¿Dar el rol de Administrador a ' + correo + '?\n\nPodrá gestionar la organización y transmitir MIDI en modo DAW desde su propio perfil.', 'Hacer Administrador')) return
+  var { error } = await supabase.from('miembros').update({ rol: 'administrador' }).eq('id', miembroId)
+  if (error) { showToast('Error: ' + error.message, '#e74c3c'); return }
+  showToast(correo + ' ahora es Administrador.', '#1DB89A')
+  cargarMiembrosOrg()
+}
+
+// Quitar solo el rol de Administrador (vuelve a participante); no elimina al miembro
+window.quitarAdmin = async function(miembroId, correo) {
+  if (!await confirmar('¿Quitar el rol de Administrador a ' + correo + '?\n\nVolverá a ser participante. No se elimina de la organización.', 'Quitar Admin')) return
+  var { error } = await supabase.from('miembros').update({ rol: 'participante' }).eq('id', miembroId)
+  if (error) { showToast('Error: ' + error.message, '#e74c3c'); return }
+  showToast('Rol de Administrador quitado a ' + correo + '.', '#1DB89A')
+  cargarMiembrosOrg()
 }
 
 window.eliminarMiembro = async function(miembroId, correo) {
