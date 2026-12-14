@@ -2424,7 +2424,7 @@ async function cargarOrganizacionesReales() {
   // ── Cargar membresías reales ──
   const { data: miembros, error } = await supabase
     .from('miembros')
-    .select('id, rol, organizacion_id, organizaciones(id, nombre, codigo, formato_acordes)')
+    .select('id, rol, organizacion_id, activo, organizaciones(id, nombre, codigo, formato_acordes)')
     .eq('user_id', currentUser.id)
 
   // FIX CARGA EN VIVO: si falló por red y ya teníamos organizaciones cargadas,
@@ -2450,6 +2450,10 @@ async function cargarOrganizacionesReales() {
     nombre: m.organizaciones?.nombre || 'Sin nombre',
     codigo: (m.organizaciones && m.organizaciones.codigo) || '',
     rol: m.rol,
+    // miembroActivo: si es false, este usuario fue "desactivado" como miembro de esta
+    // organización (por un admin) — no ve repertorios en En Vivo ni recibe notificaciones
+    // de ella, pero sigue viendo con normalidad Mis Canciones/Catálogo/etc.
+    miembroActivo: m.activo !== false,
     formato: Array.isArray(m.organizaciones && m.organizaciones.formato_acordes) ? m.organizaciones.formato_acordes : null,
     activa: i === 0
   }))
@@ -2813,7 +2817,7 @@ async function cargarMiembrosOrg() {
 
   const [{ data: miembros }, { data: pendientes }] = await Promise.all([
     supabase.from('miembros')
-      .select('id, user_id, rol, apodo, tipo, profiles(nombre, correo, foto_url)')
+      .select('id, user_id, rol, apodo, tipo, activo, profiles(nombre, correo, foto_url)')
       .eq('organizacion_id', orgActivo.id)
       .order('rol', { ascending: false }),
     supabase.from('invitaciones')
@@ -2839,11 +2843,16 @@ async function cargarMiembrosOrg() {
       ? `<img src="${esc(foto)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0"/>`
       : `<div style="width:30px;height:30px;border-radius:50%;background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:.75rem;color:var(--text2)">${esc((apodo||correo).charAt(0).toUpperCase())}</div>`
     var esEsteAdmin = m.rol === 'administrador'
+    var miembroActivo = m.activo !== false
     var menuBtn = (esAdmin && !esEsteAdmin) ? `
       <div style="position:relative;flex-shrink:0">
         <button class="btn-icon" onclick="toggleMenuMiembro(event,'menu-m-${m.id}')" style="background:none;border:none;cursor:pointer;color:var(--text2);font-size:1.1rem;padding:4px 6px;border-radius:6px" title="Opciones">⋯</button>
-        <div id="menu-m-${m.id}" style="display:none;position:absolute;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);z-index:200;min-width:160px;overflow:hidden">
-          <div onclick="eliminarMiembro('${m.id}','${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:#e74c3c;cursor:pointer;display:flex;align-items:center;gap:8px" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+        <div id="menu-m-${m.id}" style="display:none;position:absolute;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);z-index:200;min-width:190px;overflow:hidden">
+          <div onclick="toggleActivoMiembro('${m.id}', ${miembroActivo ? 'false' : 'true'}, '${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/></svg>
+            ${miembroActivo ? 'Desactivar miembro' : 'Activar miembro'}
+          </div>
+          <div onclick="eliminarMiembro('${m.id}','${esc(correo)}')" style="padding:10px 14px;font-size:.8rem;color:#e74c3c;cursor:pointer;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
             Eliminar participante
           </div>
@@ -2851,10 +2860,12 @@ async function cargarMiembrosOrg() {
       </div>` : ''
     var div = document.createElement('div')
     div.className = 'miembro-fila'
+    if (!miembroActivo) div.style.opacity = '0.55'
     div.innerHTML = `
       ${fotoHtml}
       <span class="miembro-rol-badge">${rol}</span>
       <span class="miembro-correo" title="${esc(correo)}">${esc(correo)}</span>
+      ${!miembroActivo ? '<span class="miembro-rol-badge" style="background:var(--bg3);color:var(--text2)" title="No ve repertorios en En Vivo ni recibe notificaciones de esta organización">Inactivo</span>' : ''}
       <input class="miembro-apodo-input" type="text" placeholder="Nombre" value="${esc(apodo)}"
         ${esAdmin ? '' : 'disabled'}
         onchange="guardarApodoMiembro('${m.id}', this.value)">
@@ -2943,6 +2954,18 @@ window.eliminarMiembro = async function(miembroId, correo) {
   }
   showToast('Participante eliminado.', '#1DB89A')
   if (orgActivo) cargarMiembrosOrg()
+}
+
+window.toggleActivoMiembro = async function(miembroId, nuevoEstado, correo) {
+  var verbo = nuevoEstado ? 'Activar' : 'Desactivar'
+  var mensaje = nuevoEstado
+    ? '¿Activar a ' + correo + '? Volverá a ver los repertorios en En Vivo y a recibir notificaciones de esta organización.'
+    : '¿Desactivar a ' + correo + '? No se elimina de la organización: solo deja de ver repertorios en En Vivo y de recibir notificaciones de esta organización (sigue viendo con normalidad el resto de la app).'
+  if (!await confirmar(mensaje, verbo + ' miembro')) return
+  var { error } = await supabase.from('miembros').update({ activo: nuevoEstado }).eq('id', miembroId)
+  if (error) { showToast('Error: ' + error.message, '#e74c3c'); return }
+  showToast(nuevoEstado ? 'Miembro activado.' : 'Miembro desactivado.', '#1DB89A')
+  cargarMiembrosOrg()
 }
 
 window.guardarApodoMiembro = async function(miembroId, apodo) {
@@ -4286,6 +4309,18 @@ async function cargarRepertorios() {
     return
   }
 
+  // Miembro desactivado en esta organización: no ve repertorios reales en En Vivo
+  // (sigue viendo con normalidad el resto de la app — Mis Canciones, Catálogo, etc.)
+  if (orgActivo.miembroActivo === false) {
+    mostrarCargandoEnVivo(false)
+    repertoriosCache = []
+    repertoriosCacheOrgId = orgActivo.id
+    document.getElementById('rep-list').style.display = 'none'
+    document.getElementById('rep-empty').style.display = 'block'
+    document.getElementById('rep-toolbar').style.display = orgActivo.rol === 'administrador' ? 'flex' : 'none'
+    return
+  }
+
   // Solo se muestra el círculo si no hay nada que mostrar todavía de esta organización
   var hayCachePrevio = repertoriosCacheOrgId === orgActivo.id && repertoriosCache.length > 0
   if (!hayCachePrevio) mostrarCargandoEnVivo(true)
@@ -4501,7 +4536,7 @@ async function cargarListaNotificar(orgId) {
 
   const { data, error } = await supabase
     .from('miembros')
-    .select('id, user_id, apodo, tipo, profiles(nombre, correo)')
+    .select('id, user_id, apodo, tipo, activo, profiles(nombre, correo)')
     .eq('organizacion_id', orgId)
 
   if (error || !data || data.length === 0) {
@@ -4512,16 +4547,18 @@ async function cargarListaNotificar(orgId) {
   _notifMiembros = data.map(function(m){
     var nombre = m.apodo || (m.profiles && (m.profiles.nombre || m.profiles.correo)) || 'Sin nombre'
     var tipo = m.tipo === 'cantante' ? 'Cantante' : (m.tipo === 'musico' ? 'Músico' : '')
-    return { id: m.id, nombre: nombre, tipo: tipo }
+    return { id: m.id, nombre: nombre, tipo: tipo, activo: m.activo !== false }
   }).sort(function(a, b){ return a.nombre.localeCompare(b.nombre, 'es') })
 
   lista.innerHTML = ''
   _notifMiembros.forEach(function(m){
     var fila = document.createElement('label')
     fila.className = 'notif-fila'
+    if (!m.activo) fila.style.opacity = '0.55'
     fila.innerHTML = '<input type="checkbox" class="notif-check" value="' + esc(m.id) + '"/>' +
       '<span class="notif-nombre">' + esc(m.nombre) + '</span>' +
-      (m.tipo ? '<span class="notif-tipo">' + esc(m.tipo) + '</span>' : '')
+      (m.tipo ? '<span class="notif-tipo">' + esc(m.tipo) + '</span>' : '') +
+      (!m.activo ? '<span class="notif-tipo" title="No se incluye en Notificar a todos">Inactivo</span>' : '')
     lista.appendChild(fila)
   })
 }
@@ -4539,10 +4576,20 @@ window.notificarSeleccionados = async function() {
 }
 
 window.notificarATodos = async function() {
-  // Marcar visualmente a todos antes de enviar
-  document.querySelectorAll('#notif-lista .notif-check').forEach(function(c){ c.checked = true })
+  // "Notificar a todos" = todos los miembros ACTIVOS de la organización.
+  // Los miembros desactivados (p. ej. un equipo de otra organización que solo
+  // vino de visita) quedan excluidos por defecto; si se quiere notificar a
+  // alguien desactivado puntualmente, se puede marcar a mano con "Notificar seleccionados".
+  var idsActivos = _notifMiembros.filter(function(m){ return m.activo }).map(function(m){ return m.id })
+  if (idsActivos.length === 0) {
+    showToast('No hay miembros activos para notificar en esta organización.', '#e67e22')
+    return
+  }
+  document.querySelectorAll('#notif-lista .notif-check').forEach(function(c){
+    c.checked = idsActivos.indexOf(c.value) !== -1
+  })
   await new Promise(function(r){ setTimeout(r, 350) })
-  await _enviarNotificacionA(null)
+  await _enviarNotificacionA(idsActivos)
 }
 
 async function _enviarNotificacionA(miembroIds) {
