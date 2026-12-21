@@ -3212,7 +3212,7 @@ async function pintarCatalogo() {
     // Los repertorios de Keynonia son de cada organización y se ven siempre; el catálogo de multitracks pide activación.
     const rol = await nube.rol();
     conAcceso = !!rol;
-    if (!rol && pestana === 'catalogo') return mensajeNube('Tu cuenta todavía no tiene acceso a Multitracks');
+    if (!rol && pestana === 'catalogo') return mensajeNube('Tu cuenta todavía no tiene acceso a Multipista');
     const catalogo = (await nube.catalogo()).filter((x) => rol === 'admin' || x.revisada !== 'false');
     let lista = [];
     if (pestana !== 'catalogo') {
