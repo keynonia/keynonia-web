@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Letras · Keynonia</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #000 center / cover no-repeat; color: #fff; font-family: system-ui, sans-serif; }
+  body { display: grid; place-content: center; text-align: center; cursor: pointer; text-shadow: 0 2px 12px #000; }
+  #texto { font-size: 6vw; font-weight: 700; white-space: pre-line; padding: 0 4vw; }
+</style>
+</head>
+<body title="Clic para pantalla completa">
+<div id="texto"></div>
+<script>
+  const canal = new BroadcastChannel('km-letras');
+  canal.onmessage = ({ data }) => {
+    if (data.tipo !== 'estado') return;
+    document.getElementById('texto').textContent = data.texto;
+    document.body.style.backgroundImage = data.fondo ? `url("${data.fondo}")` : '';
+  };
+  canal.postMessage({ tipo: 'hola' });
+  document.body.onclick = () => document.documentElement.requestFullscreen();
+</script>
+</body>
+</html>

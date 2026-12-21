@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keynonia Multitracks</title>
+<link rel="stylesheet" href="./estilo.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&family=Poppins:wght@400;600;700&display=swap">
+</head>
+<body>
+<header>
+  <div class="grupo">
+    <button id="bVista" class="tecla" title="Cambiar de vista" aria-label="Cambiar de vista" aria-haspopup="true"><span data-icono="vistas"></span>▾</button>
+    <div id="tempoCaja">
+      <button id="bTempo" class="tecla" title="BPM, compás y metrónomo"><b></b><small></small></button>
+      <button id="ritmoMas" aria-label="Ritmo del clic" title="Ritmo del clic">•••</button>
+    </div>
+    <div id="tiempo" class="tecla"><b>00:00</b><small>00:00</small></div>
+    <div id="padCaja">
+      <button id="bPad" class="tecla" title="Pad de fondo">PAD</button>
+      <button id="padMas" aria-label="Opciones del pad" title="Opciones del pad">•••</button>
+    </div>
+  </div>
+  <div class="grupo centro">
+    <button id="bInicio" class="tecla" title="Volver al inicio" aria-label="Volver al inicio" data-icono="inicio"></button>
+    <button id="bPlay" class="tecla" title="Reproducir o pausar (espacio)" aria-label="Reproducir"></button>
+    <button id="bFade" class="tecla" title="Bajar o subir la música (5 segundos)"></button>
+  </div>
+  <div class="grupo">
+    <button id="bEditar" class="tecla" title="Editar las marcas de la canción">Editar</button>
+    <button id="bBajar" class="tecla" title="Atrasar 1 tiempo">−1</button>
+    <button id="bSubir" class="tecla" title="Adelantar 1 tiempo">+1</button>
+    <button id="bControlador" class="tecla" title="Mapa controlador MIDI" aria-label="Mapa controlador MIDI"><b>MIDI</b><small>controlador</small></button>
+    <div id="menuAjustes" role="menu" hidden>
+      <button id="maConfig" class="mpFila" role="menuitem">Configuraciones</button>
+      <button id="maMidi" class="mpFila" role="menuitem"><span>MIDI controlador</span></button>
+    </div>
+    <button id="bAjustes" class="tecla" title="Ajustes" aria-label="Ajustes" data-icono="ajustes"></button>
+  </div>
+</header>
+
+<div id="menuVista" hidden>
+  <button id="menuLibreria" class="tecla"><span data-icono="libreria"></span>Librería</button>
+  <button data-vista="setlist" class="tecla"><span data-icono="setlist"></span>Set List</button>
+  <button data-vista="daw" class="tecla"><span data-icono="daw"></span>DAW</button>
+</div>
+
+<section id="daw" hidden>
+  <div id="dawBarra">
+    <button id="dawCarpetas" class="circuloAzul" title="Carpetas MIDI" aria-label="Carpetas MIDI" aria-expanded="false">▾</button>
+    <select id="dawCancion" aria-label="Canción"></select>
+    <button class="tecla" data-panel="pistas">Pistas</button>
+    <button id="dawSecciones" class="tecla" title="Secciones de la canción">Secciones</button>
+    <button id="editarSec" class="tecla" title="Editar secciones">✎ Editar</button>
+    <button class="tecla hDeshacer" title="Deshacer (Ctrl+Z)">↶</button>
+    <button class="tecla hRehacer" title="Rehacer (Ctrl+Mayús+Z)">↷</button>
+    <button class="tecla hLista" title="Volver a un punto anterior">Historial</button>
+    <button id="tijera" class="tecla" title="Tijera: toca una pista para cortarla">✂ Cortar</button>
+    <button id="restaurarCortes" class="tecla" title="Devolver las pistas a su largo original" hidden>Restaurar</button>
+    <select id="ajuste" aria-label="Ajustar a" hidden><option value="compas">Al compás</option><option value="pulso">Al pulso</option></select>
+    <span></span>
+    <button id="dawAuto" class="tecla" title="Ver y dibujar la automatización de cada pista" aria-pressed="false">Automatización</button>
+    <button id="zoomMenos" class="tecla" title="Alejar" aria-label="Alejar">−</button>
+    <button id="zoomMas" class="tecla" title="Acercar" aria-label="Acercar">+</button>
+  </div>
+  <div class="carga" role="status" hidden><span></span><progress max="1" value="0"></progress></div>
+  <div id="dawCuerpo">
+    <aside id="dawLateral" hidden></aside>
+    <div id="dawScroll">
+      <div id="dawContenido">
+        <div id="dawFilas"></div>
+        <div id="dawRejilla"></div>
+        <div id="dawLineas"></div>
+        <div id="dawCursor"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="descarga" role="status" hidden>
+  <span id="descargaTexto"></span>
+</div>
+<div id="repBarra" hidden>
+  <button id="repEnviar" class="tecla activo">Enviar repertorio a Keynonia</button>
+</div>
+
+<div id="canciones">
+  <button id="nueva" class="tecla" title="Nueva canción" aria-label="Nueva canción">+</button>
+</div>
+
+<section id="visor">
+  <canvas id="onda"></canvas>
+  <div id="marcas"></div>
+  <div id="mapaMarcas" hidden></div>
+  <div id="compasMarcas" hidden></div>
+  <svg id="autoCapa" hidden></svg>
+  <div id="autoBanner" hidden></div>
+  <div id="editor" hidden>
+    <div id="cabeza">
+      <div id="cabezaFicha"><span id="cabezaCirculo"></span><b id="cabezaNombre"></b></div>
+      <button id="marcarYa"></button>
+    </div>
+    <button id="compasMas" aria-label="Cambiar el compás desde aquí" title="Cambiar el compás desde la línea">+</button>
+    <button id="autoMas" aria-label="Agregar un punto aquí" title="Agregar un punto en la línea">+</button>
+    <button id="mapaMas" aria-label="Agregar marca MIDI aquí" title="Agregar una marca MIDI en la línea">+</button>
+    <button id="asaFin" hidden aria-label="Final de la canción" title="Arrastra para dejar la canción más corta o más larga"><span>Final</span></button>
+  </div>
+  <div class="carga" role="status" hidden><span></span><progress max="1" value="0"></progress></div>
+</section>
+  <div id="editorBarra" hidden>
+    <p id="cabezaAviso"></p>
+    <button id="bCompas" class="tecla" title="Cambios de compás en la canción">Compás <span class="valorGris" id="bCompasValor">4/4</span></button>
+    <button id="bAuto" class="tecla" title="Automatizar volumen, paneo o sonido">Automatización <span class="flechaIzq">‹</span></button>
+    <button id="bMapaMidi" class="tecla" title="Marcas MIDI en la línea de tiempo">Mapa MIDI</button>
+    <button class="tecla hDeshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
+    <button class="tecla hRehacer" title="Rehacer (Ctrl+Mayús+Z)">↷ Rehacer</button>
+    <button class="tecla hLista" title="Volver a un punto anterior">Historial</button>
+    <button id="deshacerRep" class="tecla" hidden>Deshacer repetición</button>
+    <button id="irAlFin" class="tecla" title="Ir al final de la canción">Ir al final</button>
+    <button id="defSecciones" class="tecla">Definir secciones</button>
+    <button id="editorListo" class="tecla activo">Listo</button>
+  </div>
+
+<main id="consola">
+  <div id="mezcla"></div>
+  <div id="lateral">
+    <button id="bVistaMovil" class="tecla" title="Ver los faders" aria-label="Ver los faders"></button>
+    <button id="bGrupos" class="tecla" title="Ver los faders por grupo">Grupos</button>
+    <button class="tecla" data-panel="pistas">Pistas</button>
+    <button class="tecla" data-panel="letras">Proyectar</button>
+    <button id="bucle" class="tecla" title="Repetir la sección que suena" aria-label="Repetir sección" data-icono="bucle"></button>
+    <button id="platillo" class="tecla" title="Transición con platillos" aria-label="Transición con platillos" data-icono="platillo"></button>
+    <button id="grupoO" class="tecla" hidden title="Solo Grupo 1" aria-label="Solo Grupo 1" data-icono="grupo1"></button>
+    <button id="grupoB" class="tecla" hidden title="Solo Grupo 2" aria-label="Solo Grupo 2" data-icono="grupo2"></button>
+    <button id="bMidiArch" class="tecla" title="Archivos MIDI" aria-label="Archivos MIDI" data-icono="midi"></button>
+    <button id="unaVez" class="tecla" title="Repetir la sección que suena una sola vez" aria-label="Repetir la sección una sola vez" data-icono="unaVez"></button>
+  </div>
+  <div class="canal" id="canalPad" hidden>
+    <div class="recorrido"><input id="faderPad" class="fader" type="range" min="0" max="90" step="1" value="70" aria-label="Volumen Pad"></div>
+    <span class="nombre">Pad</span>
+  </div>
+  <div class="canal" id="canalMaster">
+    <div class="recorrido"><input id="master" class="fader" type="range" min="0" max="90" step="1" value="70" aria-label="Volumen Master"></div>
+    <span class="nombre">Master</span>
+  </div>
+</main>
+
+<div id="pistas" class="panel">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <div class="barra">
+    <label class="tecla">Subir varias<input id="subir" type="file" accept="audio/*" multiple hidden></label>
+  </div>
+  <div id="tiras"></div>
+</div>
+
+
+<div id="letras" class="panel">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <div class="barra">
+    <button id="marcarLetra" class="tecla">+ Punto de letra</button>
+    <button id="verEscritura" class="tecla">Escritura</button>
+    <button id="abrirProyector" class="tecla">Pantalla</button>
+    <label class="tecla">Fondo<input id="fondo" type="file" accept="image/*" hidden></label>
+    <button id="sinFondo" class="tecla">Quitar fondo</button>
+    <label class="mini" title="Segundos de anticipación">⏱ <input id="anticipo" type="number" min="0" max="10" step="0.5" value="1"></label>
+  </div>
+  <div id="escritura" hidden>
+    <textarea id="textoLetra" rows="7" placeholder="Pega la letra (una línea en blanco entre diapositivas)"></textarea>
+    <button id="cargarLetra" class="tecla">Crear diapositivas</button>
+  </div>
+  <ul id="listaLetras"></ul>
+</div>
+
+<div id="remix" class="panel">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <div class="barra">
+    <button id="playRemix" class="tecla grande" aria-label="Tocar remix" data-icono="play"></button>
+    <button id="limpiarRemix" class="tecla">Vaciar</button>
+  </div>
+  <div id="listaRemix" class="hundido fichas"></div>
+  <div id="opcionesRemix" class="fichas"></div>
+</div>
+
+<div id="menuCancion" popover>
+  <p id="menuEstado"></p>
+  <button id="menuTonoBtn" class="tecla" type="button"><span>Tonalidad</span><b id="menuTonoValor"></b></button>
+  <select id="menuTono" hidden></select>
+  <div id="menuTonoSub" hidden><div id="ruedaTono" class="rueda" tabindex="0" role="listbox" aria-label="Tonalidad"></div><div class="ruedaBanda" aria-hidden="true"></div>
+    <div id="confTono" class="confirma" hidden>
+      <p id="confTonoTitulo"></p>
+      <p id="confTonoTexto"></p>
+      <div class="confirmaBotones">
+        <button id="confTonoNo" class="tecla" type="button">Cancelar</button>
+        <button id="confTonoSi" class="tecla activo" type="button">Aceptar</button>
+      </div>
+    </div></div>
+  <label class="tecla">Original <select id="menuBase"></select></label>
+  <label class="tecla">Cambiar imagen<input id="menuImagen" type="file" accept="image/*" hidden></label>
+  <button id="menuImantar" class="tecla">Ajustar marcas a la rejilla</button>
+  <button id="menuSeguir" class="tecla">➜ Pasar a la siguiente</button>
+  <button id="menuPad" class="tecla"><span>Pad al finalizar</span><b id="menuPadValor"></b></button>
+  <div id="menuPadSub" hidden>
+    <button class="tecla" data-padmodo="siempre">Permanente</button>
+    <button class="tecla" data-padmodo="primera">Solo hasta la primera sección</button>
+  </div>
+  <button id="menuFinales" class="tecla">Platillos finales</button>
+  <button id="menuCruce" class="tecla"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 19C12 19 12 5 20 5M4 5C12 5 12 19 20 19"/></svg>Transición cruzada</button>
+  <div id="cruceCaja" hidden>
+    <div id="cruceLinea">
+      <svg id="cruceDibujo" viewBox="0 0 280 64" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <input id="cruceTiempos" type="range" min="0" step="1" aria-label="Cuándo entra la siguiente canción">
+    </div>
+    <b id="cruceTexto"></b>
+  </div>
+  <button id="menuKeynonia" class="tecla">Buscar en Keynonia</button>
+  <button id="menuEnviar" class="tecla">Enviar a Keynonia</button>
+  <button id="menuEliminar" class="tecla peligro">Eliminar canción</button>
+</div>
+
+<div id="compasPop" role="dialog" aria-label="Compás" hidden>
+  <div class="mpCabeza"><b id="compasTitulo">4/4</b><button id="compasListo" class="mpTexto">Listo</button></div>
+  <div class="compasRuedas"><div id="compasNum" class="rueda" tabindex="0" role="listbox" aria-label="Pulsos por compás"></div><div id="compasDen" class="rueda" tabindex="0" role="listbox" aria-label="Figura"></div><div class="ruedaBanda" aria-hidden="true"></div></div>
+  <span class="auFlecha"></span>
+</div>
+<div id="compasMenu" role="menu" hidden>
+  <button id="compasMover" class="mpFila" type="button" role="menuitem"><span>Mover marca de compás</span></button>
+  <button id="compasEliminar" class="mpFila" type="button" role="menuitem"><span>Eliminar marca de compás</span></button>
+</div>
+<div id="secMenu" role="menu" hidden>
+  <button id="secQuitar" class="mpFila" type="button" role="menuitem"><span>Eliminar sección</span></button>
+  <button id="secQuitarAudio" class="mpFila" type="button" role="menuitem"><span>Eliminar sección y audio</span></button>
+</div>
+<div id="secPop" role="dialog" aria-label="Agregar sección" hidden>
+  <div class="mpCabeza"><b id="secPopTitulo">Agregar sección</b><button id="secPopListo" class="mpTexto">Listo</button></div>
+  <div class="compasRuedas"><div id="secRueda" class="rueda" tabindex="0" role="listbox" aria-label="Sección"></div><div class="ruedaBanda" aria-hidden="true"></div></div>
+</div>
+<div id="autoPop" role="dialog" aria-label="Automatización" hidden>
+  <div class="mpCabeza"><b>Automatización</b><button id="auCerrar" class="mpTexto">Listo</button></div>
+  <div class="mpCuerpo">
+    <button id="auTipo" class="mpFila" type="button"><span>Automatizar</span><b id="auTipoTxt">Ninguno</b></button>
+    <button id="auParam" class="mpFila" type="button" hidden><span>Control</span><b id="auParamTxt">Volumen</b></button>
+    <button id="auPreparar" class="mpFila" type="button" hidden><span>Preparar canción</span><b>Crear copia</b></button>
+    <p class="mpNota">Doble toque en un punto: lo quita.</p>
+  </div>
+  <span class="auFlecha"></span>
+</div>
+<div id="autoPrep" hidden role="dialog" aria-label="Preparar con el nuevo tempo">
+  <div class="auCaja">
+    <b id="apTitulo">Preparar con el nuevo tempo</b>
+    <p id="apTexto"></p>
+    <progress id="apBarra" max="1" value="0" hidden></progress>
+    <div class="apBotones"><button id="apCancelar" class="tecla">Cancelar</button><button id="apOk" class="tecla activo">Preparar</button></div>
+  </div>
+</div>
+<div id="autoAviso" hidden role="alertdialog" aria-label="Aviso de tempo">
+  <div class="auCaja">
+    <b>No usar en vivo</b>
+    <p>Cambiar el tempo puede dar problemas de audio. Hazlo en tu casa y deja la canción lista antes del culto.</p>
+    <button id="autoAvisoOk" class="tecla activo">Entendido</button>
+  </div>
+</div>
+<div id="autoLado" hidden><span class="auFlecha"></span></div>
+<div id="mapaPop" role="dialog" aria-label="Mapa MIDI" hidden>
+  <div class="mpCabeza"><button id="mmCancelar" class="mpTexto">Cancelar</button><b id="mmTitulo">Editar mapa MIDI</b><button id="mmGuardar" class="mpTexto">Guardar</button></div>
+  <div class="mpCuerpo">
+    <label class="mpFila">Tipo de marca<select id="mmTipo"><option value="nota">Nota</option><option value="cc">Control</option><option value="programa">Programa</option></select></label>
+    <div id="mmProg" hidden>
+      <button id="mmArchivo" class="mpFila" type="button"><span>Archivo</span><b id="mmElegidoNombre">Elegir…</b></button>
+      <div id="mmBibCaja" class="biblioteca" hidden></div>
+    </div>
+    <label class="mpFila">Pista MIDI<select id="mmPista"></select></label>
+    <label id="mmNombreCaja" class="mpFila" hidden>Nombre<input id="mmNombre" type="text" placeholder="Easy Worship"></label>
+    <label class="mpFila">Salida MIDI<select id="mmSalida"></select></label>
+    <label id="mmCanalCaja" class="mpFila">Canal<select id="mmCanal"></select></label>
+    <div id="mmRuedas">
+      <button id="mmValorFila" class="mpFila" type="button"><span>Valor</span><b id="mmValorTxt">C3</b></button>
+      <div id="mmRuedasCaja" class="ruedas" hidden><select id="mmNota" size="4" aria-label="Nota"></select><select id="mmOct" size="4" aria-label="Octava"></select></div>
+    </div>
+    <label id="mmNumCaja" class="mpFila" hidden><span id="mmNumRotulo">Control</span><input id="mmNum" type="number" min="0" max="127"></label>
+    <label id="mmVelCaja" class="mpFila"><span id="mmVelRotulo">Velocidad</span><input id="mmVel" type="number" min="0" max="127"></label>
+    <label class="mpDesc">Descripción<input id="mmDesc" type="text" placeholder="Diapositiva 1"></label>
+    <p id="mmAviso" class="mpNota" hidden>La salida y el canal valen para toda la pista.</p>
+    <p id="mmPosicion" class="mpNota"></p>
+  </div>
+  <div class="mpPie"><button id="mmProbar" class="mpTexto">▶ Probar</button><button id="mmAqui" class="mpTexto" hidden>Mover aquí</button></div>
+  <button id="mmEliminar" class="mpTexto mpEliminar" hidden>Eliminar marca MIDI</button>
+  <span id="mpFlecha"></span>
+</div>
+
+<dialog id="dMidiArch">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h2>Archivos MIDI</h2>
+  <div id="bibSetlist" class="biblioteca"></div>
+  <div id="bibAcciones" hidden>
+    <span id="bibElegido"></span>
+    <button id="bibProbar" class="tecla">▶ Probar</button>
+    <button id="bibAgregar" class="tecla activo">Agregar a esta canción</button>
+  </div>
+  <details id="nuevoComando">
+    <summary class="tecla">Crear un archivo nuevo</summary>
+    <div class="formulario">
+      <label>Nombre<input id="ncNombre" type="text" placeholder="Siguiente diapositiva"></label>
+      <label>Nota<select id="ncNota"></select></label>
+      <label>Canal<select id="ncCanal"></select></label>
+      <label>Carpeta<select id="ncCarpeta"></select></label>
+      <div class="fila"><button id="ncProbar" class="tecla">▶ Probar</button><button id="ncGuardar" class="tecla activo">Guardar archivo</button></div>
+    </div>
+  </details>
+</dialog>
+
+<dialog id="dMidi">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h2 class="rotulo entrada">⬇ ENTRADAS</h2>
+  <div id="midiEntradas" class="puertos"></div>
+  <h2 class="rotulo salida">⬆ SALIDAS</h2>
+  <div id="midiSalidas" class="puertos"></div>
+  <p id="midiPedidas" class="nota"></p>
+  <button id="midiPruebaKey" class="tecla">▶ Mandar nota de prueba a Keynonia</button>
+  <p id="midiPruebaTxt" class="nota"></p>
+  <details>
+    <summary class="tecla">Controlar con tu teclado</summary>
+    <div id="midi"></div>
+  </details>
+</dialog>
+
+<input id="agregarArchivos" type="file" accept="audio/*" multiple hidden>
+
+<dialog id="dRepetir">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso">¿Qué parte repites aquí?</p>
+  <div id="repLista"></div>
+  <button id="repNueva" class="tecla">Una sección nueva</button>
+</dialog>
+
+<dialog id="dTonoAudio">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso">¿En qué nota está el audio?</p>
+  <p id="tonoAudioTexto"></p>
+  <p>Esa nota será el 0; los semitonos se cuentan desde ahí.</p>
+  <button id="tonoDelAudio" class="tecla activo"></button>
+  <button id="tonoDeFicha" class="tecla"></button>
+</dialog>
+
+<dialog id="dHistorial">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso">Volver a un punto anterior</p>
+  <ol id="histLista"></ol>
+</dialog>
+
+<dialog id="dPlan">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p id="planTitulo" class="paso">Secciones, en orden</p>
+  <div id="planPasos">
+    <b>Después de «Listo»:</b>
+    <ol>
+      <li>Dale <b>▶ Play</b> a la canción.</li>
+      <li>Aprieta <b>«Marcar»</b> justo cuando empieza cada sección.</li>
+      <li>Al terminar, aprieta <span class="botonListo">Listo</span> (abajo de la onda) para guardar.</li>
+    </ol>
+  </div>
+  <ol id="planLista"></ol>
+  <p id="planVacio">Toca las que tiene la canción, en el orden en que suenan</p>
+  <p id="planKey"></p>
+  <div id="planTipos"></div>
+  <div class="par">
+    <input id="planOtro" placeholder="Otro nombre" aria-label="Otro nombre">
+    <button id="planAgregar" class="tecla">Agregar</button>
+  </div>
+  <button id="planListo" class="tecla activo">Listo</button>
+  <div id="planSecciones">
+    <p class="paso">Secciones de la canción</p>
+    <div class="barra">
+      <select id="nombreSeccion" aria-label="Tipo de sección"></select>
+      <button id="marcar" class="tecla">+ Marcar aquí</button>
+      <button id="bloqueo" class="tecla" title="Bloquear marcas" aria-label="Bloquear marcas" data-icono="candado"></button>
+    </div>
+    <div id="pendientes"></div>
+    <ul id="listaSecciones"></ul>
+  </div>
+</dialog>
+
+<dialog id="dSeccion">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p id="secTitulo" class="paso"></p>
+  <div id="tiposSeccion"></div>
+  <div class="par">
+    <input id="secNombre" placeholder="Otro nombre" aria-label="Otro nombre">
+    <button id="secListo" class="tecla">Listo</button>
+  </div>
+  <button id="secEliminar" class="tecla peligro">Eliminar sección</button>
+</dialog>
+
+<dialog id="dNueva">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <label id="filaTono">Tonalidad <select id="nuevaTono"></select></label>
+  <div class="opciones">
+    <label class="tecla opcion"><span data-icono="computador"></span>Computador<input id="nuevaLocal" type="file" accept="audio/*" multiple hidden></label>
+    <button id="nuevaNube" class="tecla opcion"><span data-icono="nube"></span>Nube</button>
+    <button id="nuevaAbleton" class="tecla opcion"><span data-icono="ableton"></span>Ableton / DAW</button>
+    <input id="nuevaAbletonArchivo" type="file" accept=".als" hidden>
+    <button id="nuevaVivo" class="tecla opcion"><span data-icono="vivo"></span>En Vivo<small>Repertorios de Keynonia</small></button>
+  </div>
+</dialog>
+
+<dialog id="dVivo">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso">¿Qué repertorio quieres abrir?</p>
+  <select id="vivoOrg" aria-label="Organización" hidden></select>
+  <div id="vivoLista" class="kx"></div>
+</dialog>
+
+<dialog id="dMarcas">
+  <h3>¿Guardas las marcas que hiciste?</h3>
+  <p id="marcasCancion"></p>
+  <form method="dialog">
+    <button class="tecla activo" value="guardar">Guardar</button>
+    <button class="tecla peligro" value="eliminar">Eliminar</button>
+  </form>
+</dialog>
+
+<dialog id="dModoAbleton">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso">Escoge la carpeta donde están tus proyectos de Ableton</p>
+  <div class="par">
+    <button id="modoCarpeta" class="tecla opcion"><span data-icono="carpeta"></span>Elegir carpeta</button>
+  </div>
+</dialog>
+
+<dialog id="dAudiosAbleton">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso" id="pasoAudios">Elige la carpeta donde están los audios</p>
+  <code id="rutaAudios"></code>
+  <div class="par">
+    <button id="usarRaiz" class="tecla opcion"><span data-icono="carpeta"></span>Elegir carpeta</button>
+    <label id="otraCarpeta" class="tecla opcion"><span data-icono="carpeta"></span>Elegir carpeta<input id="carpetaAbleton" type="file" webkitdirectory hidden></label>
+    <button id="sinFaltantes" class="tecla opcion" hidden>Seguir sin ellos</button>
+  </div>
+</dialog>
+
+<dialog id="dProyectos">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p class="paso">Escoge el proyecto</p>
+  <div id="listaProyectos" class="par"></div>
+</dialog>
+
+<div id="nube" class="panel">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <nav id="navKx">
+    <button id="irSetlist"><span data-icono="setlist"></span>Set List</button>
+    <button data-seccion="libreria"><span data-icono="libreria"></span>Librería</button>
+    <button data-seccion="envivo"><span data-icono="vivo"></span>En Vivo</button>
+    <button data-seccion="cuenta"><span data-icono="cuenta"></span>Cuenta</button>
+  </nav>
+  <div id="pestanas" class="barra">
+    <button data-pestana="catalogo">Catálogo</button>
+    <button data-pestana="mias">Mis canciones</button>
+  </div>
+  <div class="barra" id="barraBuscar"><input id="buscarNube" type="search" placeholder="Buscar canción o artista" aria-label="Buscar"></div>
+  <div id="catalogo"></div>
+</div>
+
+<dialog id="dGuardarNube" data-modo="catalogo">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <form id="fichaNube" method="dialog">
+    <label id="elegirPortada" class="tecla" title="Carátula">
+      <span>+ Carátula</span>
+      <input id="nPortada" type="file" accept="image/*" hidden>
+    </label>
+    <div class="campos">
+      <input id="nTitulo" placeholder="Título" aria-label="Título" required>
+      <input id="nArtista" list="artistasNube" placeholder="Artista" aria-label="Artista" autocomplete="off" required>
+      <datalist id="artistasNube"></datalist>
+      <div class="par">
+        <input id="nVersion" placeholder="Versión (opcional)" aria-label="Versión">
+        <input id="nEtiquetas" placeholder="Etiquetas: alabanza…" aria-label="Etiquetas">
+      </div>
+      <div class="par">
+        <select id="nTonalidad" aria-label="Tonalidad" required></select>
+        <select id="nCompas" aria-label="Compás"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option></select>
+      </div>
+      <label class="mini">♩ <input id="nBpm" type="number" min="30" max="260" step="0.01" required aria-label="Tempo"> BPM</label>
+    </div>
+    <div id="pieCatalogo" class="pieficha">
+      <button id="subirNube" class="tecla grande-ancho"><span data-icono="nube"></span>Publicar en el catálogo</button>
+    </div>
+    <div id="pieNube" class="pieficha">
+      <label class="mini"><input id="copiaOk" type="checkbox"> Tengo derecho sobre esta canción y acepto subirla a mi nube (se copiará también a la nube de Keynonia).</label>
+      <div class="nubes">
+        <button id="nubeDrive" type="button" class="tecla blanca"><span data-icono="nube"></span>Google Drive</button>
+        <button type="button" class="tecla blanca" disabled>Dropbox</button>
+        <button type="button" class="tecla blanca" disabled>OneDrive</button>
+        <button type="button" class="tecla blanca" disabled>Box</button>
+      </div>
+      <output id="copiaEstado" class="mini" role="status"></output>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dKeynonia">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h3>¿Qué canción es?</h3>
+  <input id="kBuscar" type="search" placeholder="Buscar en Keynonia" aria-label="Buscar en Keynonia" autocomplete="off">
+  <div id="kLista"></div>
+  <button id="kNinguna" class="tecla">Ninguna de estas</button>
+</dialog>
+
+<dialog id="dEnviar">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h3 id="eNombreVentana">Datos de la canción</h3>
+  <div id="eNuevo">
+    <label id="eFoto" class="tecla" title="Foto de la canción">
+      <span>+ Foto</span>
+      <input id="ePortada" type="file" accept="image/*" hidden>
+    </label>
+    <div class="campos">
+      <input id="eTitulo" placeholder="Nombre de la canción" aria-label="Nombre de la canción" autocomplete="off">
+      <div id="eExiste"></div>
+      <input id="eArtista" list="artistasKeynonia" placeholder="Artista" aria-label="Artista" autocomplete="off">
+      <datalist id="artistasKeynonia"></datalist>
+      <div class="par">
+        <select id="eTono" aria-label="Tonalidad"></select>
+        <select id="eCompas" aria-label="Compás"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option></select>
+      </div>
+      <label class="mini">♩ <input id="eBpm" type="number" min="30" max="260" step="0.01" aria-label="Tempo"> BPM</label>
+    </div>
+  </div>
+  <div id="eCambios"></div>
+  <label id="eBorrarFila"><input id="eBorrar" type="checkbox"> Borrar también las que tienen letra</label>
+  <button id="eOk" class="tecla activo">Guardar</button>
+</dialog>
+
+<dialog id="dRep">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h3>¿Crear repertorio?</h3>
+  <select id="repOrg" aria-label="Organización"></select>
+  <input id="repTitulo" placeholder="Nombre del repertorio (ej: Culto Domingo)" aria-label="Nombre" autocomplete="off">
+  <input id="repFecha" type="date" aria-label="Fecha">
+  <div id="repExiste"></div>
+  <input id="repHorario" type="time" aria-label="Horario de servicio (opcional)">
+  <textarea id="repDesc" rows="2" placeholder="Descripción (opcional)" aria-label="Descripción"></textarea>
+  <p id="repError"></p>
+  <button id="repCrear" class="tecla activo">Crear repertorio</button>
+  <button id="repNo" class="tecla">No, solo canciones</button>
+</dialog>
+
+<dialog id="dSalir">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h3>¿Guardar y enviar el repertorio?</h3>
+  <p>Las canciones se quedan en los dos casos.</p>
+  <button id="salirGuardar" class="tecla activo">Guardar y enviar</button>
+  <button id="salirDescartar" class="tecla peligro">Descartar repertorio</button>
+</dialog>
+
+<dialog id="dCambio">
+  <h3>¿Dónde guardo el cambio?</h3>
+  <p id="cambioCancion"></p>
+  <form method="dialog">
+    <button class="tecla" value="solo">Solo este repertorio</button>
+    <button class="tecla activo" value="permanente">Permanente</button>
+  </form>
+</dialog>
+
+<div id="popRitmo" popover>
+  <b id="ritmoTitulo">Ritmo click</b>
+  <small id="ritmoInfo"></small>
+  <div id="ritmoOpciones"></div>
+</div>
+
+<div id="popPad" popover>
+  <div id="padFundidos">
+    <label><span>Entrada</span><b id="padEntradaTxt"></b><input id="padEntrada" type="range" min="0" max="8000" step="1000" aria-label="Entrada del pad en segundos"></label>
+    <label><span>Salida</span><b id="padSalidaTxt"></b><input id="padSalida" type="range" min="0" max="8000" step="1000" aria-label="Salida del pad en segundos"></label>
+  </div>
+  <button id="padAmbiental" class="tecla">Ambiental pad<span class="ticket">✓</span></button>
+  <button id="padPersonal" class="tecla">Personalizado pad<span class="ticket">✓</span></button>
+</div>
+
+<dialog id="dPad">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <p id="padTitulo" class="paso"></p>
+  <div id="padNotas"></div>
+  <div id="perillas">
+    <label><input data-pad="octava" type="range" min="-1" max="2" step="1" value="0">Octava</label>
+    <label><input data-pad="brillo" type="range" min="300" max="8000" step="50" value="1800">Brillo</label>
+    <label><input data-pad="graves" type="range" min="-12" max="12" value="0">Graves</label>
+    <label><input data-pad="medios" type="range" min="-12" max="12" value="0">Medios</label>
+    <label><input data-pad="agudos" type="range" min="-12" max="12" value="0">Agudos</label>
+  </div>
+  <button id="padListo" class="tecla activo">Listo</button>
+</dialog>
+
+<dialog id="dTempo">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <div class="barra">
+    <label class="mini">♩ <input id="bpm" type="number" min="30" max="260"></label>
+    <label class="mini">Compás <select id="compas"><option>2</option><option>3</option><option>4</option><option>6</option></select></label>
+    <label class="mini"><input id="clickGen" type="checkbox"> Metrónomo</label>
+    <label class="mini">Sale por <select id="salidaClick"></select></label>
+  </div>
+</dialog>
+
+<dialog id="dAjustes">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <button id="guardarNube" class="tecla" hidden><span data-icono="nube"></span>Publicar en el catálogo</button>
+  <button id="abrirNubes" class="tecla"><span data-icono="nube"></span>Guardar en la nube</button>
+  <input id="aTitulo" placeholder="Título" aria-label="Título">
+  <input id="aArtista" placeholder="Artista" aria-label="Artista">
+  <div class="par">
+    <button id="tonoMenos" class="tecla">Tono −½</button>
+    <button id="tonoMas" class="tecla">Tono +½</button>
+  </div>
+  <label class="mini"><input id="parejo" type="checkbox"> Volumen parejo entre canciones</label>
+  <div id="ajusteVol" class="par">
+    <button id="volMenos" class="tecla">Canción más baja</button>
+    <output id="volInfo" class="mini"></output>
+    <button id="volMas" class="tecla">Canción más fuerte</button>
+  </div>
+  <div class="par">
+    <button id="silencioTotal" class="tecla peligro">Silencio total</button>
+    <button id="copiarRegistro" class="tecla">Copiar registro</button>
+  </div>
+  <div id="sonidoAsio" class="par" hidden>
+    <label class="mini">Sonido <select id="modoSonido"><option value="">Windows (normal)</option><option value="asio">ASIO</option></select></label>
+    <select id="equipoAsio" aria-label="Interfaz ASIO" hidden></select>
+    <span id="sinGuias" class="mini" hidden>Clic y guía callados</span>
+    <button id="reconectarAsio" class="tecla" hidden>Reconectar</button>
+    <span id="errorAsio" class="mini" role="alert" hidden></span>
+  </div>
+  <button id="detectar" class="tecla">Detectar salidas de audio</button>
+  <select id="salida" aria-label="Salida de audio"><option value="">Salida predeterminada</option></select>
+  <button id="pantalla" class="tecla">Pantalla completa</button>
+  <button id="abrirMidi" class="tecla">MIDI</button>
+  <div class="par">
+    <button id="exportar" class="tecla">Descargar canción</button>
+    <label class="tecla">Cargar canción<input id="importar" type="file" accept=".kmt" hidden></label>
+  </div>
+  <div class="par">
+    <button id="moverAntes" class="tecla">◀ Mover</button>
+    <button id="moverDespues" class="tecla">Mover ▶</button>
+  </div>
+  <button id="eliminar" class="tecla peligro">Eliminar canción</button>
+</dialog>
+
+<dialog id="dEntrada" aria-label="Iniciar sesión">
+  <h2>Keynonia Multitracks</h2>
+  <button id="bEntrar" class="tecla activo">Entrar con Google</button>
+  <p id="entradaAviso" role="status"></p>
+</dialog>
+<p id="aviso" role="status"></p>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+// La nube: sesión de Keynonia (Google), catálogo, subir y descargar.
+import { comprimir, puedeComprimir } from './comprimir.js';
+import { cerrar } from './caja.js';
+import { ficha, cancionDe, faltan } from './nube/ficha.js';
+import { plano } from './colores.js';
+
+const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
+const CLAVE = 'sb_publishable_POJ4tKW3DWWo3BZvT0MiGw_0ag53ZEv';   // es pública
+export const PORTERO = 'https://keynonia-multitracks-portero.matias-keynonia.workers.dev';   // entrega los audios
+
+const leerLocal = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+let sesion = leerLocal('km-sesion');
+const recordar = (s) => {
+  sesion = s;
+  if (s) localStorage.setItem('km-sesion', JSON.stringify(s)); else localStorage.removeItem('km-sesion');
+};
+export const correo = () => sesion?.correo || '';
+
+// ---------- Sesión ----------
+const base64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+export async function entrar() {
+  const secreto = base64(crypto.getRandomValues(new Uint8Array(48)));
+  localStorage.setItem('km-secreto', JSON.stringify(secreto));
+  const huella = base64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secreto))));
+  location.assign(`${SUPABASE}/auth/v1/authorize?${new URLSearchParams({
+    provider: 'google', redirect_to: location.origin + location.pathname, code_challenge: huella, code_challenge_method: 's256',
+    prompt: 'select_account',   // para poder cambiar de cuenta
+  })}`);
+}
+
+async function pedirSesion(tipo, cuerpo) {
+  const res = await fetch(`${SUPABASE}/auth/v1/token?grant_type=${tipo}`, {
+    method: 'POST', headers: { apikey: CLAVE, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo),
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(d.error_description || d.msg || 'No se pudo iniciar sesión'), { estado: res.status });
+  recordar({ token: d.access_token, renovar: d.refresh_token, vence: Date.now() + d.expires_in * 1000, correo: d.user?.email });
+}
+
+// Al volver de Google la dirección trae un código: se cambia por la sesión.
+export async function volverDeGoogle() {
+  const q = new URLSearchParams(location.search);
+  const codigo = q.get('code'), error = q.get('error_description');
+  if (!codigo && !error) return false;
+  history.replaceState(null, '', location.pathname);
+  const secreto = leerLocal('km-secreto');
+  localStorage.removeItem('km-secreto');
+  if (error) throw new Error(error);
+  if (!secreto) return false;
+  await pedirSesion('pkce', { auth_code: codigo, code_verifier: secreto });
+  return true;
+}
+
+async function token() {
+  if (!sesion) throw new Error('Primero inicia sesión');
+  if (Date.now() > sesion.vence - 60000) {
+    try {
+      await pedirSesion('refresh_token', { refresh_token: sesion.renovar });
+    } catch (e) {
+      if (e.estado >= 400 && e.estado < 500) recordar(null);
+      throw e;
+    }
+  }
+  return sesion.token;
+}
+
+export function salir() { recordar(null); }
+
+// ---------- Datos ----------
+export async function api(ruta, { cuerpo, headers, method = cuerpo ? 'POST' : 'GET' } = {}) {
+  const res = await fetch(`${SUPABASE}/rest/v1/${ruta}`, {
+    method,
+    headers: { apikey: CLAVE, authorization: `Bearer ${await token()}`, 'content-type': 'application/json', ...headers },
+    body: cuerpo && JSON.stringify(cuerpo),
+  });
+  const texto = await res.text();
+  const d = texto ? JSON.parse(texto) : null;
+  if (!res.ok) throw new Error(d?.code === '23505' ? 'Esa canción ya está en el catálogo' : d?.message || `Error ${res.status}`);
+  return d;
+}
+
+// Manda un aviso en vivo por un canal de Keynonia (los mismos que escucha la app, sin guardar nada).
+export async function difundir(canal, evento, carga) {
+  const res = await fetch(`${SUPABASE}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: { apikey: CLAVE, authorization: `Bearer ${await token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ topic: canal, event: evento, payload: carga }] }),
+  });
+  if (!res.ok) throw new Error(`Error ${res.status}`);
+}
+
+// Función de Keynonia que entrega la dirección de subida a Drive (copia de respaldo).
+export async function llamarDrive(cuerpo) {
+  const res = await fetch(`${SUPABASE}/functions/v1/multipista-drive`, {
+    method: 'POST', headers: { apikey: CLAVE, authorization: `Bearer ${await token()}`, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo),
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || `Error ${res.status}`);
+  return d;
+}
+
+// Quién es, según su propia sesión (para anotar quién creó algo).
+export async function usuarioId() {
+  const medio = (await token()).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(atob(medio)).sub;
+}
+
+// Las carátulas de Keynonia son públicas; solo la cuenta maestra puede subir las del catálogo.
+export async function subirPortada(imagen) {
+  const nombre = `catalogo/${Date.now()}.${imagen.type.split('/')[1] === 'jpeg' ? 'jpg' : imagen.type.split('/')[1]}`;
+  const res = await fetch(`${SUPABASE}/storage/v1/object/portadas/${nombre}`, {
+    method: 'POST',
+    headers: { apikey: CLAVE, authorization: `Bearer ${await token()}`, 'content-type': imagen.type },
+    body: imagen,
+  });
+  if (!res.ok) throw new Error('No se pudo subir la carátula');
+  return `${SUPABASE}/storage/v1/object/public/portadas/${nombre}`;
+}
+
+export const rol = () => api('rpc/mt_rol', { cuerpo: {} });
+export const catalogo = () => api('mt_canciones?select=id,titulo,artista,version,tonalidad,bpm,compas,duracion,portada_key,cancion_id,revisada:datos->>revisada&order=artista,titulo');
+// Lo de cada organización en Keynonia (solo se lee).
+// Solo las organizaciones donde esta cuenta es miembro. (La base también deja ver las que uno creó y ya no
+// integra: con esas se veía una organización que no correspondía a la cuenta.)
+export const organizaciones = async () => (await api(`miembros?select=organizaciones(id,nombre)&user_id=eq.${await usuarioId()}`))
+  .map((x) => x.organizaciones).filter(Boolean).sort((a, b) => a.nombre.localeCompare(b.nombre));
+const CANCION = 'id,titulo,artista_nombre,tono,bpm,portada_url,origen_cancion_id,artistas(nombre)';
+export const misCanciones = (org) => api(`mis_canciones?select=${CANCION}&organizacion_id=eq.${org}&order=titulo`);
+export const repertorios = (org) => api(`repertorios?select=id,titulo,fecha,horario,descripcion,repertorio_canciones(id,orden,tono_override,escala_override,cantante_id,cantante_miembro_id,mis_canciones(${CANCION},escala))&organizacion_id=eq.${org}&order=fecha.desc.nullslast&limit=30`);
+export const cancionesDeRep = (id) => api(`repertorio_canciones?select=orden,tono_override,mis_canciones(${CANCION},escala,compas,datos)&repertorio_id=eq.${id}&order=orden`);
+export const miembros = (org) => api(`miembros?select=id,user_id,apodo,tipo,rol,profiles(nombre)&organizacion_id=eq.${org}`);
+export const artistas = () => api('artistas?select=id,nombre&order=nombre');
+
+async function archivo(clave, opciones = {}) {
+  if (!PORTERO) throw new Error('Falta publicar el portero de archivos');
+  const res = await fetch(`${PORTERO}/${clave}`, { ...opciones, headers: { authorization: `Bearer ${await token()}` } });
+  if (!res.ok) throw new Error(res.status === 403 ? 'Tu cuenta no tiene permiso' : `No se pudo transferir un archivo (${res.status})`);
+  return res;
+}
+export const bajarArchivo = async (clave) => (await archivo(clave)).blob();
+
+// ---------- Subir (solo la cuenta maestra) ----------
+export async function subir(c, motor, avance) {
+  const sin = faltan(c);
+  if (sin.length) throw new Error(`Falta: ${sin.join(', ')}`);
+  if (c.arreglo?.length) throw new Error('Tiene partes repetidas solo para este equipo');
+  if (await rol() !== 'admin') throw new Error('Solo la cuenta maestra puede subir al catálogo');
+
+  const lista = await catalogo();
+  const repetida = lista.find((x) => x.id !== c.id
+    && plano(`${x.titulo}|${x.artista}|${x.version}`) === plano(`${c.titulo.trim()}|${c.artista.trim()}|${c.version || ''}`));
+  if (repetida) throw new Error('Esa canción ya está en el catálogo');
+
+  // Se enlaza con el artista y la canción de Keynonia, si existen con ese nombre.
+  const artista = (await artistas()).find((a) => plano(a.nombre) === plano(c.artista.trim()));
+  const hermanas = artista ? await api(`canciones?select=id,titulo&artista_id=eq.${artista.id}`) : [];
+  const acordes = hermanas.find((x) => plano(x.titulo) === plano(c.titulo.trim()));
+
+  // Si los audios ya están arriba, solo se actualiza la ficha.
+  const [previa] = await api(`mt_canciones?select=datos,duracion&id=eq.${c.id}`);
+  const arriba = new Map((previa?.datos.tracks || []).map((t) => [t.id, t]));
+  const yaSubidos = c.tracks.every((t) => arriba.has(t.id));
+  let audios, duracion;
+  if (yaSubidos) {
+    audios = c.tracks.map((t) => ({ size: arriba.get(t.id).bytes }));
+    duracion = Number(previa.duracion);
+  } else {
+    if (!puedeComprimir()) throw new Error('Este navegador no puede comprimir audio; usa Chrome o Edge');
+    audios = [];
+    duracion = 0;
+    for (const [i, t] of c.tracks.entries()) {
+      avance(`Comprimiendo ${i + 1} de ${c.tracks.length}`);
+      const a = await motor.decodificar(t);      // de a una, para no llenar la memoria
+      duracion = Math.max(duracion, a.duration);
+      audios.push(await comprimir(a));
+    }
+  }
+
+  // Lo que solo importa en este equipo no viaja.
+  const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...limpia } = c;
+  const { fila, archivos } = ficha({ ...limpia, artista_id: c.artista_id || artista?.id, cancion_id: c.cancion_id || acordes?.id }, audios, duracion);
+  // Aquí solo llega la cuenta maestra (se comprobó arriba): lo que ella sube queda aprobado de inmediato.
+  fila.datos.revisada = true;
+  const porSubir = archivos.filter((a) => !yaSubidos || a.clave.includes('/portada.'));
+  for (const [i, a] of porSubir.entries()) {
+    avance(`Subiendo ${i + 1} de ${porSubir.length}`);
+    // Un corte de red no debe botar toda la subida: cada archivo se intenta hasta 4 veces.
+    for (let intento = 1; ; intento++) {
+      try { await archivo(a.clave, { method: 'PUT', body: a.blob }); break; } catch (e) {
+        if (intento === 4) throw e;
+        await new Promise((ok) => setTimeout(ok, 3000 * intento));
+      }
+    }
+  }
+  await api('mt_canciones?on_conflict=id', { cuerpo: fila, headers: { prefer: 'resolution=merge-duplicates' } });
+}
+
+export async function aprobar(id) {
+  const [fila] = await api(`mt_canciones?select=datos&id=eq.${id}`);
+  const hecho = fila && await api(`mt_canciones?id=eq.${id}&select=id`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { datos: { ...fila.datos, revisada: true } } });
+  if (!hecho?.length) throw new Error('No se pudo aprobar');
+}
+
+// ---------- Descargar ----------
+// Los audios quedan cifrados en este equipo y la canción funciona sin internet.
+export async function descargar(id, orden, avance) {
+  const [fila] = await api(`mt_canciones?select=*&id=eq.${id}`);
+  if (!fila) throw new Error('Esa canción ya no está en el catálogo');
+  const total = fila.datos.tracks.length;
+  let hechas = 0;
+  avance(`Descargando 0 de ${total}`, 0, total);
+  const c = await cancionDe(fila, async (clave) => {
+    const blob = await bajarArchivo(clave);
+    if (!clave.endsWith('.ogg')) return blob;
+    const cerrado = await cerrar(blob);
+    avance(`Descargando ${++hechas} de ${total}`, hechas, total);
+    return cerrado;
+  }, orden);
+  return { ...c, nube: true };
+}
