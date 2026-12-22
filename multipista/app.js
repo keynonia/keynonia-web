@@ -1845,7 +1845,9 @@ async function soltarTonosDeRepertorio() {
 }
 const cerrarRepertorio = async () => {
   const puesto = !!(repertorio_?.deKeynonia || repertorio_?.id);   // descartar un borrador no saca canciones
-  repertorio_ = sello({ omitido: true, n: 0 });
+  // «n» son las canciones que ya hay: mientras se termina de cerrar (hay esperas), el temporizador no las toma por canciones nuevas
+  // ni vuelve a ofrecer crear otro repertorio.
+  repertorio_ = sello({ omitido: true, n: canciones.length });
   await datos.guardarAjuste('repertorio', repertorio_);   // el cierre se guarda siempre, con hora nueva
   canalRep?.postMessage(repertorio_.rev);
   $('#dSalir').close();
