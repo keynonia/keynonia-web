@@ -3359,7 +3359,7 @@ async function pintarCatalogo() {
     pintarLista();
     // Canciones por revisar que vienen de un respaldo: ¿quien las envió siguió trabajándolas después?
     if (rol === 'admin') {
-      const porRevisar = catalogo.filter((x) => x.revisada === 'false' && x.respaldo).map((x) => x.id);
+      const porRevisar = catalogo.filter((x) => x.revisada === 'false' && (x.respaldo || x.enviado)).map((x) => x.id);
       nube.borradoresDe(porRevisar).then((bs) => {
         for (const x of catalogo) {
           const b = bs.find((y) => y.id === x.id);
@@ -5109,3 +5109,25 @@ try {
   $('#entradaAviso').textContent = `No se pudo entrar: ${e.message}`;
 }
 pedirEntrada();
+
+// La cuenta maestra se entera sola cuando alguien sigue trabajando una canción que está por revisar:
+// al abrir el programa y cada pocos minutos (nunca mientras suena música).
+const avisadosBorrador = new Map();   // id de canción → fecha del borrador ya avisado
+async function avisarBorradoresNuevos() {
+  try {
+    if (!nube.correo() || !navigator.onLine || motor.sonando || (await nube.rol()) !== 'admin') return;
+    const lista = (await nube.catalogo()).filter((x) => x.revisada === 'false' && (x.respaldo || x.enviado));
+    if (!lista.length) return;
+    const bs = await nube.borradoresDe(lista.map((x) => x.id));
+    const nuevas = lista.filter((x) => {
+      const b = bs.find((y) => y.id === x.id);
+      return b && (!x.sync || new Date(b.actualizado) > new Date(x.sync)) && avisadosBorrador.get(x.id) !== b.actualizado;
+    });
+    if (!nuevas.length) return;
+    for (const x of nuevas) avisadosBorrador.set(x.id, bs.find((y) => y.id === x.id).actualizado);
+    const nombres = nuevas.map((x) => `«${x.titulo}»`).join(', ');
+    aviso(`Hay trabajo nuevo por revisar: ${nombres}. Abre el Catálogo y pulsa «traer lo último»`, 12000);
+  } catch { /* sin internet o sin acceso: se intenta más tarde */ }
+}
+setTimeout(avisarBorradoresNuevos, 8000);
+setInterval(avisarBorradoresNuevos, 180000);
