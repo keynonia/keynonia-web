@@ -1,4 +1,4 @@
-import { rejilla, textoBpm, pulsosPorCompas, textoCompas, denDe, COMPASES } from './tempo.js';
+import { rejilla, textoBpm, pulsosPorCompas, textoCompas, denDe, COMPASES, ritmosDe } from './tempo.js';
 import { pegar } from './compases.js';
 // Vista DAW: cada pista en una fila horizontal, como la vista de arreglo de Ableton.
 import { crearSeleccion } from './seleccion.js';
@@ -129,7 +129,11 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     if (lista.value !== `${m.num}/${m.den}`) lista.prepend(el('option', { value: `${m.num}/${m.den}`, textContent: `${m.num}/${m.den}` })), lista.value = `${m.num}/${m.den}`;
     lista.onchange = () => { const [n, dd] = lista.value.split('/').map(Number); compasDe.cambiar(m, n, dd); cerrarMenuCompas(); pintar(); };
     const quitar = el('button', { className: 'tecla', type: 'button', textContent: 'Eliminar', onclick: () => { compasDe.quitar(m); cerrarMenuCompas(); pintar(); } });
-    menuCompas = el('div', { className: 'menuCompasDaw' }, el('b', { textContent: 'Cambio de compás' }), lista, quitar);
+    // Ritmo del clic solo de este compás (hasta el cambio siguiente); «Automático» usa el de la canción.
+    const ritmo = el('select', { ariaLabel: 'Ritmo clic', className: 'selCompas' }, ...ritmosDe(m.num).map((n) => el('option', { value: n, textContent: n === 1 ? 'Automático' : `${n} pulsos` })));
+    ritmo.value = ritmosDe(m.num).includes(m.ritmo) ? m.ritmo : 1;
+    ritmo.onchange = () => { compasDe.ritmo(m, Number(ritmo.value)); cerrarMenuCompas(); pintar(); };
+    menuCompas = el('div', { className: 'menuCompasDaw' }, el('b', { textContent: 'Cambio de compás' }), lista, el('b', { textContent: 'Ritmo clic' }), ritmo, quitar);
     document.body.append(menuCompas);
     menuCompas.style.left = `${Math.max(8, Math.min(innerWidth - menuCompas.offsetWidth - 8, caja_.left + caja_.width / 2 - menuCompas.offsetWidth / 2))}px`;
     menuCompas.style.top = `${caja_.bottom + 6}px`;

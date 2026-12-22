@@ -1340,3 +1340,5 @@ input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
 .menuCompasDaw b { font-size: 13px; color: var(--suave); font-weight: 600; }
 .menuCompasDaw select { min-height: 44px; font-size: 18px; }
 .menuCompasDaw .tecla { min-height: 44px; }
+#compasMenu .mpFila { display: flex; justify-content: space-between; align-items: center; }
+#compasMenu .flechaMenu { color: var(--suave); font-size: 14px; }

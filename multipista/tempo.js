@@ -47,7 +47,7 @@ export function rejilla(c) {
     // Casi siempre cae en una línea de compás; si cae a mitad de compás, en el pulso o medio pulso más cercano.
     if (Math.abs(p - pulso) > 0.05) pulso = Math.round(p * 2) / 2;
     if (pulso <= ant.pulso + 1e-6) continue;
-    tramosCompas.push({ pulso, por: (m.num * 4) / m.den, num: m.num, den: m.den, id: m.id });
+    tramosCompas.push({ pulso, por: (m.num * 4) / m.den, num: m.num, den: m.den, id: m.id, ritmo: m.ritmo });
   }
   const tramoDe = (p) => {
     let i = tramosCompas.length - 1;
@@ -116,8 +116,10 @@ export const esFuerte = (pulso, compas, ritmo) => {
   return p % (compas / ritmo) === 0;
 };
 // Igual, pero siguiendo los cambios de compás de la rejilla.
+// Un cambio de compás puede traer su propio ritmo (x.ritmo): rige desde ahí hasta el cambio siguiente; si no, vale el de la canción.
 export const esFuerteEn = (pulso, rej, ritmo) => {
   const x = rej.compasEn(pulso + 1e-6), paso = 4 / x.den;
+  ritmo = ritmosDe(x.num).includes(x.ritmo) ? x.ritmo : ritmo;
   const u = Math.round((pulso - rej.inicioCompas(pulso + 1e-6)) / paso);      // en qué golpe del compás va (0 = el primero)
   const r = x.num % ritmo === 0 ? ritmo : 1;
   return u % (x.num / r) === 0;

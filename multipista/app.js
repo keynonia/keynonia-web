@@ -664,6 +664,17 @@ function abrirRitmo(ancla) {
     alElegir: () => { if (n === 1) delete actual.ritmo; else actual.ritmo = n; },
   })));
 }
+// Ritmo del clic solo de un cambio de compás: rige desde esa marca hasta la siguiente. «Automático» = el de la canción.
+function abrirRitmoCompas(m, ancla) {
+  if (!actual) return;
+  $('#ritmoInfo').textContent = `Compás ${m.num}/${m.den} · hasta el cambio siguiente`;
+  const ahora = ritmosDe(m.num).includes(m.ritmo) ? m.ritmo : 1;
+  abrirOpciones(ancla, 'Ritmo click', ritmosDe(m.num).map((n) => ({
+    texto: n === 1 ? 'Automático' : `${n} pulsos`,
+    puesto: n === ahora,
+    alElegir: () => { if (n === 1) delete m.ritmo; else m.ritmo = n; compasCues?.reconstruir(); },
+  })));
+}
 function abrirConteo(ancla) {
   if (!actual) return;
   const cada = actual.conteo === 'cada';
@@ -4848,7 +4859,8 @@ daw = crearDaw({
       actual.compases.sort((p, q) => p.t - q.t);
       if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); compasCues?.reconstruir();
     },
-    cambiar: (m, num, den) => { m.num = num; m.den = den; if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); compasCues?.reconstruir(); },
+    ritmo: (m, n) => { if (n === 1) delete m.ritmo; else m.ritmo = n; guardar(); },
+    cambiar: (m, num, den) => { m.num = num; m.den = den; if (!ritmosDe(num).includes(m.ritmo)) delete m.ritmo; if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); compasCues?.reconstruir(); },
     quitar: (m) => {
       actual.compases = (actual.compases || []).filter((x) => x !== m);
       if (!actual.compases.length) delete actual.compases;
@@ -4912,6 +4924,7 @@ compasCues = crearCompases({
   cancion: () => actual, largo, aqui: aquiEdicion, guardar, aviso,
   alActivar: () => { if (mapaCues?.activo()) mapaCues.alternar(false); if (automat?.activo()) automat.alternar(false); },
   alCambiar: () => { if (!mirando()) motor.enCola = null; pintarSecciones(); },
+  alRitmo: (m, ancla) => abrirRitmoCompas(m, ancla),
 });
 // Tempo automatizado: crea una copia de la canción con el audio estirado (mismo tono). La original no se toca.
 let preparando = false;

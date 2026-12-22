@@ -82,7 +82,7 @@ export const pegar = (r, t) => {
   const barra = r.cercaCompas(t), fino = r.cerca(t, 0.5);
   return Math.abs(r.pulsoDe(barra) - r.pulsoDe(t)) <= 0.25 ? barra : fino;
 };
-export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar, alCambiar }) {
+export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar, alCambiar, alRitmo }) {
   let activo = false;
   let abierto = null;        // la marca que se está editando (o null si es para una nueva)
   let lugar = null;          // dónde se va a dejar la marca nueva (se fija al apretar el «+»)
@@ -208,6 +208,7 @@ export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar,
     menuDe = m;
     const menu = $('#compasMenu');
     menu.hidden = false;
+    $('#compasRitmoValor').textContent = `${m.ritmo ? `${m.ritmo} pulsos` : 'Automático'} ›`;
     const ancho = menu.offsetWidth;
     menu.style.left = `${Math.max(8, Math.min(innerWidth - ancho - 8, b.left + b.width / 2 - ancho / 2))}px`;
     menu.style.top = `${b.bottom + 8}px`;
@@ -250,6 +251,8 @@ export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar,
     cerrarMenu();
     reconstruir();
   };
+  // «Ritmo clic ›»: el ritmo del clic solo para este compás (hasta el cambio siguiente); la lista la abre app.js.
+  $('#compasRitmo').onclick = () => { if (menuDe) alRitmo?.(menuDe, $('#compasRitmo')); };
   $('#compasMover').onclick = () => {
     moviendo = menuDe;
     cerrarMenu();
