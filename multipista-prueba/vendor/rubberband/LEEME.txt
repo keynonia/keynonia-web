@@ -1,0 +1,2 @@
+Rubber Band Library (GPL v2) compilado a WebAssembly por rubberband-wasm 3.3.0.
+https://breakfastquay.com/rubberband/  ·  https://github.com/daninet/rubberband-wasm

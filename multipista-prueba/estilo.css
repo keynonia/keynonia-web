@@ -1,0 +1,1353 @@
+:root {
+  color-scheme: dark;
+  --fondo: #1b1c1e; --cara: #242528; --borde: #ffffff12; --texto: #e6e7eb; --suave: #8b8e97;
+  --acento: #5B9DFF; --alerta: #F1C40F; --verde: #1DB89A; --rojo: #E74C3C;
+  --sale: 0 1px 3px #0008; --entra: inset 0 2px 8px #0009;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; padding: 8px clamp(8px, 1.2vw, 18px); background: var(--fondo); color: var(--texto);
+  font: 600 15px/1.3 system-ui, sans-serif; user-select: none;
+  display: flex; flex-direction: column; gap: 10px; height: 100dvh; overflow: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+svg { width: 50%; height: 50%; max-width: 38px; max-height: 38px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.relleno { fill: currentColor; stroke: none; }
+
+.tecla {
+  background: var(--cara); border: 1px solid var(--borde); border-radius: 10px; box-shadow: var(--sale);
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 8px 14px; list-style: none;
+}
+.tecla:active { box-shadow: var(--entra); }
+.tecla.activo { color: var(--acento); box-shadow: var(--entra); border-color: #5B9DFF88; }
+.tecla:disabled { opacity: .4; cursor: default; }
+.hundido { background: #141519; border-radius: 14px; box-shadow: var(--entra); }
+
+header { display: flex; justify-content: space-between; gap: 8px; flex: none; }
+header .grupo { display: flex; gap: 8px; flex: 1; }
+header .grupo:last-child { justify-content: flex-end; }
+header .grupo.centro { flex: none; }
+header .tecla { height: clamp(56px, 9.5vh, 80px); width: clamp(56px, 7vw, 84px); padding: 0; font-size: 18px; }
+#bTempo, #tiempo { flex-direction: column; gap: 0; line-height: 1.15; font-variant-numeric: tabular-nums; }
+#tiempo { width: clamp(84px, 9vw, 112px); cursor: default; }
+#tiempo b { font-size: 23px; }
+#bTempo small, #tiempo small { color: var(--suave); font-size: 13px; }
+#bPad.activo { color: var(--verde); }
+#bInicio, #bFade { width: clamp(64px, 9vw, 110px); }
+#bPlay { width: clamp(100px, 15vw, 180px); color: var(--verde); }
+#bPlay.sonando { color: var(--texto); border-color: #1DB89A88; box-shadow: var(--entra); }
+#bFade.activo { color: var(--alerta); border-color: #F1C40F88; }
+#bFade.moviendo svg { animation: parpadeo 1s ease-in-out infinite; }
+@keyframes parpadeo { 50% { opacity: .25; } }
+
+#canciones { display: flex; gap: 12px; overflow-x: auto; flex: none; height: clamp(96px, 19vh, 170px); }
+.cancion { display: flex; flex-direction: column; gap: 5px; flex: none; width: clamp(140px, 18vw, 232px); padding: 0; border: 0; background: none; cursor: pointer; text-align: left; opacity: .55; }
+.portada { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; padding: 6px; border-radius: 10px; border: 2px solid transparent; background: linear-gradient(135deg, hsl(var(--h) 34% 34%), hsl(var(--h) 40% 13%)); font-size: clamp(15px, 2vw, 25px); font-weight: 800; text-transform: uppercase; line-height: 1.05; }
+.pie { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cancion.activo { opacity: 1; }
+.cancion.activo .portada { border-color: #fff; }
+.cancion.activo .pie::before { content: '▷ '; color: var(--verde); }
+.cancion { position: relative; }
+.puntos { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 15px; background: #000a; font-size: 20px; line-height: 1; }
+.puntos:hover { background: #000d; }
+.asa { position: absolute; top: 6px; left: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 15px; background: #000a; font-size: 18px; line-height: 1; cursor: grab; touch-action: none; }
+.asa:hover { background: #000d; }
+/* Arrastre: el hueco en la fila y la copia que vuela */
+#canciones { position: relative; }
+.cancion.hueco > * { visibility: hidden; }
+.cancion.hueco { opacity: 1; border-radius: 10px; outline: 2px dashed var(--acento); outline-offset: -2px; background: #5B9DFF14; }
+.cancion.fantasma { position: fixed; z-index: 30; margin: 0; opacity: .95; pointer-events: none; transform: scale(1.06) rotate(2.5deg); filter: drop-shadow(0 18px 22px #000c); transition: transform .15s ease-out; }
+.cancion.fantasma .asa { background: var(--acento); color: #101116; }
+.cancion.fantasma.aterriza { transform: none; transition: left .18s ease-out, top .18s ease-out, transform .18s ease-out; }
+#menuCancion { position: fixed; inset: auto; margin: 0; width: 220px; padding: 8px; background: var(--cara); color: var(--texto); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 16px 40px #000c; }
+#menuCancion:popover-open { display: flex; flex-direction: column; gap: 8px; }
+#menuCancion .tecla { min-height: 52px; display: flex; align-items: center; justify-content: center; }
+#menuEliminar.seguro { background: var(--rojo); color: #17181c; }
+#nueva { width: 74px; flex: none; font-size: 32px; margin-bottom: 25px; }
+
+#visor { position: relative; flex: 0 0 clamp(120px, 24vh, 230px); overflow: hidden; background: #000; border: 1px solid #ffffff1f; border-radius: 14px; touch-action: none; user-select: none; }
+#onda { width: 100%; height: 100%; display: block; cursor: pointer; }
+#marcas { position: absolute; top: 4px; bottom: 4px; left: 0; pointer-events: none; }
+.banda { position: absolute; top: 0; bottom: 0; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--c) 11%, transparent); }
+.banda.activo { background: color-mix(in srgb, var(--c) 26%, transparent); border-color: var(--c); }
+.banda button { position: absolute; top: 6px; pointer-events: auto; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.banda .sigla { left: 5px; min-width: 32px; height: 32px; padding: 0 5px; border-radius: 16px; border: 2px solid var(--c); background: #17181c; font-size: 12px; z-index: 1; }
+.banda.activo .sigla { background: var(--c); color: #fff; text-shadow: 0 1px 2px #000a; }
+.banda .repetir { right: 4px; width: 32px; height: 32px; border: 0; background: none; color: var(--suave); }
+.banda .repetir svg { width: 24px; height: 24px; }
+.banda.repite .repetir { color: var(--alerta); }
+.banda.cola .sigla { animation: parpadeo .6s steps(2) infinite; }
+
+#consola { flex: 1; min-height: 200px; display: flex; gap: 10px; }
+#mezcla { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(62px, 1fr); gap: 2px; overflow-x: auto; }
+.canal { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; padding: 6px 0; background: var(--cara); border-radius: 6px; }
+.canal.vacio > :not(.botonera, .edicion) { opacity: .35; }
+.canal.bajado .fader::-webkit-slider-thumb { pointer-events: none; }
+.botonera { display: flex; justify-content: space-between; gap: 2px; width: 100%; padding: 0 4px; }
+.botonera button { flex: none; width: 26px; height: 28px; padding: 0; border-radius: 14px; border: 1px solid var(--borde); background: #1b1c1e; color: var(--suave); cursor: pointer; }
+.botonera .solo.activo { background: var(--alerta); color: #17181c; }
+.botonera .mute.activo { background: var(--rojo); color: #fff; }
+.canal .nombre { font-size: clamp(11px, 1.2vw, 14px); max-width: 100%; overflow: hidden; white-space: nowrap; display: flex; gap: 4px; align-items: center; }
+.recorrido { flex: 1; min-height: 0; width: 100%; display: flex; justify-content: center; margin: 4px 0; position: relative; }
+/* Las 10 rayas, a la altura del centro de la perilla. La 8 (más clara) es el 0 dB. */
+.recorrido::before { content: ''; position: absolute; top: 14px; bottom: 14px; left: 27%; right: 27%; background: repeating-linear-gradient(#ffffff1c 0 1px, transparent 1px calc((100% - 1px) / 9)); pointer-events: none; }
+.recorrido::after { content: ''; position: absolute; left: 14%; right: 14%; height: 2px; bottom: calc(13px + (100% - 28px) * 7 / 9); background: #ffffff70; pointer-events: none; }
+.fader { -webkit-appearance: none; appearance: none; writing-mode: vertical-lr; direction: rtl; width: 46px; height: 100%; margin: 0; background: transparent; position: relative; z-index: 1; pointer-events: none; --perilla: 28; }
+/* La línea del medio se llena de blanco según lo que suena. */
+.fader::-webkit-slider-runnable-track { width: 5px; background: linear-gradient(#fff, #fff) bottom / 100% var(--nivel, 0%) no-repeat, #0b0c0e; border-radius: 3px; }
+.fader::-webkit-slider-thumb { pointer-events: auto; cursor: grab; -webkit-appearance: none; width: 40px; height: 28px; margin-left: -17px; border-radius: 5px; border: 0; box-shadow: 0 5px 10px #000a; background: linear-gradient(#37393e 0 45%, #e4e6ea 45% 53%, #2a2c30 53%); }
+#lateral { flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; width: clamp(150px, 17vw, 210px); }
+#lateral .tecla { min-height: 0; padding: 0; font-size: clamp(11px, 1.1vw, 14px); overflow: hidden; }
+#canalMaster { flex: none; width: 62px; }
+#canalMaster .recorrido { margin-top: 34px; }
+
+.panel { position: fixed; inset: 8px; z-index: 5; display: none; flex-direction: column; gap: 16px; padding: 64px 12px 12px; background: var(--cara); border-radius: 22px; box-shadow: 0 0 0 100vmax #000b; overflow: auto; }
+.panel.activo { display: flex; }
+.cerrar { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--cara); box-shadow: var(--sale); cursor: pointer; }
+.barra { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
+input[type=number], input[type=text], input:not([type]), select, textarea { background: #141519; border: 0; border-radius: 12px; box-shadow: var(--entra); padding: 12px; user-select: text; }
+input[type=number] { width: 90px; }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--acento); }
+.mini { display: flex; align-items: center; gap: 8px; }
+
+#tiras { display: grid; grid-template-columns: repeat(9, minmax(86px, 1fr)); gap: 8px; align-items: start; }
+.tira { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 4px; background: var(--cara); border-radius: 16px; box-shadow: var(--sale); min-width: 0; }
+.tira .recorrido { flex: none; height: clamp(120px, 26vh, 240px); }
+.tira .botones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tira .botones button { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--cara); box-shadow: var(--sale); cursor: pointer; }
+.tira .botones button.activo { background: var(--acento); color: #101116; }
+.tira .pan { width: 90%; }
+.tira .archivo { display: flex; align-items: center; gap: 4px; width: 100%; font-size: 12px; font-weight: 500; }
+.tira .archivo span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tira .archivo button { border: 0; background: none; cursor: pointer; }
+.tira .tecla { width: 100%; min-height: 40px; font-size: 13px; }
+
+ul { list-style: none; margin: 0 auto; padding: 0; width: min(760px, 100%); display: flex; flex-direction: column; gap: 10px; }
+li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--cara); border-radius: 14px; box-shadow: var(--sale); }
+li .crece { flex: 1; min-width: 0; white-space: pre-line; }
+li .tecla { min-height: 40px; }
+time { color: var(--suave); font-variant-numeric: tabular-nums; }
+#escritura { display: flex; flex-direction: column; gap: 10px; width: min(760px, 100%); margin: 0 auto; }
+.fichas { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-content: flex-start; padding: 14px; }
+#listaRemix { min-height: 120px; }
+.grande { width: 120px; height: 76px; }
+
+dialog { position: fixed; width: min(560px, 94vw); max-height: 92vh; padding: 64px 18px 18px; background: var(--cara); color: var(--texto); border: 0; border-radius: 22px; box-shadow: 0 20px 60px #000c; }
+dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+dialog::backdrop { background: #000b; }
+dialog > * { flex: none; }
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.peligro { color: var(--rojo); }
+#midi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 10px; }
+#perillas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+#perillas label { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--suave); }
+#perillas input { width: 100%; accent-color: var(--acento); }
+#teclado { position: relative; display: flex; height: 190px; }
+#teclado button { cursor: pointer; border: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 8px; font-size: 12px; }
+#teclado .blanca { flex: 1; margin: 0 1px; background: #ece9df; color: #555; border-radius: 0 0 8px 8px; }
+#teclado .negra { position: absolute; top: 0; width: 9%; height: 60%; transform: translateX(-50%); background: #14151a; color: #bbb; border-radius: 0 0 6px 6px; z-index: 1; }
+#teclado button.activo { background: var(--acento); color: #101116; }
+
+#aviso { position: fixed; z-index: 20; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: 92vw; box-sizing: border-box; text-align: center; margin: 0; padding: 10px 18px; background: var(--cara); border-radius: 12px; box-shadow: 0 6px 24px #000c; }
+#aviso:empty { display: none; }
+/* Entrada: tapa todo hasta iniciar sesión. */
+#dEntrada { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 24px; box-sizing: border-box; background: #111214; color: #fff; text-align: center; }
+#dEntrada[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+#dEntrada h2 { margin: 0; font-size: 26px; }
+#dEntrada button { width: min(320px, 90vw); height: 60px; font-size: 18px; border-radius: 14px; }
+#dEntrada p { margin: 0; min-height: 20px; color: #9a9da5; }
+
+.opciones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.opcion { flex-direction: column; height: 150px; font-size: 17px; border-radius: 16px; }
+.opcion span { display: flex; width: 56px; height: 56px; align-items: center; justify-content: center; }
+.opcion svg { width: 100%; height: 100%; max-width: none; max-height: none; }
+#dNueva { width: min(620px, 94vw); }
+.portada { background-size: cover; background-position: center; }
+#catalogo { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.vacio-nube { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 60px 0; color: var(--suave); }
+.vacio-nube svg { width: 72px; height: 72px; max-width: none; max-height: none; }
+#buscarNube { width: min(520px, 100%); }
+#fichaNube { display: grid; grid-template-columns: 190px 1fr; gap: 16px; }
+#elegirPortada { width: 190px; height: 190px; padding: 0; background: #141519 center / cover; color: var(--suave); }
+#elegirPortada.con-imagen span { display: none; }
+.campos { display: flex; flex-direction: column; gap: 10px; }
+.campos input:not([type]), .campos select { width: 100%; }
+.grande-ancho { grid-column: 1 / -1; font-size: 17px; }
+.grande-ancho span, #guardarNube span { display: flex; width: 26px; height: 26px; }
+.grande-ancho svg, #guardarNube svg { width: 100%; height: 100%; }
+#dAudiosAbleton { width: min(520px, 94vw); text-align: center; }
+.paso { margin: 0; font-size: 18px; }
+#rutaAudios { color: var(--suave); font-size: 13px; word-break: break-all; }
+#dGuardarNube { width: min(620px, 94vw); }
+#fichaNube .pieficha { grid-column: 1 / -1; display: grid; gap: 10px; }
+#dGuardarNube[data-modo="catalogo"] #pieNube, #dGuardarNube[data-modo="nube"] #pieCatalogo { display: none; }
+#guardarNube[hidden] { display: none; }
+#abrirNubes.sin-respaldo::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #ff8a3d; margin-left: 8px; }
+.tecla.blanca { background: #fff; color: #1d2330; border-color: #fff; }
+.nubes .tecla svg { width: 20px; height: 20px; }
+.nubes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.nubes .tecla { min-height: 40px; padding: 6px 4px; gap: 6px; font-size: 13px; }
+
+/* Selector de vista */
+#bVista { gap: 2px; font-size: 14px; }
+#bVista span { display: flex; width: 30px; height: 30px; }
+#bVista svg, #menuVista svg { width: 100%; height: 100%; max-width: none; max-height: none; }
+#menuVista { position: fixed; z-index: 6; top: calc(clamp(56px, 9.5vh, 80px) + 14px); left: 12px; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--cara); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 16px 40px #000c; }
+#menuVista .tecla { justify-content: flex-start; width: 190px; min-height: 60px; font-size: 17px; gap: 14px; }
+#menuVista span { display: flex; width: 28px; height: 28px; }
+
+/* Vista DAW */
+body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
+#daw { --cabeza: 290px; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#dawBarra { display: flex; gap: 8px; align-items: center; }
+#dawBarra span { flex: 1; }
+#dawBarra select { min-width: 0; max-width: 340px; flex: 1; padding: 10px; }
+#dawBarra .tecla { min-height: 40px; padding: 4px 14px; }
+#zoomMas, #zoomMenos { width: 48px; font-size: 22px; }
+#dawScroll { flex: 1; min-height: 0; overflow: auto; background: #141416; border-radius: 8px; }
+#dawContenido { position: relative; width: max-content; min-width: 100%; }
+#dawFilas .fila { display: flex; height: 54px; border-bottom: 1px solid #000; }
+.carril { position: relative; flex: none; cursor: pointer; background: #1d1e21; }
+.cabeza { position: sticky; right: 0; z-index: 3; flex: none; width: var(--cabeza); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 3px 8px; background: var(--cara); border-left: 2px solid #000; font-size: 12px; }
+.cabeza span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cabeza small { color: var(--suave); }
+.cabeza div { display: flex; gap: 6px; align-items: center; }
+.cabeza button { width: 28px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: #17181b; cursor: pointer; font-size: 12px; }
+.cabeza .mute.activo { background: var(--acento); color: #101116; }
+.cabeza .solo.activo { background: var(--alerta); color: #101116; }
+.cabeza input { flex: 1; min-width: 0; accent-color: var(--acento); }
+.clip { position: relative; height: 100%; overflow: hidden; border-radius: 3px; }
+.clip canvas, .carril > canvas { display: block; width: 100%; height: 100%; }
+.clip span { position: absolute; left: 4px; top: 1px; font-size: 11px; color: #111; pointer-events: none; white-space: nowrap; }
+.fila.muda .carril { opacity: .35; }
+#dawFilas .fila.regla { position: sticky; top: 0; z-index: 4; height: 52px; }
+#dawFilas .fila.regla.conCompases { height: 78px; }
+.regla .carril { background: #25262a; }
+.regla .cabeza { z-index: 5; }
+.compas { position: absolute; top: 2px; padding-left: 3px; border-left: 1px solid #ffffff33; font-size: 11px; color: var(--suave); }
+.locator { position: absolute; bottom: 3px; height: 26px; max-width: 120px; padding: 0 7px; overflow: hidden; white-space: nowrap; border: 0; border-left: 3px solid var(--c); border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--c) 30%, #1d1e21); font-size: 12px; cursor: pointer; }
+.locator.activo { background: var(--c); color: #101116; }
+.locator.cola { animation: parpadeo .6s steps(2) infinite; }
+#dawCursor { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 2px; background: #fff; pointer-events: none; }
+.daw-vacio { margin: 0; padding: 40px; text-align: center; color: var(--suave); }
+
+#dawRejilla { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#dawRejilla i { position: absolute; top: var(--regla, 52px); bottom: 0; width: 1px; background: #ffffff2e; }
+#dawRejilla i.p { background: #ffffff1f; }
+#dawRejilla i.s { background: #ffffff14; }
+#dawRejilla i.c { background: #ffffff4d; }
+#dawLineas div { position: absolute; z-index: 1; top: var(--regla, 52px); bottom: 0; width: 0; border-left: 1px dashed var(--c); opacity: .8; pointer-events: none; }
+#daw.editando .regla .carril { cursor: copy; background: #2c3042; }
+#daw.editando .locator { cursor: grab; touch-action: none; border: 1px solid var(--c); border-left-width: 4px; }
+#ajuste { flex: 0 0 auto; max-width: 140px; }
+#dawBarra #ajuste { flex: 0 0 auto; }
+#dSeccion { width: min(560px, 94vw); text-align: center; }
+#tiposSeccion { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+#dMidi { width: min(520px, 94vw); }
+#dMidi h2 { margin: 4px 0 0; font-size: 15px; color: var(--suave); }
+.puertos { display: flex; flex-direction: column; gap: 8px; }
+.puerto { justify-content: space-between; text-align: left; }
+.puerto b { font-size: 13px; color: var(--suave); }
+.puerto.activo b { color: var(--verde); }
+.nota { margin: 0; font-size: 13px; color: var(--suave); }
+.cabeza select { min-width: 0; flex: 1; padding: 2px 4px; border-radius: 5px; font-size: 11px; box-shadow: none; }
+.cabeza select.canal-midi { flex: 0 0 58px; }
+
+@media (max-width: 700px) {
+  #daw { --cabeza: 184px; flex: none; height: 70vh; }
+  #dawBarra { flex-wrap: wrap; }
+  .opcion { height: 110px; }
+  #fichaNube { grid-template-columns: 1fr; }
+  #elegirPortada { width: 100%; }
+  body { height: auto; min-height: 100dvh; overflow: auto; }
+  header { flex-wrap: wrap; }
+  header .grupo, header .grupo.centro { flex: 1 0 100%; justify-content: center; }
+  header .tecla { flex: 1; }
+  #consola { flex: none; flex-wrap: wrap; }
+  #mezcla { flex: 1 0 100%; height: 340px; }
+  #lateral { flex: 1; width: auto; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 56px; }
+  #canalMaster { height: 150px; }
+}
+
+.cabeza select.apagada { color: var(--alerta); }
+
+/* Pistas seleccionadas */
+.canal.elegida, .tira.elegida { background: #2b3a55; box-shadow: inset 0 0 0 2px var(--acento); }
+.fila.elegida .cabeza { background: #3a4366; box-shadow: inset 4px 0 0 var(--acento); }
+.fila.elegida .carril { background: #2b3047; }
+.canal, .tira { cursor: pointer; }
+
+/* Rótulos de la pantalla MIDI */
+#dMidi .rotulo { margin: 8px 0 0; padding: 10px 14px; border-radius: 10px; font-size: 19px; letter-spacing: .08em; color: #101116; }
+.rotulo.entrada { background: var(--verde); }
+.rotulo.salida { background: var(--alerta); }
+
+/* Pistas MIDI: entrada arriba, salida abajo */
+#dawFilas .fila.midi { height: 108px; }
+.fila.midi .cabeza { gap: 3px; }
+.fila.midi canvas { height: 100%; }
+.rotulo-midi { flex: 0 0 30px; font-size: 10px; text-align: center; border-radius: 4px; padding: 2px 0; color: #101116; }
+.rotulo-midi.entrada { background: var(--verde); }
+.rotulo-midi.salida { background: var(--alerta); }
+.fila.midi .cabeza select.canal-midi { flex: 1; }
+
+/* Pistas de audio: salida y paneo */
+#dawFilas .fila.audio { height: 82px; }
+.fila.audio .cabeza select { flex: 0 0 82px; }
+.fila.audio .cabeza small { width: 26px; text-align: right; font-size: 10px; }
+.fila.audio canvas { height: 100%; }
+
+/* Cada tipo de sección muestra su color */
+#tiposSeccion .tipo { border-bottom: 4px solid var(--c); }
+
+/* Avance de carga, sobre la línea de tiempo */
+.carga { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #141416; font-size: 14px; color: var(--suave); }
+.carga[hidden] { display: none; }
+.carga progress { width: min(420px, 70%); height: 10px; accent-color: var(--verde); }
+#daw { position: relative; }
+/* Carpetas MIDI: botón azul y barra lateral del DAW */
+.circuloAzul { flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--acento); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#dawCuerpo { flex: 1; min-height: 0; display: flex; gap: 8px; }
+#dawCuerpo #dawScroll { flex: 1; min-width: 0; }
+#mapaMarcas { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+#mapaMarcas[hidden] { display: none; }
+.mapaMarca { position: absolute; bottom: 2px; width: 22px; height: 18px; margin-left: -11px; padding: 0; border: 0; background: #f2994a; clip-path: polygon(50% 0, 100% 100%, 0 100%); pointer-events: auto; cursor: pointer; }
+.mapaMarca:hover { background: #ffc078; }
+#mapaMas { display: none; position: absolute; top: 50%; left: var(--cabeza, 10px); width: 26px; height: 26px; margin: -13px 0 0 -12px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #22252b; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; z-index: 4; }
+#editor.mapa #mapaMas { display: block; }
+#editor.mapa #cabeza { display: none; }
+#dawLateral { flex: none; width: 250px; overflow: auto; background: var(--cara); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+#dawLateral[hidden] { display: none; }
+.bibCabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bibMas { width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--acento); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.bibCarpeta > summary { cursor: pointer; padding: 8px 4px; list-style-position: inside; display: list-item; }
+.bibCarpeta.raiz > summary { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+.bibCarpeta .bibCarpeta { margin-left: 12px; }
+.bibArchivo { touch-action: pan-y; user-select: none; cursor: grab; }
+.bibFantasma { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; padding: 6px 10px; border-radius: 6px; background: var(--acento); color: #101116; font-size: 13px; box-shadow: 0 4px 14px #0008; }
+#dawDestino { position: absolute; z-index: 6; top: 0; bottom: 0; width: 2px; background: var(--acento); pointer-events: none; }
+#dawDestino::after { content: attr(data-t); position: absolute; top: 54px; left: 4px; padding: 2px 6px; border-radius: 4px; background: var(--acento); color: #101116; font-size: 11px; white-space: nowrap; }
+.cabeza .titulo { flex-direction: row; }
+.cabeza .titulo span { flex: 1; min-width: 0; }
+.cabeza .quitarPista { flex: none; width: 22px; height: 20px; color: var(--suave); }
+.cabeza .quitarPista:hover { background: var(--alerta); color: #101116; }
+.bibBuscar { width: 100%; padding: 8px 10px; margin: 2px 0 4px; }
+.bibCarpeta[hidden], .bibArchivo[hidden] { display: none; }
+.bibQuitar { border: 0; background: none; color: var(--suave); font-size: 16px; padding: 4px 8px; cursor: pointer; }
+.bibArchivo { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--texto); text-align: left; cursor: grab; }
+.bibArchivo:hover, .bibArchivo.puesto { background: #ffffff1a; }
+.bibArchivo span:first-child { color: var(--acento); }
+.bibArchivo span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.biblioteca { max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+#bibAcciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#bibAcciones[hidden] { display: none; }
+#bibElegido { flex: 1; min-width: 120px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nuevoComando .formulario { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+#nuevoComando label { display: flex; flex-direction: column; gap: 4px; color: var(--suave); font-size: 13px; }
+#nuevoComando input, #nuevoComando select { padding: 10px; }
+#nuevoComando .fila { display: flex; gap: 8px; }
+#nuevoComando .fila .tecla { flex: 1; }
+@media (max-width: 800px) { #dawLateral { width: 190px; } }
+#daw .carga { top: 56px; }
+
+/* Canción en memoria: barra mientras se carga, punto verde cuando está lista */
+.cancion::after { position: absolute; z-index: 1; pointer-events: none; }
+.cancion.lista::after { content: ''; right: 8px; bottom: calc(1.4em + 8px); width: 10px; height: 10px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 0 2px #0009; }
+.cancion.cargando::after { content: ''; left: 8px; right: 8px; bottom: calc(1.4em + 6px); height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--verde) calc(var(--avance) * 100%), #0009 0); }
+
+/* Sección en espera: parpadea hasta que entra */
+.banda.cola { border: 2px dashed var(--c); animation: parpadeo 1s ease-in-out infinite; }
+
+/* Título de la canción con su tonalidad siempre visible */
+.cancion .pie { display: flex; gap: 4px; }
+.pie span { overflow: hidden; text-overflow: ellipsis; }
+.pie b { flex: none; font-weight: 700; }
+#menuCancion .tecla { gap: 10px; }
+
+/* Un fader por pista */
+#mezcla.porPista { grid-auto-columns: 78px; justify-content: start; }
+#mezcla .canal { border-top: 3px solid var(--c, transparent); padding-left: 2px; padding-right: 2px; }
+.porPista .canal .nombre { font-size: 11px; }
+.porPista .canal.apagada > :not(.botonera, .edicion) { opacity: .35; }
+.porPista .fader { touch-action: pan-x; }
+#bGrupos { grid-column: 1 / -1; }
+
+/* Opciones activas del menú de la canción */
+#menuCancion .tecla.activo { color: #101116; background: var(--verde); border-color: var(--verde); font-weight: 700; }
+/* Flecha: esta canción pasa sola a la siguiente */
+.cancion.sigue { opacity: 1; z-index: calc(1 + var(--orden, 1)); }
+.cancion.sigue:not(.activo) > :not(.flecha) { opacity: .55; }
+.flecha { position: absolute; top: 8px; right: -19px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 13px; background: var(--verde); color: #fff; font-size: 15px; font-weight: 800; box-shadow: 0 0 0 3px #0009; pointer-events: none; }
+.cancion.fantasma .flecha { display: none; }
+/* Tonalidad al subir una canción */
+#filaTono { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 14px; font-size: 18px; }
+#nuevaTono { font-size: 18px; padding: 10px 14px; min-width: 150px; }
+
+/* Símbolo de transición cruzada, bajo la flecha */
+.equis { position: absolute; top: 40px; right: -19px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 13px; background: var(--acento); color: #fff; box-shadow: 0 0 0 3px #0009; pointer-events: none; }
+.equis svg { width: 18px; height: 18px; }
+.equis.platillos { top: 72px; background: #E3B418; color: #fff; }
+.equis.platillos svg { width: 22px; height: 22px; }
+.cancion.sigue:not(.activo) > .equis { opacity: 1; }
+.cancion.fantasma .equis { display: none; }
+
+/* Línea de tiempo del cruce */
+#menuCancion { max-height: calc(100dvh - 16px); overflow-y: auto; }
+#menuCancion.ancho { width: 304px; }
+#menuCancion .tecla { flex: none; }
+#menuCancion.doble:popover-open { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 6px; width: min(440px, calc(100vw - 16px)); }
+#menuCancion.doble .tecla { min-height: 42px; min-width: 0; padding-inline: 6px; font-size: 13px; text-align: center; }
+#menuCancion.doble #cruceCaja { grid-column: 1 / -1; }
+#menuCancion.doble #cruceLinea { height: 52px; }
+#cruceCaja { display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; padding: 6px; background: #111214; border-radius: 10px; }
+#cruceCaja[hidden] { display: none; }
+#cruceLinea { position: relative; width: 100%; height: 76px; }
+#cruceDibujo { width: 100%; height: 100%; max-width: none; max-height: none; display: block; }
+#cruceTiempos { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; cursor: ew-resize; touch-action: none; }
+#cruceTiempos::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 76px; opacity: 0; }
+#cruceTiempos:focus-visible { outline: 2px solid var(--acento); }
+#cruceTexto { font-size: 14px; }
+
+/* Catálogo de la nube */
+.vacio-nube .tecla { padding: 14px 26px; }
+#nube h2 { margin: 0; font-size: clamp(22px, 3vw, 32px); font-weight: 800; }
+#nube .barra { justify-content: flex-start; }
+#buscarNube { border-radius: 999px; padding: 12px 20px; }
+#catalogo { grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 22vw, 200px), 1fr)); align-content: start; gap: 12px; }
+.enNube { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px; border: 0; border-radius: 12px; background: #ffffff08; color: inherit; text-align: left; cursor: pointer; transition: background .2s; }
+.enNube:hover, .enNube:focus-visible { background: #ffffff1a; }
+.enNube .portada { position: relative; flex: none; width: 100%; aspect-ratio: 1; margin-bottom: 8px; padding: 0; border: 0; border-radius: 8px; background: #0006 center / cover; box-shadow: 0 8px 24px #0008; overflow: hidden; }
+.enNube b, .enNube > span:not(.portada), .enNube small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.enNube b { font-size: 16px; }
+.enNube > span:not(.portada) { color: var(--suave); font-size: 14px; font-weight: 500; }
+.enNube small { color: var(--suave); font-size: 12px; opacity: .7; }
+.redondo { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--verde); color: #08150f; box-shadow: 0 6px 16px #000a; transition: opacity .2s, transform .2s; }
+.redondo svg { width: 26px; height: 26px; stroke-width: 2.6; }
+.enNube.bajada .redondo { width: 30px; height: 30px; }
+.enNube.bajada .redondo svg { width: 18px; height: 18px; }
+.enNube.bajando .redondo { animation: parpadeo 1s ease-in-out infinite; }
+/* Con mouse, el botón de descargar aparece al pasar por encima; en pantallas táctiles está siempre. */
+@media (hover: hover) {
+  .enNube:not(.bajada):not(.bajando) .redondo { opacity: 0; transform: translateY(8px); }
+  .enNube:hover .redondo, .enNube:focus-visible .redondo { opacity: 1 !important; transform: none !important; }
+}
+#exportar[hidden] { display: none; }
+
+/* Buscador de canciones de Keynonia */
+#dKeynonia[open] { display: flex; flex-direction: column; gap: 12px; width: min(460px, 94vw); }
+#dKeynonia h3 { margin: 0; padding-right: 48px; }
+#kLista { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
+#kLista button { display: grid; grid-template-columns: 52px 1fr; column-gap: 12px; align-items: center; flex: none; padding: 6px; border: 0; border-radius: 10px; background: #ffffff0d; color: inherit; text-align: left; cursor: pointer; }
+#kLista button:hover { background: #ffffff2e; }
+#kLista img { grid-row: 1 / 3; width: 52px; height: 52px; border-radius: 6px; object-fit: cover; background: #0006; }
+#kLista span, #kLista p { color: var(--suave); font-size: 13px; }
+#pendientes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* Pestañas de la nube: catálogo, mis canciones y repertorios */
+#pestanas { gap: 18px; padding-right: 56px; }
+#pestanas[hidden] { display: none; }
+#pestanas button { padding: 4px 0; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--suave); font-size: clamp(18px, 2.4vw, 28px); font-weight: 800; cursor: pointer; }
+#pestanas button.activo { color: #fff; border-bottom-color: var(--verde); }
+.enNube.sinAudio .portada, .enNube.sinAudio b { opacity: .45; }
+.enNube.repertorio { min-height: 110px; justify-content: flex-end; background: #ffffff12; }
+.cabezaRep { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cabezaRep b { flex: 1; font-size: 22px; }
+.cabezaRep .tecla { padding: 12px 18px; }
+
+/* Ficha de la canción y envío a Keynonia */
+#dEnviar { width: min(640px, 94vw); }
+#eNuevo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+#eNuevo[hidden], #eBorrarFila[hidden] { display: none; }
+#eFoto { flex: 0 0 180px; aspect-ratio: 1; display: grid; place-items: center; background-size: cover; background-position: center; border-style: dashed; font-size: 18px; cursor: pointer; }
+#eFoto.puesta { border-style: solid; }
+#eFoto.puesta span { align-self: end; justify-self: stretch; padding: 6px; background: #000a; font-size: 13px; text-align: center; }
+#eNuevo .campos { flex: 1 1 260px; display: grid; gap: 8px; }
+#eNuevo .campos input, #eNuevo .campos select { width: 100%; min-width: 0; }
+#eNuevo .par { display: flex; gap: 8px; }
+#eNuevo .mini input { width: 100px; }
+#eExiste { display: grid; gap: 4px; }
+#eExiste:empty { display: none; }
+#eCambios { max-height: 45vh; overflow: auto; margin: 12px 0; line-height: 1.5; }
+#eCambios .nueva b { color: var(--verde); }
+#eCambios .peligro { color: #ff6b6b; }
+#eBorrarFila { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+#eOk { width: 100%; padding: 14px; }
+#eOk:disabled { opacity: .4; }
+
+/* Repertorio */
+#repBarra { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 4px 12px; }
+#repBarra[hidden], #repEnviar[hidden] { display: none; }
+#repBarra .tecla { padding: 6px 14px; }
+#dRep, #dSalir, #dCambio { width: min(420px, 92vw); }
+#dRep input, #dRep select, #dRep textarea, #dRep .tecla, #dSalir .tecla, #dCambio .tecla { display: block; width: 100%; margin-top: 8px; padding: 12px; }
+#repOrg[hidden] { display: none !important; }
+#repError { color: #ff6b6b; margin: 4px 0 0; }
+#repError:empty { display: none; }
+#dRep input[type="date"], #dRep input[type="time"] { background: #0004; color: inherit; border: 0; border-radius: 12px; font: inherit; color-scheme: dark; }
+
+.porRevisar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.porRevisar::before { content: 'Por revisar'; font-size: .75rem; color: #f2b84b; }
+.conMenu { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.conMenu > .enNube { flex: 1; }
+.conMenu .masMia { position: absolute; right: 8px; bottom: 12px; z-index: 2; padding: 2px 10px; border: 0; background: none; color: var(--suave); font-size: 24px; line-height: 1; cursor: pointer; transition: color .2s; }
+.conMenu .masMia:hover, .conMenu .masMia:focus-visible { color: var(--texto); }
+/* Menú ⋯ como el de Keynonia: texto a la izquierda, ícono a la derecha, líneas divisorias */
+.menuMia { position: fixed; z-index: 1000; min-width: 210px; overflow: hidden; background: var(--cara); border: 1px solid #ffffff22; border-radius: 10px; box-shadow: 0 8px 24px #0008; }
+.itemMia { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 16px; border: 0; border-top: 1px solid #ffffff24; background: none; color: var(--texto); font: 500 14px/1.2 system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s; }
+.menuMia > .itemMia:first-child { border-top: 0; }
+.itemMia:hover, .itemMia:focus-visible { background: #ffffff12; }
+.itemMia i { display: grid; flex: none; }
+.itemMia svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.porRevisar .revisar { display: flex; gap: 6px; }
+.porRevisar .revisar .tecla { flex: 1; padding: 8px; }
+.recibidas { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+  border-radius: 14px; background: #f2b84b22; border: 1px solid #f2b84b66; }
+.recibidas .tecla { padding: 8px 16px; flex: none; }
+.recibidasTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.recibidasTexto small { color: var(--tenue, #9a9aa3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.porRevisar .dicRevisar { font-size: .7rem; color: var(--tenue, #9a9aa3); }
+
+/* La que suena mientras se mira otra */
+.cancion.suena { opacity: 1; }
+.cancion.suena .portada { border-color: var(--verde); }
+.cancion { touch-action: manipulation; }
+
+/* «En Vivo», con los colores y medidas de Keynonia */
+#catalogo.kx, #vivoLista { display: block; --kb: #1a1d24; --kb3: #13151a; --kl: #2a2d35; --ka: #2B6EFF; --kt: #e8eaed; --kt2: #9aa0a6;
+  font-family: Poppins, system-ui, sans-serif; color: var(--kt); max-width: 900px; width: 100%; margin: 0 auto; }
+.kx button { font: inherit; color: inherit; cursor: pointer; }
+.kx-cabeza { text-align: center; margin-bottom: 20px; }
+.kx-cabeza h2 { font-size: 1.1rem; margin: 0; }
+.kx-cabeza p { font-size: .82rem; color: var(--kt2); margin: 4px 0 0; }
+.kx-barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+.kx .kx-crear { padding: 14px 28px; background: linear-gradient(135deg, var(--ka), #1C53E6); border: 0; border-radius: 10px; color: #fff; font-weight: 700; font-size: .9rem; }
+.kx .kx-ancho { display: block; width: 100%; margin: 14px 0; }
+.kx-tabs { display: flex; gap: 3px; background: var(--kb3); border: 1px solid var(--kl); padding: 3px; border-radius: 10px; margin-left: auto; }
+.kx .kx-tab { padding: 7px 16px; border: 0; border-radius: 8px; background: transparent; color: var(--kt2); font-weight: 600; font-size: .78rem; }
+.kx .kx-tab.activo { background: var(--ka); color: #fff; }
+.kx .kx-item { display: flex; width: 100%; align-items: center; gap: 14px; text-align: left; background: var(--kb); border: 1px solid var(--kl); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.kx .kx-item:hover { border-color: var(--ka); }
+.kx-mosaico { width: 69px; height: 69px; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 2px; border-radius: 9px; overflow: hidden; background: var(--kb3); flex-shrink: 0; }
+.kx-celda { overflow: hidden; min-height: 0; background: var(--kb3); }
+.kx img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kx-datos { flex: 1; min-width: 0; }
+.kx-titulo { font-family: Figtree, Poppins, system-ui, sans-serif; font-size: 1.05rem; font-weight: 700; }
+.kx-icono { display: inline-flex; width: 13px; height: 13px; flex-shrink: 0; }
+.kx-cuantas { display: flex; align-items: center; gap: 5px; font-size: .78rem; color: var(--kt2); margin-top: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--kl); }
+.kx-meta { display: flex; gap: 14px; font-size: .75rem; color: var(--kt2); margin-top: 8px; }
+.kx-meta span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.kx-desc { font-size: .75rem; color: var(--kt2); margin-top: 6px; font-style: italic; }
+.kx-vacio { text-align: center; color: var(--kt2); font-size: .83rem; padding: 30px 0; }
+.kx .kx-atras { background: none; border: 0; color: var(--ka); font-weight: 600; font-size: .9rem; padding: 0; margin-bottom: 8px; }
+.kx-vista-cabeza .kx-titulo { font-size: 1.1rem; }
+.kx-fecha { font-size: .78rem; color: var(--kt2); margin-top: 3px; }
+.kx .kx-fila { display: grid; grid-template-columns: 69px 1fr minmax(96px, auto) 80px; align-items: center; column-gap: 12px; width: 100%; padding: 12px 4px; background: none; border: 0; border-bottom: 1px solid var(--kl); text-align: left; }
+.kx .kx-rotulos { cursor: default; padding-block: 0 8px; font-size: .64rem; font-weight: 700; color: var(--kt2); text-transform: uppercase; }
+.kx-foto { width: 69px; height: 69px; border-radius: 9px; background: var(--kb3); overflow: hidden; }
+.kx-cancion { font-family: Figtree, Poppins, system-ui, sans-serif; font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kx-artista { font-size: .7rem; color: var(--kt2); margin-top: 2px; }
+.kx-canta, .kx-tono { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px; background: var(--kb3); border: 1px solid var(--kl); border-radius: 6px; font-size: .75rem; color: var(--kt2); white-space: nowrap; }
+.kx-tono { color: var(--ka); font-weight: 600; }
+
+/* Canción sin multitrack */
+.subirAqui { align-self: stretch; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: none; border: 2px dashed #ffffff33; border-radius: 14px; color: var(--suave); font: inherit; font-size: 1.05rem; cursor: pointer; }
+.subirAqui svg { width: 44px; height: 44px; }
+.subirAqui:hover { border-color: var(--acento); color: inherit; }
+#nuevaNube[hidden], #filaTono[hidden] { display: none !important; }
+#mezcla:has(> .subirAqui) { display: flex; }
+.subirAqui { flex: 1; }
+
+.cancion { --avance: 0; }
+.cancion.cargando::after { height: 6px; }
+
+/* Editar: marcar las secciones tocando en orden */
+#editor { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+#editor[hidden] { display: none; }
+#editor button { pointer-events: auto; }
+#cabeza { position: absolute; top: 8px; left: calc(var(--cabeza, 10px) + 12px); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100% - 200px); }
+#cabezaFicha { display: flex; align-items: center; gap: 8px; }
+#cabezaCirculo { min-width: 38px; height: 38px; padding: 0 6px; box-sizing: border-box; border-radius: 19px; border: 2px solid var(--c); background: #17181c; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+#cabezaNombre { text-shadow: 0 1px 3px #000; }
+#marcarYa { min-height: 46px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--c); color: #fff; font-size: 16px; font-weight: 700; text-shadow: 0 1px 2px #000a; cursor: pointer; }
+#cabezaAviso { margin: 0 auto 0 0; color: var(--suave); }
+/* Fila propia bajo la línea de tiempo, para no tapar los botones de las secciones */
+#editorBarra { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+#editorBarra[hidden] { display: none; }
+#editorBarra .tecla { min-height: 44px; }
+/* Editando, la línea de tiempo cede un poco de alto a la fila de botones. */
+#visor.editando { border-color: var(--acento); flex-basis: clamp(120px, calc(24vh - 30px), 200px); }
+.banda .quitar, .banda .mas { width: 30px; height: 30px; border-radius: 15px; border: 0; font-size: 22px; line-height: 1; font-weight: 700; cursor: pointer; }
+.banda .quitar { left: calc(50% - 15px); background: var(--rojo); color: #17181c; }
+.banda .mas { right: -16px; top: auto; bottom: 8px; background: var(--acento); color: #101116; z-index: 2; }
+#planLista { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow: auto; }
+#planLista li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--cara); }
+#planVacio, #planKey { color: var(--suave); text-align: center; margin: 4px 0; }
+#planTipos { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
+
+#repLista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0 14px; }
+#mezcla .agregaPistas { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 10px; min-width: 150px; }
+#mezcla .agregaPistas .tecla { min-height: 56px; }
+
+.carga span { font-size: 18px; color: var(--texto); }
+.carga span.puntitos::after { content: ''; display: inline-block; width: 1.5em; text-align: left; animation: puntitos 1.2s steps(1) infinite; }
+@keyframes puntitos { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+
+/* Pad: botón con sus tres puntitos, menú, notas en orden y fader propio */
+#padCaja, #tempoCaja { position: relative; flex: none; }
+#padMas, #ritmoMas { position: absolute; top: 3px; right: 3px; width: 28px; height: 18px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--suave); font-size: 11px; letter-spacing: -1px; cursor: pointer; z-index: 1; }
+#padMas:hover, #ritmoMas:hover, .puntosRitmo:hover { background: #ffffff1a; color: var(--texto); }
+#ritmoMas[hidden] { display: none; }
+.casillaClic { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.puntosRitmo { width: 28px; height: 28px; padding: 0; border: 1px solid var(--borde); border-radius: 50%; background: var(--cara); color: var(--texto); font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#popRitmo { position: fixed; inset: auto; margin: 0; width: 230px; padding: 10px; background: var(--cara); color: var(--texto); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 16px 40px #000c; }
+#popRitmo:popover-open { display: flex; flex-direction: column; gap: 8px; }
+#popRitmo > b { text-align: center; color: var(--suave); font-size: 13px; }
+#ritmoOpciones { display: flex; flex-direction: column; gap: 8px; }
+#ritmoOpciones .tecla { min-height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+#ritmoOpciones .ticket { color: var(--verde); visibility: hidden; font-weight: 700; }
+#ritmoOpciones .ticket.puesto { visibility: visible; }
+#popPad { position: fixed; inset: auto; margin: 0; width: 250px; padding: 8px; background: var(--cara); color: var(--texto); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 16px 40px #000c; }
+#popPad:popover-open { display: flex; flex-direction: column; gap: 8px; }
+#popPad .tecla { min-height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+#popPad .ticket { color: var(--verde); visibility: hidden; font-weight: 700; }
+#popPad .ticket.puesto { visibility: visible; }
+#padFundidos { display: flex; gap: 8px; }
+#padFundidos label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--suave); }
+#padFundidos input { width: 100%; box-sizing: border-box; }
+#padNotas { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 10px 0 14px; }
+#padNotas button { height: clamp(64px, 12vh, 96px); border: 0; border-radius: 10px; background: #161719; color: #9a9da6; font-size: 20px; cursor: pointer; }
+#padNotas button.activo { background: var(--acento); color: #101116; font-weight: 700; }
+#dPad #padListo { width: 100%; min-height: 52px; margin-top: 12px; }
+#canalPad { flex: none; width: 62px; }
+#canalPad[hidden] { display: none; }
+#canalPad .recorrido { margin-top: 34px; }
+
+/* DAW: tijera y recortes de extremos */
+#daw.tijera .carril { cursor: crosshair; }
+.fila.audio .carril { position: relative; }
+.fantasma { position: absolute; inset: 0; opacity: .28; pointer-events: none; }
+.fantasma canvas { display: block; width: 100%; height: 100%; }
+.recorte { position: absolute; top: 0; height: 100%; overflow: hidden; border-radius: 3px; }
+.recorte canvas { display: block; width: 100%; height: 100%; }
+.recorte span { position: absolute; left: 10px; top: 1px; font-size: 11px; color: #111; pointer-events: none; white-space: nowrap; }
+.recorte .asa { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; background: #0005; z-index: 2; touch-action: none; }
+.recorte .asa.izq { left: 0; border-radius: 3px 0 0 3px; }
+.recorte .asa.der { right: 0; border-radius: 0 3px 3px 0; }
+.recorte .asa:hover { background: #000a; }
+.recorte .quitar { position: absolute; right: 12px; top: 2px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: #0008; color: #fff; font-size: 12px; cursor: pointer; display: none; z-index: 3; }
+#daw.tijera .recorte .quitar { display: block; }
+
+/* Final de la canción (Editar en Set List) */
+#asaFin { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; padding: 0; border: 0; background: none; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+#asaFin::before { content: ''; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; background: #ff5b5b; border-radius: 2px; box-shadow: 0 0 10px #ff5b5b88; }
+#asaFin span { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); padding: 3px 8px; border-radius: 8px; background: #ff5b5b; color: #101116; font-size: 12px; font-weight: 700; white-space: nowrap; }
+#asaFin.fina span { background: #ffd24a; }
+#asaFin.fina::before { background: #ffd24a; }
+
+.recorte .asa.fina { background: #ffd24a99; }
+
+/* Historial */
+#histLista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; max-height: 60vh; }
+#histLista button { width: 100%; min-height: 56px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 16px; text-align: left; }
+#histLista button small { color: var(--suave); }
+#histLista button.activo { outline: 2px solid var(--verde); }
+.hDeshacer:disabled, .hRehacer:disabled { opacity: .35; cursor: default; }
+
+/* DAW: trozo elegido y zona marcada */
+.recorte.elegido { outline: 2px solid #fff; outline-offset: -2px; filter: brightness(1.25); z-index: 1; }
+.zona { position: absolute; top: 0; height: 100%; z-index: 3; pointer-events: none; border-left: 1px solid #fff; border-right: 1px solid #fff; background: repeating-linear-gradient(135deg, #ffffff55 0 4px, #ffffff14 4px 9px); }
+
+/* Al Editar: paneo y salida bajo el nombre de cada fader */
+#consola.editando { min-height: 270px; }
+.edicion { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 56px; padding: 4px 3px 0; }
+.edicion .paneo { display: flex; align-items: center; gap: 2px; color: var(--suave); }
+.edicion .pan { flex: 1; min-width: 0; margin: 0; touch-action: none; }
+.edicion select { width: 100%; min-width: 0; height: 28px; padding: 0 2px; font-size: 11px; border-radius: 8px; }
+#consola.editando #canalPad, #consola.editando #canalMaster { padding-bottom: 62px; }
+#consola.editando #mezcla.porPista { grid-auto-columns: 86px; }
+
+/* Paneo (Set List, Pistas y DAW): solo se pinta del centro hacia la perilla */
+/* La perilla mide 22px para agarrarla bien con el dedo; el círculo que se ve es de 14px. */
+input.pan, input.vol { -webkit-appearance: none; appearance: none; height: 22px; background: transparent; pointer-events: none; --perilla: 22; }
+input.pan::-webkit-slider-runnable-track, input.vol::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, transparent calc(11px + (100% - 22px) * var(--desde, .5)), var(--acento) 0 calc(11px + (100% - 22px) * var(--hasta, .5)), transparent 0), #0b0c0e; }
+input.vol { --desde: 0; }
+input.pan::-webkit-slider-thumb, input.vol::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; cursor: grab; width: 22px; height: 22px; margin-top: -9px; border: 0; background: radial-gradient(circle, var(--acento) 0 7px, transparent 7.5px); }
+
+#descarga { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; font-size: 14px; color: var(--suave); }
+#descarga[hidden] { display: none; }
+#descarga .tecla { min-height: 44px; padding: 0 18px; }
+
+#dNueva .opciones { grid-template-columns: repeat(2, 1fr); }
+#dNueva .opcion { height: auto; min-height: 130px; padding-block: 10px; }
+@media (min-width: 700px) { #dNueva .opciones { grid-template-columns: repeat(4, 1fr); } }
+.opcion small { font-size: 12px; font-weight: 400; color: var(--suave); }
+#dVivo { width: min(620px, 94vw); max-height: 86vh; }
+#dVivo .kx-cabeza { display: none; }
+#vivoLista .tecla { display: flex; margin: 0 auto; }
+#menuCancion select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+#menuCancion.doble label select { flex: 1; }
+#planPasos { flex: none; margin: 4px 0; padding: 12px 14px; border: 3px solid var(--verde); border-radius: 14px; background: #1db89a1f; font-size: 17px; line-height: 1.5; text-align: left; }
+#planPasos[hidden] { display: none; }
+#planPasos > b { color: var(--verde); }
+#planPasos ol { margin: 4px 0 0; padding-left: 22px; }
+#planPasos li { display: list-item; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.botonListo { display: inline-block; padding: 0 12px; border-radius: 8px; border: 2px solid var(--verde); background: var(--verde); color: #101116; font-weight: 800; }
+#editorListo.avisar { background: var(--verde); border-color: var(--verde); color: #101116; font-weight: 800; animation: avisarListo .9s ease-in-out infinite; }
+@keyframes avisarListo { 50% { box-shadow: 0 0 0 7px #1db89a66; transform: scale(1.08); } }
+#editorBarra { gap: 6px; }
+#dMarcas { width: min(380px, 92vw); text-align: center; }
+#dMarcas form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#dMarcas .tecla { min-height: 56px; font-size: 17px; }
+#menuEstado { flex: none; margin: 0; padding: 4px 6px; font-size: 13px; text-align: center; color: var(--suave); }
+#menuCancion.doble #menuEstado { grid-column: 1 / -1; }
+.kx .kx-item.puesto { border-color: #22c55e; margin-bottom: 0; }
+.kx-estado { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 2px 14px; font-size: 14px; color: #22c55e; }
+.kx .kx-cerrar { padding: 8px 14px; border: 1px solid var(--kl); border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+#menuCancion label.tecla[hidden] { display: none; }
+#bTempo small { white-space: nowrap; }
+/* Librería · En Vivo · Set List · Cuenta, como la barra de Keynonia */
+#navKx { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex: none; align-self: center; width: min(560px, 100%); box-sizing: border-box; }
+#navKx button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border: 0; border-radius: 12px; background: none; color: var(--suave); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+#navKx button.activo { color: #2B6EFF; background: #2B6EFF1f; }
+#navKx span { display: flex; width: 28px; height: 28px; }
+#navKx svg { width: 100%; height: 100%; }
+#barraBuscar[hidden] { display: none; }
+#catalogo.cuenta { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; max-width: 440px; }
+#catalogo.cuenta .correo { margin: 0; color: var(--suave); }
+#catalogo.cuenta h3 { margin: 12px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); }
+#catalogo.cuenta .tecla { flex: none; padding: 14px; }
+#catalogo.cuenta .org.activo { border-color: #2B6EFF; color: #fff; }
+#catalogo.cuenta > .tecla:last-child { margin-top: 18px; }
+#nube .barra { justify-content: center; }
+#nube #buscarNube { width: min(560px, 100%); }
+#catalogo.cuenta { align-self: center; }
+/* El orden de las tarjetas se resuelve dentro de su fila: nunca queda sobre menús ni paneles. */
+#canciones { isolation: isolate; }
+/* Avance de la descarga, sobre la carátula */
+.enNube .linea { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: linear-gradient(90deg, var(--verde) calc(var(--avance) * 100%), #000a 0); }
+/* Quién canta y su tono: lo que se puede cambiar se ve como botón */
+.kx .kx-fila { cursor: pointer; }
+.kx .kx-rotulos { cursor: default; }
+.kx .kx-cambia { min-height: 40px; border-color: var(--ka); cursor: pointer; font-family: inherit; }
+.kx-elegir[open] { display: flex; flex-direction: column; gap: 12px; width: min(420px, 94vw); }
+.kx-elegir h3 { margin: 0; padding-right: 48px; }
+.kx-elegir .tecla { min-height: 52px; font-size: 17px; }
+.kx-nombres { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow: auto; }
+.kx-tonos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+/* En el teléfono, el nombre de la canción se lee entero */
+@media (max-width: 520px) {
+  .kx .kx-fila { grid-template-columns: 44px minmax(0, 1fr) auto 56px; column-gap: 8px; }
+  .kx .kx-foto { width: 44px; height: 44px; }
+  .kx .kx-cancion { white-space: normal; }
+}
+#cabezaAviso.oculto { display: none; }
+
+/* Mapa MIDI: ventanita junto a la marca */
+#mapaPop { position: fixed; z-index: 60; width: 330px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); display: flex; flex-direction: column; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#mapaPop[hidden] { display: none; }
+.mpCabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #2e3035; }
+.mpCabeza b { font-size: 15px; font-weight: 600; }
+.mpTexto { padding: 4px 2px; border: 0; background: none; color: #3b8bff; font-size: 15px; cursor: pointer; }
+.mpTexto:hover { color: #7ab0ff; }
+.mpCuerpo { overflow: auto; padding: 0 14px; }
+.mpFila { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid #2e3035; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mpFila select, .mpFila input, .mpFila b { flex: 1; min-width: 0; padding: 0 16px 0 0; border: 0; background: none; color: #8e9097; font: inherit; font-weight: 400; text-align: right; text-align-last: right; appearance: none; -webkit-appearance: none; outline: none; }
+.mpFila select { cursor: pointer; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12'%3E%3Cpath d='M1.5 1.5 6 6l-4.5 4.5' fill='none' stroke='%238e9097' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right center; }
+button.mpFila b { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12'%3E%3Cpath d='M1.5 1.5 6 6l-4.5 4.5' fill='none' stroke='%238e9097' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpFila input[type=number] { max-width: 90px; }
+.mpFila option { background: #1f2023; color: #f2f3f5; }
+.mpDesc { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 6px; color: #f2f3f5; }
+.mpDesc input { padding: 6px 0; border: 0; border-bottom: 1px solid #2e3035; background: none; color: #8e9097; font: inherit; outline: none; }
+.mpNota { margin: 4px 0; color: #6f7279; font-size: 12px; }
+.ruedas { display: flex; gap: 8px; padding: 6px 0 8px; border-bottom: 1px solid #2e3035; }
+.ruedas select { flex: 1; padding: 2px; border: 0; border-radius: 8px; background: #2a2b2f; color: #f2f3f5; font-size: 16px; text-align: center; }
+.ruedas option { padding: 3px 0; }
+#mapaPop .biblioteca { max-height: 190px; padding: 8px 0; border-bottom: 1px solid #2e3035; }
+#mapaPop .biblioteca[hidden] { display: none; }
+.mpPie { display: flex; justify-content: space-between; gap: 8px; padding: 8px 14px 4px; }
+.mpEliminar { margin: 2px 0 10px; text-align: center; }
+.mpEliminar[hidden], .mpPie [hidden] { display: none; }
+#mpFlecha { position: absolute; top: 24px; width: 12px; height: 12px; background: #1f2023; transform: rotate(45deg); box-shadow: -1px 1px 0 #ffffff14; }
+#mapaPop[data-lado="der"] #mpFlecha { left: -6px; }
+#mapaPop[data-lado="izq"] #mpFlecha { right: -6px; transform: rotate(225deg); }
+.mapaMarca.abierta { background: #fff; }
+#mapaPop select, #mapaPop input { box-shadow: none; border-radius: 0; }
+#mapaPop .ruedas select { border-radius: 8px; padding: 2px; }
+#mapaPop .mpFila input[type=number] { width: 90px; padding-right: 0; }
+#mapaPop .mpDesc input { padding: 6px 0; }
+
+/* Lo que se despliega sale al lado del cuadro */
+#mpLado { position: fixed; z-index: 61; width: 250px; max-height: min(60vh, 420px); overflow: auto; padding: 6px 12px; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; }
+#mpLado[hidden] { display: none; }
+.mpOpciones { display: flex; flex-direction: column; }
+.mpOpcion { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0; border: 0; border-bottom: 1px solid #2e3035; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mpOpcion:last-child { border-bottom: 0; }
+.mpOpcion:hover { color: #7ab0ff; }
+.mpOpcion.actual { color: #3b8bff; }
+.mpOpcion.actual::after { content: '✓'; }
+#mpLado .ruedas { border-bottom: 0; }
+#mpLado .biblioteca { max-height: 340px; }
+#mpLado .ruedas select { min-height: 130px; }
+
+.mpFila select { pointer-events: none; }
+
+/* Pista activada / desactivada */
+.cabeza .encender { flex: none; width: 24px; height: 20px; color: #6f7279; font-size: 13px; }
+.cabeza .encender.on { color: #2fd4a6; }
+.fila.apagada .carril { opacity: .18; }
+.fila.apagada .controles > div:not(.titulo) { opacity: .35; pointer-events: none; }
+.fila.apagada .nombrePista span { color: var(--suave); text-decoration: line-through; }
+.cabeza .encender.fija { cursor: default; }
+
+/* Mapa controlador MIDI */
+#bControlador.activo { background: #f2994a; color: #1b1206; }
+#mcCapa { position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
+#mcCapa[hidden], #mcBanner[hidden] { display: none; }
+.mcBox { position: fixed; box-sizing: border-box; border-radius: 8px; background: rgba(242, 153, 74, .22); outline: 1px solid rgba(242, 153, 74, .55); outline-offset: -1px; }
+.mcBox.asignado { background: rgba(242, 153, 74, .42); outline: 2px solid #f2994a; }
+.mcBox.elegido { background: rgba(255, 255, 255, .28); outline: 2px solid #fff; }
+.mcBox.rango { border-radius: 4px; }
+.mcBox span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 6px; background: #f2994a; color: #1b1206; font: 700 10px/14px system-ui, sans-serif; white-space: nowrap; }
+#mcBanner { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9100; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 14px; background: rgba(28, 28, 32, .96); border: 1px solid rgba(242, 153, 74, .6); box-shadow: 0 8px 28px rgba(0, 0, 0, .5); color: #f2f2f2; }
+#mcBanner .tecla { min-height: 34px; padding: 4px 16px; }
+#bControlador { flex-direction: column; gap: 0; line-height: 1.15; }
+#bControlador b { font: inherit; }
+#bControlador small { color: var(--suave); font-size: 11px; white-space: nowrap; }
+#bControlador.activo small { color: #5a3410; }
+#lateral [hidden] { display: none !important; }
+#dPlan { overflow-y: auto; }
+#planSecciones { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.12); }
+#planSecciones[hidden] { display: none; }
+
+/* Color de las pistas MIDI */
+.cabeza .colorPista { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: transparent; display: grid; place-items: center; cursor: pointer; }
+.cabeza .colorPista i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+#dawColores { position: fixed; z-index: 9200; display: grid; grid-template-columns: repeat(14, 22px); gap: 3px; padding: 8px; border-radius: 12px; background: #1c1c20; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 10px 34px rgba(0,0,0,.55); }
+#dawColores .muestra { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; cursor: pointer; }
+#dawColores .muestra:hover { outline: 2px solid #fff; }
+#dawColores .muestra.actual { outline: 2px solid #fff; outline-offset: 1px; }
+.mapaMarca { background: var(--col, #f2994a); }
+.mapaMarca:hover { background: var(--col, #ffc078); filter: brightness(1.25); }
+.mapaMarca.abierta, .mapaMarca.abierta:hover { background: #fff; filter: none; }
+
+/* Decibeles sobre cada fader, solo al Editar */
+.dbLectura { display: none; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); min-width: 38px; padding: 1px 6px; border-radius: 6px; background: #0b0b0d; border: 1px solid rgba(255,255,255,.22); color: #f2f2f2; font: 700 11px/16px system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; }
+#consola.editando .dbLectura { display: block; }
+
+/* Automatización */
+#bAuto .flechaIzq { margin-left: 4px; color: #8e9097; font-size: 18px; line-height: 1; }
+#bAuto.activo .flechaIzq { color: inherit; }
+#autoCapa { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: hidden; }
+#autoCapa[hidden] { display: none; }
+.auLinea { fill: none; stroke: #ff4d3d; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+.auLinea.vacia { stroke-dasharray: 6 6; opacity: .5; }
+.auPunto { fill: #ff4d3d; stroke: #fff; stroke-width: 2; pointer-events: auto; cursor: grab; touch-action: none; }
+.auPunto:hover { fill: #ff7a6b; }
+.auPunto.elegido { fill: #fff; stroke: #ff4d3d; }
+#autoBanner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 16px; border-radius: 999px; background: #2f6fe4; color: #fff; font: 600 14px/20px system-ui, sans-serif; pointer-events: none; box-shadow: 0 6px 20px #0008; white-space: nowrap; }
+#autoBanner[hidden] { display: none; }
+#autoBanner.esperando { animation: auLatido 1.6s ease-in-out infinite; }
+@keyframes auLatido { 50% { box-shadow: 0 0 0 6px rgba(47,111,228,.35); } }
+#autoMas { display: none; position: absolute; top: 50%; left: var(--cabeza, 10px); width: 26px; height: 26px; margin: -13px 0 0 -12px; padding: 0; border: 2px solid #ff4d3d; border-radius: 50%; background: #22252b; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; z-index: 4; }
+#editor.auto #autoMas { display: block; }
+#editor.auto #cabeza { display: none; }
+#bAuto[hidden] { display: none; }
+#autoPop, #autoLado { position: fixed; z-index: 60; display: flex; flex-direction: column; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#autoPop { width: 280px; max-width: calc(100vw - 16px); }
+#autoLado { z-index: 61; width: 200px; padding: 6px 12px; }
+#autoPop[hidden], #autoLado[hidden] { display: none; }
+.auFlecha { position: absolute; width: 12px; height: 12px; background: #1f2023; transform: rotate(45deg); box-shadow: 1px -1px 0 #ffffff14; }
+[data-lado="izq"] > .auFlecha { right: -6px; }
+[data-lado="der"] > .auFlecha { left: -6px; box-shadow: -1px 1px 0 #ffffff14; }
+[data-lado="arr"] > .auFlecha { bottom: -6px; top: auto !important; box-shadow: 1px 1px 0 #ffffff14; }
+.autoElegido { outline: 2px solid #2f6fe4; outline-offset: -2px; border-radius: 10px; }
+.autoApagado { opacity: .45; }
+#autoCapa { width: 100%; height: 100%; max-width: none; max-height: none; stroke: none; stroke-width: 0; }
+
+/* Automatización: tempo */
+.auBanda { pointer-events: none; }
+.auBanda.ambar { fill: rgba(255, 190, 60, .13); }
+.auBanda.verde { fill: rgba(47, 212, 166, .16); }
+.auEtiqueta { fill: #fff; stroke: none; font: 700 11px/1 system-ui, sans-serif; pointer-events: none; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+#autoAviso { position: fixed; inset: 0; z-index: 9300; display: grid; place-items: center; background: rgba(0, 0, 0, .55); }
+#autoAviso[hidden] { display: none; }
+#autoAviso .auCaja { width: min(340px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 16px; background: #1f2023; color: #f2f3f5; text-align: center; box-shadow: 0 16px 50px #000c, 0 0 0 1px #ffffff14; }
+#autoAviso b { font-size: 18px; color: #ffbe3c; }
+#autoAviso p { margin: 0; color: #c8cad0; font-size: 14px; line-height: 1.4; }
+
+#autoPrep { position: fixed; inset: 0; z-index: 9300; display: grid; place-items: center; background: rgba(0, 0, 0, .55); }
+#autoPrep[hidden] { display: none; }
+#autoPrep .auCaja { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 16px; background: #1f2023; color: #f2f3f5; text-align: center; box-shadow: 0 16px 50px #000c, 0 0 0 1px #ffffff14; }
+#autoPrep b { font-size: 18px; }
+#autoPrep p { margin: 0; color: #c8cad0; font-size: 14px; line-height: 1.4; }
+#autoPrep progress { width: 100%; height: 8px; accent-color: #2f6fe4; }
+#autoPrep progress[hidden], #autoPrep .tecla[hidden] { display: none; }
+.apBotones { display: flex; gap: 10px; justify-content: center; }
+.apBotones .tecla { min-height: 44px; padding: 6px 20px; }
+
+/* Pantallitas de decibeles: master y pad siempre; los canales solo mientras se toca o se mueve un fader (aparecen todos juntos). */
+#consola.editando #mezcla .recorrido { margin-top: 28px; }
+#consola.editando #mezcla .dbLectura { display: none; }
+#consola.editando.verDb #mezcla .dbLectura { display: block; }
+#canalMaster .dbLectura, #canalPad .dbLectura { display: block; }
+#canalPad:not(.editando) .dbLectura { display: block; }
+#canalMaster .dbLectura { top: -26px; }
+
+/* En todo momento (Set List y Editar), no solo al editar. */
+#mezcla .recorrido { margin-top: 28px; }
+#consola.verDb #mezcla .dbLectura { display: block; }
+.tira .botones button svg { width: 20px; height: 20px; max-width: none; display: block; margin: auto; }
+
+/* Pistas: asa para arrastrar cada pista a otro lugar o grupo. */
+.tira .archivo .asaPista { flex: none; width: 20px; text-align: center; cursor: grab; touch-action: none; user-select: none; color: var(--suave); font-size: 16px; line-height: 1; }
+.tira .archivo .asaPista:hover { color: var(--texto); }
+.archivo.hueco2 { opacity: .4; outline: 1px dashed var(--acento); outline-offset: 1px; border-radius: 6px; }
+.archivo.vuela { position: fixed; z-index: 60; display: flex; align-items: center; gap: 4px; box-sizing: border-box; padding: 6px 8px; background: var(--cara); border-radius: 8px; box-shadow: 0 10px 22px #000c; pointer-events: none; transform: scale(1.05); font-size: 12px; transition: transform .12s ease-out; }
+.archivo.vuela span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.archivo.vuela .asaPista { flex: none; color: var(--acento); }
+.archivo.vuela button { display: none; }
+.archivo.vuela.aterriza { transform: none; transition: left .17s ease-out, top .17s ease-out, transform .17s ease-out; }
+.tira.destino { outline: 2px solid var(--acento); outline-offset: -2px; }
+
+/* Menú de la canción (⋮): misma línea visual que Automatización — lista oscura, filas con separador fino, valor a la derecha. */
+#menuCancion, #menuCancion.ancho, #menuCancion.doble { width: 300px; max-width: calc(100vw - 16px); padding: 4px 14px 6px; background: #1f2023; color: #f2f3f5; border: 0; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#menuCancion:popover-open, #menuCancion.doble:popover-open { display: flex; flex-direction: column; gap: 0; width: 300px; }
+#menuCancion .tecla, #menuCancion.doble .tecla { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; min-width: 0; padding: 0; border: 0; border-bottom: 1px solid #2e3035; border-radius: 0; background: none; box-shadow: none; color: #f2f3f5; font: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+#menuCancion .tecla:hover { background: none; color: #fff; }
+#menuCancion .tecla.activo { background: none; color: #f2f3f5; border-color: #2e3035; font-weight: 400; }
+#menuCancion .tecla.activo::after { content: '✓'; color: #3b8bff; font-size: 17px; font-weight: 700; }
+#menuCancion button.tecla:not(.activo):not(.peligro):not(#menuSeguir):not(#menuPad):not(#menuFinales):not(#menuCruce)::after,
+#menuCancion label.tecla:has(#menuImagen)::after { content: '›'; color: #8e9097; font-size: 20px; }
+#menuCancion .tecla select, #menuCancion.doble label select { flex: 1; min-width: 0; padding: 0 16px 0 0; border: 0; background: none; color: #8e9097; font: inherit; font-weight: 400; text-align: right; text-align-last: right; appearance: none; -webkit-appearance: none; outline: none; cursor: pointer; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12'%3E%3Cpath d='M1.5 1.5 6 6l-4.5 4.5' fill='none' stroke='%238e9097' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right center; }
+#menuCancion .tecla select option { background: #1f2023; color: #f2f3f5; }
+#menuCancion .tecla.peligro { color: #ff5a52; border-bottom: 0; }
+#menuCancion .tecla svg { flex: none; }
+#menuCancion #menuEstado, #menuCancion.doble #menuEstado { order: 99; margin: 0; padding: 10px 0 6px; color: #8e9097; font-size: 12px; text-align: left; }
+#menuCancion #cruceCaja { padding: 10px 0; border-bottom: 1px solid #2e3035; }
+#menuCancion .tecla select, #menuCancion label select { background-color: transparent !important; border: 0 !important; box-shadow: none !important; }
+#menuCancion #menuCruce { justify-content: flex-start; gap: 10px; }
+#menuCancion #menuCruce::after { margin-left: auto; }
+
+/* Submenú «Pad al finalizar» (a la derecha del menú de la canción). */
+#menuPadSub { position: fixed; z-index: 70; width: 240px; padding: 4px 14px; background: #1f2023; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; }
+#menuPadSub[hidden] { display: none; }
+#menuPadSub .tecla:last-child { border-bottom: 0; }
+#menuCancion #menuPad { gap: 8px; }
+#menuCancion #menuPad b { flex: 1; text-align: right; padding-right: 14px; color: #3b8bff; font-weight: 400; font-size: 14px; }
+#menuCancion #menuPad::after, #menuCancion #menuPad.activo::after { content: '›'; color: #8e9097; font-size: 20px; font-weight: 400; }
+#menuCancion #menuPadSub .tecla::after { content: none !important; }
+#menuCancion #menuPadSub .tecla.activo::after { content: '✓' !important; color: #3b8bff; font-size: 17px; font-weight: 700; }
+
+/* Rueda de tonalidad (estilo candado de maleta / letras que se alejan). */
+#menuCancion #menuTonoBtn b, #menuCancion #menuPad b { flex: 1; text-align: right; padding-right: 14px; color: #8e9097; font-weight: 400; font-size: 14px; }
+#menuTonoSub { position: fixed; z-index: 70; width: 200px; padding: 0 14px; background: #1f2023; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; overflow: hidden; }
+#menuTonoSub[hidden] { display: none; }
+.rueda { overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; perspective: 520px; perspective-origin: 50% 50%; overscroll-behavior: contain; outline: none; cursor: grab; touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(transparent 0, #000 10%, #000 90%, transparent 100%); mask-image: linear-gradient(transparent 0, #000 10%, #000 90%, transparent 100%); }
+.rueda::-webkit-scrollbar { display: none; }
+.rueda.arrastrando { scroll-snap-type: none; cursor: grabbing; }
+.ruedaItem { height: 46px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; scroll-snap-align: center; scroll-snap-stop: always; color: #f2f3f5; cursor: pointer; user-select: none; will-change: transform, opacity; }
+.ruedaItem b { font-size: 26px; font-weight: 600; letter-spacing: .5px; }
+.ruedaItem small { min-width: 54px; color: #8e9097; font-size: 13px; }
+.ruedaItem.actual b { color: #3b8bff; }
+.ruedaBanda { position: absolute; left: 10px; right: 10px; top: 50%; height: 46px; transform: translateY(-50%); border-top: 1px solid #3b8bff88; border-bottom: 1px solid #3b8bff88; border-radius: 6px; pointer-events: none; background: #3b8bff0f; }
+#menuCancion #menuPad.activo b { color: #3b8bff; }
+
+/* Confirmar el cambio de tonalidad. */
+#confTono { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 14px; background: #1f2023ee; text-align: center; backdrop-filter: blur(3px); }
+#confTono[hidden] { display: none; }
+#confTono p { margin: 0; }
+#confTonoTitulo { font-size: 17px; font-weight: 600; }
+#confTonoTexto { margin-top: 4px; color: #8e9097; font-size: 18px; font-weight: 600; letter-spacing: .3px; }
+.confirmaBotones { display: flex; gap: 8px; width: 100%; margin-top: 12px; }
+.confirmaBotones .tecla { flex: 1; min-height: 42px; padding: 0 4px; font-size: 14px; justify-content: center; border: 1px solid #3a3d44; border-radius: 10px; background: #2a2c31; }
+#menuCancion #confTonoSi { background: #3b8bff; border-color: #3b8bff; color: #fff; font-weight: 700; }
+#menuCancion #confTonoSi::after { content: none !important; }
+#menuCancion #confTono .tecla { flex: 1; width: auto; min-height: 42px; padding: 0 4px; font-size: 14px; justify-content: center; border: 1px solid #3a3d44; border-radius: 10px; background: #2a2c31; }
+#menuCancion #confTono #confTonoSi { background: #3b8bff; border-color: #3b8bff; color: #fff; font-weight: 700; }
+#menuCancion #confTono .tecla::after { content: none !important; }
+
+.equis.padFinal { background: #8B5CF6; color: #fff; font-size: 8.5px; font-weight: 800; letter-spacing: .2px; }
+#menuCancion label.tecla.apagada { opacity: .4; cursor: default; }
+#menuCancion label.tecla.apagada:hover { color: #f2f3f5; }
+
+/* Cambios de compás */
+#bCompas .valorGris { margin-left: 6px; color: #8e9097; font-size: 14px; }
+#bCompas.activo .valorGris { color: inherit; }
+#bCompas[hidden] { display: none; }
+#compasMarcas { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+#compasMarcas[hidden] { display: none; }
+.compasMarca { position: absolute; top: 2px; width: 26px; margin-left: -13px; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; pointer-events: none; color: #c9cbd1; cursor: default; }
+.compasMarca i { display: block; width: 18px; height: 14px; background: #8e9097; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.compasMarca small { margin-top: 1px; font-size: 10px; line-height: 1; font-weight: 600; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#editor.compas .compasMarca { pointer-events: auto; cursor: pointer; }
+#editor.compas .compasMarca:hover i, .compasMarca.elegida i { background: #fff; }
+.compasMarca.elegida small { color: #fff; }
+#compasMas { display: none; position: absolute; top: 18px; left: var(--cabeza, 10px); width: 26px; height: 26px; margin: 0 0 0 -12px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #22252b; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; z-index: 4; }
+#editor.compas #compasMas { display: block; }
+#editor.compas #cabeza { display: none; }
+#compasPop { position: fixed; z-index: 60; width: 260px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#compasPop[hidden] { display: none; }
+.compasRuedas { position: relative; display: flex; gap: 36px; justify-content: center; padding: 0 20px; }
+.compasRuedas .rueda { flex: 1; min-width: 0; }
+.compasRuedas .ruedaBanda { left: 14px; right: 14px; }
+#compasPop .auFlecha { top: -6px; box-shadow: -1px -1px 0 #ffffff14; }
+#compasMenu { position: fixed; z-index: 61; width: 250px; display: flex; flex-direction: column; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; overflow: hidden; }
+#compasMenu[hidden] { display: none; }
+#compasMenu { padding: 2px 16px; }
+#compasMenu .mpFila { min-height: 48px; }
+#compasMenu .mpFila:last-child { border-bottom: 0; color: #ff6b5e; }
+#compasPop .auFlecha { display: none; }
+#compasPop::before { content: ''; position: absolute; top: -8px; left: var(--flecha, 20px); margin-left: -9px; border: 9px solid transparent; border-top: 0; border-bottom-color: #1f2023; }
+#visor.editando .compasMarca { pointer-events: auto; cursor: pointer; }
+#visor.editando .compasMarca:hover i, .compasMarca.elegida i { background: #fff; }
+
+/* Botones − y + de cada sección: blancos con la señal negra, a media altura de la onda */
+.banda .quitar, .banda .mas { top: 50%; bottom: auto; margin-top: -14px; width: 28px; height: 28px; border-radius: 14px; background: #fff; color: #000; z-index: 2; box-shadow: 0 0 0 2px #000a; font-size: 22px; }
+.banda .quitar { left: 4px; right: auto; }
+.banda .mas { right: 4px; left: auto; }
+.banda .repetir { top: 6px; }
+#secMenu, #secPop { position: fixed; z-index: 61; display: flex; flex-direction: column; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#secMenu[hidden], #secPop[hidden] { display: none; }
+#secMenu { width: 270px; padding: 2px 16px; }
+#secMenu .mpFila { min-height: 48px; }
+#secMenu .mpFila:last-child { border-bottom: 0; color: #ff6b5e; }
+#secPop { width: 250px; }
+#secPop::before, #secMenu::before { content: ''; position: absolute; top: -8px; left: var(--flecha, 20px); margin-left: -9px; border: 9px solid transparent; border-top: 0; border-bottom-color: #1f2023; }
+#secRueda .ruedaItem b { font-size: 22px; }
+
+/* − y + dibujados al centro exacto: círculo negro, borde blanco, señal blanca */
+.banda .quitar, .banda .mas { background-color: #000; color: transparent; font-size: 0; border: 2px solid #fff; box-sizing: border-box; box-shadow: none; background-repeat: no-repeat; background-position: center; }
+.banda .quitar { background-image: linear-gradient(#fff, #fff); background-size: 12px 2px; }
+.banda .mas { background-image: linear-gradient(#fff, #fff), linear-gradient(#fff, #fff); background-size: 12px 2px, 2px 12px; }
+.banda .quitar { background-color: var(--rojo, #e5484d); }
+.banda .mas { box-shadow: 0 0 0 2px #000; }
+
+/* Repetir una sola vez: abajo a la izquierda de cada sección (el bucle está arriba a la derecha) */
+.banda .repetirUna { left: 4px; top: auto; bottom: 6px; width: 32px; height: 32px; border: 0; background: none; color: var(--suave); }
+.banda .repetirUna svg { width: 22px; height: 22px; }
+.banda.repiteUna .repetirUna { color: var(--alerta); }
+.banda .repetirUna { left: auto; right: 4px; }
+
+/* Repertorios: los iconos de canciones, fecha y hora, al tamaño del texto */
+.kx-icono { width: 19px; height: 19px; }
+.kx-icono svg { width: 100%; height: 100%; stroke-width: 1.8; }
+.kx-cuantas, .kx-meta span { gap: 7px; }
+.kx-cuantas { font-size: .86rem; }
+.kx-meta { font-size: .84rem; }
+
+/* Navegación de arriba en blanco; Catálogo / Mis canciones con óvalo azul en la elegida */
+#navKx button { color: #fff; }
+#navKx button.activo { color: #fff; background: #2B6EFF; }
+#pestanas { gap: 10px; }
+#pestanas button { padding: 7px 22px; border: 0; border-radius: 999px; background: none; color: #fff; font-size: clamp(16px, 2vw, 22px); }
+#pestanas button.activo { background: #2B6EFF; color: #fff; border: 0; }
+
+/* ---------- Vista móvil (celular en horizontal) ---------- */
+#bVistaMovil { display: none; }
+#bVistaMovil.verde { border-color: var(--verde); color: #fff; box-shadow: var(--entra), 0 0 0 1px var(--verde); }
+#bVistaMovil svg { width: 62%; height: 62%; max-width: 30px; max-height: 30px; }
+body.movil { display: grid; grid-template-columns: minmax(0, 1fr) 150px; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 6px; padding: 6px 8px; height: 100dvh; overflow: hidden; }
+body.movil > * { grid-column: 1 / -1; }
+body.movil > header { grid-row: 1; }
+body.movil > #canciones { grid-row: 2; height: 44px; flex: none; }
+body.movil > #editorBarra { grid-row: 3; }
+body.movil > #visor { grid-row: 4; grid-column: 1; min-height: 0; height: auto; }
+body.movil > #consola { grid-row: 4; grid-column: 2; min-height: 0; height: auto; display: flex; gap: 6px; }
+body.movil header { gap: 5px; }
+body.movil header .grupo { gap: 5px; }
+body.movil header .tecla { min-height: 40px; padding: 2px 6px; }
+body.movil #canciones .tecla, body.movil #canciones > * { min-height: 36px; }
+body.movil #bVistaMovil { display: flex; }
+body.movil #bGrupos { display: none; }
+body.movil #mezcla { display: none; }
+body.movil #lateral { display: flex; flex-direction: column; flex: 1; min-width: 0; width: auto; gap: 6px; overflow-y: auto; overscroll-behavior: contain; }
+body.movil #lateral .tecla { flex: none; min-height: 44px; width: 100%; font-size: 13px; padding: 2px; }
+body.movil #lateral .tecla svg { max-width: 26px; max-height: 26px; }
+body.movil #canalMaster { height: auto; flex: none; width: 54px; }
+/* Con los faders a la vista no está la línea de tiempo */
+body.movil.vistaFaders > #visor, body.movil.vistaFaders > #editorBarra { display: none; }
+body.movil.vistaFaders > #consola { grid-column: 1 / -1; grid-row: 4; }
+body.movil.vistaFaders #mezcla { display: grid; flex: 1 1 0; height: auto; min-width: 0; }
+body.movil.vistaFaders #lateral { flex: none; width: 64px; }
+body.movil.vistaFaders #lateral .tecla { font-size: 11px; }
+body.movil > header { overflow-x: auto; scrollbar-width: none; }
+body.movil header .grupo { flex: none; }
+body.movil > #canciones { scrollbar-width: none; }
+/* Celular horizontal: portadas más grandes, con espacio para los circulitos (arrastrar, menú, flecha) */
+body.movil > #canciones { height: 96px; }
+body.movil #canciones .cancion { width: 150px; min-height: 0; }
+body.movil #canciones .cancion > * { min-height: 0; }
+body.movil #canciones .cancion .portada { border-radius: 10px; }
+body.movil #nueva { min-height: 0; width: 60px; align-self: stretch; }
+
+/* Menú de opciones (celular): sale del botón de ajustes */
+#menuAjustes { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #1f2023; border: 1px solid #ffffff22; border-radius: 14px; box-shadow: 0 10px 30px #000a; }
+#menuAjustes[hidden] { display: none; }
+#menuAjustes .tecla { justify-content: flex-start; min-height: 44px; padding: 6px 16px; white-space: nowrap; }
+#bControlador { display: none; }
+#menuAjustes { width: max-content; max-width: calc(100vw - 16px); }
+
+/* −1 / +1 más chicos */
+header #bBajar, header #bSubir { flex: 0 0 auto; min-width: 0; width: 54px; padding: 4px 0; font-size: 15px; }
+body.movil header #bBajar, body.movil header #bSubir { width: 38px; }
+
+/* Menú de opciones: la misma pinta que los menús de Automatización y Compás */
+#menuAjustes { position: fixed; z-index: 61; width: 250px; display: flex; flex-direction: column; gap: 0; padding: 2px 16px; background: #1f2023; color: #f2f3f5; border: 0; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; overflow: hidden; }
+#menuAjustes[hidden] { display: none; }
+#menuAjustes .mpFila { min-height: 48px; }
+#menuAjustes .mpFila:last-child { border-bottom: 0; }
+
+/* Ritmo del clic y opciones del pad: la misma pinta que los menús de Automatización */
+#popRitmo, #popPad { width: 250px; padding: 2px 16px; background: #1f2023; color: #f2f3f5; border: 0; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; overflow: hidden; }
+#popRitmo:popover-open, #popPad:popover-open { gap: 0; }
+#popRitmo > b { padding: 12px 0 8px; color: #8e9097; font-size: 13px; font-weight: 600; border-bottom: 1px solid #2e3035; }
+#popRitmo .tecla, #popPad .tecla { width: 100%; min-height: 48px; padding: 0; background: none; border: 0; border-bottom: 1px solid #2e3035; border-radius: 0; box-shadow: none; justify-content: space-between; font-weight: 600; }
+#popRitmo .tecla:last-child, #popPad .tecla:last-child { border-bottom: 0; }
+#popRitmo .tecla:active, #popPad .tecla:active { background: #ffffff0d; box-shadow: none; }
+#padFundidos { display: flex; flex-direction: column; }
+#padFundidos label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid #2e3035; font-weight: 600; }
+#padFundidos input { width: 90px; padding: 0; border: 0; background: none; color: #8e9097; font: inherit; font-weight: 400; text-align: right; outline: none; }
+#ritmoOpciones { gap: 0; }
+#padFundidos label { flex: none; flex-direction: row; font-size: 15px; color: #f2f3f5; }
+#padFundidos input[type=number] { background: none; box-shadow: none; border: 0; padding: 0; height: auto; width: 90px; }
+#padFundidos input[type=number] { -moz-appearance: textfield; appearance: textfield; line-height: 1.3; height: 24px; margin: 0; font-variant-numeric: tabular-nums; }
+#padFundidos input::-webkit-outer-spin-button, #padFundidos input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#popPad .ticket { width: 1ch; text-align: right; }
+#padFundidos label { padding-right: 0; }
+/* Entrada y salida del pad: una barra de 0 a 8 segundos */
+#padFundidos label { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; padding: 10px 0 8px; min-height: 0; }
+#padFundidos label b { color: #8e9097; font-weight: 400; text-align: right; }
+#padFundidos input[type=range] { grid-column: 1 / -1; width: 100%; height: 22px; padding: 0; margin: 0; accent-color: #2B6EFF; }
+/* Barras del pad: un fader horizontal como los de la mezcla (ranura negra, perilla gris con línea blanca) */
+#padFundidos input[type=range] { -webkit-appearance: none; appearance: none; accent-color: initial; height: 30px; background: transparent; cursor: pointer; }
+#padFundidos input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: #0b0c0e; box-shadow: 0 0 0 1px #ffffff10; }
+#padFundidos input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 28px; margin-top: -11.5px; border: 0; border-radius: 4px; box-shadow: 0 4px 8px #000a; background: linear-gradient(90deg, #37393e 0 45%, #e4e6ea 45% 55%, #2a2c30 55%); }
+#padFundidos input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; background: #0b0c0e; }
+#padFundidos input[type=range]::-moz-range-thumb { width: 18px; height: 28px; border: 0; border-radius: 4px; box-shadow: 0 4px 8px #000a; background: linear-gradient(90deg, #37393e 0 45%, #e4e6ea 45% 55%, #2a2c30 55%); }
+/* Marcas en cada tramo (0 a 8 s) */
+#padFundidos input[type=range] { background: repeating-linear-gradient(90deg, #4a4d54 0 1px, transparent 1px calc((100% - 1px) / 8)) 8.5px 50% / calc(100% - 17px) 14px no-repeat; }
+
+/* Celular horizontal angosto (iPhone SE, 667 px): se anulan las reglas de pantalla estrecha de antes */
+body.movil { height: 100dvh; min-height: 0; overflow: hidden; }
+body.movil > header { flex-wrap: nowrap; }
+body.movil header .grupo, body.movil header .grupo.centro { flex: none; justify-content: flex-start; }
+body.movil header .tecla { flex: none; }
+body.movil #lateral { grid-template-columns: none; grid-auto-rows: auto; }
+body.movil #canalMaster { height: auto; }
+body.movil #consola { flex-wrap: nowrap; }
+body.movil > #canciones { height: 96px; }
+@media (max-width: 720px) { body.movil { grid-template-columns: minmax(0, 1fr) 128px; } }
+@media (max-width: 720px) {
+  body.movil > header { gap: 4px; }
+  body.movil header .grupo { gap: 4px; }
+  body.movil header .tecla { min-width: 0; padding: 2px 4px; }
+  body.movil header #bInicio, body.movil header #bFade, body.movil header #bPlay { width: 42px; }
+  body.movil header #bEditar { font-size: 13px; }
+  body.movil header #bBajar, body.movil header #bSubir { width: 32px; }
+  body.movil header #bTempo, body.movil header #bTiempo { font-size: 12px; }
+}
+
+/* Celular horizontal: los cuatro iconos de entre portadas, chicos y pegados al borde de arriba */
+body.movil .cancion .flecha, body.movil .cancion .equis { right: -11px; width: 18px; height: 18px; border-radius: 9px; font-size: 11px; box-shadow: 0 0 0 2px #0009; }
+body.movil .cancion .flecha, body.movil .cancion .equis { top: calc(var(--i, 0) * 19px + 2px) !important; }
+body.movil .cancion .equis.padFinal { font-size: 6.5px; }
+body.movil .cancion .equis svg { width: 12px; height: 12px; }
+body.movil .cancion .equis.platillos svg { width: 14px; height: 14px; }
+body.movil .cancion .puntos, body.movil .cancion .asa { top: 4px; width: 24px; height: 24px; border-radius: 12px; font-size: 16px; }
+body.movil .cancion .puntos { right: 4px; }
+body.movil .cancion .asa { left: 4px; font-size: 14px; }
+
+/* Ritmo click: la línea gris con el BPM, el compás y la nota original */
+#ritmoInfo { display: block; padding: 0 0 10px; text-align: center; color: #8e9097; font-size: 13px; font-weight: 400; border-bottom: 1px solid #2e3035; white-space: nowrap; }
+#popRitmo > b { border-bottom: 0; padding-bottom: 2px; }
+/* Celular: el botón del tempo solo con el número */
+body.movil #bTempo small { display: none; }
+body.movil #bTempo { min-width: 0; }
+body.movil #bTempo b { font-size: 17px; }
+.delegado { margin: 14px 0 6px; color: #8e9097; font-size: 14px; font-weight: 400; }
+
+/* DAW: fondo de las pistas vacías, como en Ableton (gris, sombreado cada 4 compases y líneas oscuras). */
+#dawScroll { background: #333333; }
+#dawContenido { min-height: 100%; background: repeating-linear-gradient(90deg, #333333 0 var(--bloque, 229px), #373737 var(--bloque, 229px) calc(var(--bloque, 229px) * 2)) var(--desde, 0px) 0; }
+#dawContenido:has(.daw-vacio) { background: repeating-linear-gradient(90deg, transparent 0 13.3px, #2a2a2a 13.3px 14.3px), repeating-linear-gradient(90deg, #333333 0 229px, #373737 229px 458px); }
+#dawFilas .fila { border-bottom-color: #191919; }
+#dawFilas .fila.audio .carril, #dawFilas .fila.midi .carril { background: transparent; }
+#dawFilas .fila.elegida:not(.regla) .carril { background: #ffffff13; }
+#dawRejilla i { background: #00000038; }
+#dawRejilla i.p { background: #0000002e; }
+#dawRejilla i.s { background: #0000001a; }
+#dawRejilla i.c { background: #00000047; }
+
+/* DAW: cada pista muestra su nombre en un cuadro y sus controles en otro, al lado. */
+#dawFilas .fila:not(.regla) .cabeza { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 3px 4px; }
+.cabeza .nombrePista { flex: 0 0 88px; justify-content: center; padding: 2px 5px; border-radius: 5px; background: var(--c); color: #101116; text-align: center; font-weight: 600; cursor: pointer; }
+.cabeza .nombrePista span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.cabeza .controles { flex: 1; min-width: 0; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; padding: 0 5px; border-radius: 5px; background: #373737; }
+.fila.midi .cabeza .controles { gap: 3px; }
+.cabeza .controles .titulo { justify-content: flex-start; }
+.cabeza .controles .quitarPista { margin-left: auto; }
+.fila.apagada .nombrePista { background: #4a4c52; }
+@media (max-width: 700px) { .cabeza .nombrePista { flex-basis: 50px; font-size: 10px; } }
+/* DAW: casillero de volumen (el deslizador va encima, invisible). */
+.cabeza .cajaVol { position: relative; flex: 0 0 62px; height: 20px; box-sizing: border-box; border: 1px solid #878787; background: linear-gradient(90deg, #1a707f calc(var(--hasta, 0) * 100%), #1e1e1e 0); box-shadow: inset 0 0 0 1px #1b1b1b; }
+.cabeza .cajaVol input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ns-resize; touch-action: none; }
+.cabeza .cajaVol output { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #d8d8d8; pointer-events: none; font-variant-numeric: tabular-nums; }
+.cabeza .cajaVol:focus-within { border-color: var(--acento); }
+/* Paneo en naranjo, el del logo de Multipista (Set List, edición y DAW). */
+input.pan::-webkit-slider-runnable-track { background: linear-gradient(to right, transparent calc(11px + (100% - 22px) * var(--desde, .5)), #db7b3f 0 calc(11px + (100% - 22px) * var(--hasta, .5)), transparent 0), #0b0c0e; }
+input.pan::-webkit-slider-thumb { background: radial-gradient(circle, #db7b3f 0 7px, transparent 7.5px); }
+/* DAW: nombres en bloques cuadrados (como Ableton), con flecha para achicar la pista. */
+#dawFilas .fila:not(.regla) .cabeza { padding: 0; gap: 0; }
+.cabeza .nombrePista { flex: 0 0 104px; flex-direction: row; justify-content: flex-start; align-items: flex-start; gap: 5px; padding: 4px 5px; border-radius: 0; text-align: left; }
+.cabeza .nombrePista span { flex: 1; min-width: 0; padding-top: 1px; }
+.cabeza .controles { border-radius: 0; padding: 0 6px; }
+.cabeza .plegar { flex: none; width: 15px; height: 15px; padding: 0; border: 1.5px solid #101116; border-radius: 50%; background: transparent; display: grid; place-items: center; }
+.cabeza .plegar::before { content: ''; border: 4px solid transparent; border-top: 5px solid #101116; border-bottom: 0; }
+.fila.plegada .plegar::before { transform: rotate(-90deg); }
+#dawFilas .fila.plegada { height: 24px; }
+.fila.plegada .nombrePista { padding-top: 3px; padding-bottom: 0; }
+.fila.plegada .nombrePista span { -webkit-line-clamp: 1; padding-top: 0; }
+.fila.audio.plegada .controles > div:not(:nth-child(2)), .fila.midi.plegada .controles > div:not(:last-child) { display: none; }
+.fila.plegada .cabeza .controles button, .fila.plegada .cabeza .cajaVol, .fila.plegada .cabeza .controles select { height: 18px; padding-top: 0; padding-bottom: 0; }
+@media (max-width: 700px) { .cabeza .nombrePista { flex-basis: 66px; } }
+/* DAW: el bloque de la pista elegida. */
+#dawFilas .fila.elegida .nombrePista { background: #8ccad8; box-shadow: inset 0 0 0 2px #fff; }
+
+/* DAW: automatización. Botón bordeado en naranjo, desplegables en cada pista y línea roja sobre el audio. */
+#dawBarra #dawAuto { border: 2px solid #db7b3f; margin-right: 36px; }
+#dawBarra #dawAuto.activo { background: #db7b3f; color: #fff; }
+.cabeza .nombrePista .dawAutoSel { flex: 0 0 100%; flex-direction: column; align-items: stretch; gap: 3px; }
+.cabeza .nombrePista:has(.dawAutoSel) { flex-wrap: wrap; align-content: flex-start; row-gap: 4px; }
+.cabeza .dawDesplegable { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; height: 19px; padding: 0 5px; border-radius: 2px; background: #17181b; color: #f2f3f5; font-size: 11px; font-weight: 400; }
+.cabeza .dawDesplegable::after { content: ''; border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; }
+.fila.plegada .dawAutoSel { display: none !important; }
+.dawAutoCapa { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; cursor: crosshair; touch-action: none; }
+.dawAutoValor { position: fixed; z-index: 70; padding: 3px 7px; border-radius: 6px; background: #000; color: #fff; font: 700 12px/1.3 system-ui, sans-serif; pointer-events: none; }
+#dawAutoMenu { position: fixed; z-index: 61; width: 160px; padding: 4px 12px; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#dawAutoMenu[hidden] { display: none; }#dawFilas .carril > svg.dawAutoCapa { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; pointer-events: auto; }
+/* Con la automatización puesta, el audio se atenúa para que la línea se vea sobre cualquier color. */
+#daw.automatizando .fila.audio .carril > :not(.dawAutoCapa) { opacity: .4; }
+#daw.automatizando .dawAutoCapa .auLinea.vacia { opacity: .85; }
+/* Automatización: menú de un punto y casilla del valor exacto (Set List y DAW). */
+.auMenu, .auValor { position: fixed; z-index: 80; background: #1f2023; color: #f2f3f5; border-radius: 12px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; -webkit-user-select: none; user-select: none; }
+.auMenu { width: 170px; padding: 2px 14px; }
+.auValor { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+.auValor input { width: 68px; padding: 6px 8px; border: 1px solid #3b8bff; border-radius: 6px; background: #000; color: #fff; font: 700 15px system-ui, sans-serif; text-align: center; }
+.auValor span { color: #9aa0a6; font-size: 12px; }
+.auValor button { padding: 6px 10px; border: 0; border-radius: 6px; background: #3b8bff; color: #fff; font-weight: 700; cursor: pointer; }
+/* DAW: la pista Master, separada al final. */
+#dawFilas .huecoMaster { height: 164px; }
+#dawFilas .filaMaster { display: flex; height: 82px; border-top: 1px solid #191919; border-bottom: 1px solid #191919; }
+#dawFilas .filaMaster .carril { cursor: default; background: transparent; }
+#dawFilas .filaMaster .cabeza { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; }
+.filaMaster .nombrePista { cursor: default; }
+.cabeza .ladosMaster { display: flex; gap: 10px; }
+.cabeza .ladosMaster .ladoMaster { display: flex; align-items: center; gap: 4px; }
+.cabeza .ladosMaster small { font-weight: 700; }
+.cabeza .ladosMaster .cajaVol { flex: none; width: 62px; }
+#daw.automatizando .filaMaster .dawAutoCapa .auLinea.vacia { opacity: .85; }
+#dawFilas .filaMaster .carril > svg.dawAutoCapa { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; pointer-events: auto; }
+/* DAW: el casillero de volumen se puede tomar desde cualquier punto. */
+.cabeza .cajaVol input { pointer-events: auto; }
+
+/* Candado del Master: naranjo y puesto por defecto; suelto pasa a negro. */
+.candado { flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #db7b3f; color: #101116; cursor: pointer; }
+.candado svg { width: 12px; height: 12px; max-width: none; max-height: none; stroke-width: 2.4; }
+.candado[data-cerrado="false"] { background: #000; color: #6f7279; }
+.cabeza .controles .candado, .fila.plegada .candado { width: 18px; height: 18px; border-radius: 50%; background: #db7b3f; }
+.cabeza .controles .candado[data-cerrado="false"] { background: #000; }
+.filaMaster .controles { position: relative; }
+.filaMaster .controles .candado { position: absolute; top: 2px; right: 2px; }
+/* Set List: el candado va sobre la pantallita de decibeles, del mismo porte y forma. El fader queda algo más corto. */
+#canalMaster .recorrido { margin-top: 56px; }
+#canalMaster .dbLectura, #canalMaster .candado { box-sizing: border-box; width: 42px; height: 20px; min-width: 0; border-radius: 6px; }
+#canalMaster .dbLectura { top: -26px; padding: 1px 0; }
+#canalMaster .candado { position: absolute; left: 50%; top: -50px; transform: translateX(-50%); z-index: 2; }
+#canalMaster .candado svg { width: 13px; height: 13px; }
+input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
+/* En ventana angosta, más alto para que el fader del Master no quede corto con el candado encima. */
+@media (max-width: 700px) { body:not(.movil) #canalMaster { height: 176px; } }
+
+/* DAW: flechitas para estirar cada pista, en el borde de arriba y de abajo de su casillero. */
+.tiraAlto { position: absolute; left: 0; right: 0; z-index: 6; height: 9px; display: flex; justify-content: center; align-items: center; cursor: ns-resize; touch-action: none; opacity: .85; }
+.tiraAlto.arriba { top: 0; }
+.tiraAlto.abajo { bottom: 0; }
+.tiraAlto:hover, .tiraAlto:active { opacity: 1; background: #ffffff2e; }
+.tiraAlto svg { width: 24px; height: 9px; background: #0009; border-radius: 5px; max-width: none; max-height: none; flex: none; fill: #fff; stroke: none; filter: drop-shadow(0 0 1px #000); pointer-events: none; }
+.fila.plegada .tiraAlto { display: none; }
+@media (pointer: coarse) { .tiraAlto { height: 13px; } .tiraAlto svg { width: 32px; height: 12px; } }
+/* Volumen parejo: más baja · cuánto · más fuerte, en una sola fila */
+#ajusteVol:not([hidden]) { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+#volInfo { min-width: 3.5em; text-align: center; }
+
+/* Declaración de derechos antes de cargar audios */
+.derechos { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 14px; background: #ffffff10; font-size: 17px; line-height: 1.35; cursor: pointer; }
+.derechos input { width: 28px; height: 28px; flex: none; margin: 0; accent-color: var(--acento); }
+#dDerechos .suave { margin: 0; font-size: 14px; color: var(--suave); }
+#dDerechos .tecla[disabled] { opacity: .45; }
+
+/* Dónde guardar una canción nueva, y la ventana de eliminar */
+.guardarEn { display: grid; gap: 10px; margin-top: 6px; }
+.guardarEn .paso { margin: 4px 0 0; }
+.guardarEn label { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #ffffff10; cursor: pointer; }
+.guardarEn label:has(input:checked) { outline: 2px solid var(--acento); }
+.guardarEn input { width: 24px; height: 24px; flex: none; margin: 2px 0 0; accent-color: var(--acento); }
+.guardarEn b { display: block; font-size: 17px; }
+.guardarEn small { display: block; color: var(--suave); font-size: 13px; margin-top: 2px; }
+#dQuitar { padding: 28px 22px 22px; }
+#dQuitar h3 { margin: 0; font-size: 22px; }
+#dQuitar p { margin: 0; font-size: 17px; line-height: 1.4; }
+#dQuitar.peligro h3, #dQuitar.peligro p { color: #ffb4a8; }
+.qBotones { display: grid; gap: 10px; }
+.qBotones .tecla { min-height: 54px; font-size: 17px; }
+.qBotones .peligro { background: #5c1d17; color: #fff; border-color: #E74C3C88; }
+
+.porRevisar .nuevoBorrador { padding: 8px; font-size: .8rem; background: #f2b84b22; border-color: #f2b84b66; }
+
+/* Ficha: sugerencias de Keynonia y aviso de lo que ya existe en Multipista */
+#fichaNube .sugerencias { grid-column: 1 / -1; display: grid; gap: 6px; }
+#fichaNube .sugerencias h4 { margin: 0; font-size: .85rem; opacity: .8; }
+.sugK { display: flex; flex-wrap: wrap; gap: 8px; }
+.sugK button { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; text-align: left; padding: 6px 10px 6px 6px; max-width: 100%; min-width: 0; }
+.sugK button img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: #2a2a2a; }
+.sugK button b, .sugK button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.sugK button span { opacity: .7; font-size: .72rem; }
+.sugK button.elegida { outline: 2px solid #f2b84b; }
+.avisoMP { border: 1px solid #f2b84b66; background: #f2b84b14; border-radius: 10px; padding: 8px 10px; }
+.avisoMP .mini.malo { color: #ff9a8a; }
+#nVersion.choca { outline: 2px solid #ff9a8a; }
+.sugK button.sinFoto { grid-template-columns: 1fr; }
+.sugK button .usarEsta { color: #f2b84b; opacity: 1; }
+
+/* DAW: cambios de compás sobre las marcas de sección */
+.regla.conCompases .compas { top: 26px; }
+.cambioCompas { position: absolute; top: 2px; width: 30px; margin-left: -15px; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; color: #c9cbd1; cursor: pointer; }
+.cambioCompas i { display: block; width: 16px; height: 9px; background: #8e9097; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.cambioCompas small { margin-top: 1px; font-size: 10px; line-height: 1; font-weight: 600; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.cambioCompas:hover i { background: #fff; }
+#daw.editando .cambioCompas { cursor: grab; touch-action: none; }
+#daw.editando .cambioCompas.inicio { cursor: pointer; }
+#daw.editando .cambioCompas.inicio i { background: #8e9097; }
+#daw.editando .cambioCompas i { background: #f2b84b; }
+.cambioCompas.arrastrando i { background: #fff; }
+.menuCompasDaw { position: fixed; z-index: 70; width: 210px; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff1f; }
+.menuCompasDaw b { font-size: 13px; color: var(--suave); font-weight: 600; }
+.menuCompasDaw select { min-height: 44px; font-size: 18px; }
+.menuCompasDaw .tecla { min-height: 44px; }
+#compasMenu .mpFila { display: flex; justify-content: space-between; align-items: center; }
+#compasMenu .flechaMenu { color: var(--suave); font-size: 14px; }
+
+/* ⋯ de cada repertorio (En Vivo) */
+.kx-fila { position: relative; }
+.kx-fila .kx-mas { position: absolute; top: 6px; right: 8px; z-index: 2; padding: 2px 10px; border: 0; background: none; color: var(--kt2, var(--suave)); font-size: 24px; line-height: 1; cursor: pointer; }
+.kx-fila .kx-mas:hover, .kx-fila .kx-mas:focus-visible { color: var(--texto); }
+.repEnlace { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid #ffffff22; border-radius: 10px; }
+.repEnlace a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto); text-decoration: none; }
+.repEnlace button { border: 0; background: none; color: var(--suave); font-size: 18px; cursor: pointer; }
+.repTexto { white-space: pre-wrap; line-height: 1.5; max-height: 50vh; overflow: auto; }
