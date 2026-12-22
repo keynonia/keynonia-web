@@ -1,5 +1,5 @@
 ﻿// Para que la app abra sin internet: siempre intenta la versiÃ³n nueva y, si no hay red, usa la guardada.
-const CAJA_BASE = 'km-app-237';   // el número lo sube versionar.cjs
+const CAJA_BASE = 'km-app-238';   // el número lo sube versionar.cjs
 // La versión de pruebas (/multipista-prueba/) tiene su propia caja: las dos viven en el mismo sitio y no deben pisarse.
 const PRUEBA = location.pathname.includes('/multipista-prueba/');
 const PREFIJO = PRUEBA ? 'km-prueba-' : 'km-app-';

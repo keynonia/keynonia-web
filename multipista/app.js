@@ -808,7 +808,13 @@ function tiraDePista(t, orden) {
       pan: Math.max(-1, Math.min(1, corrido() + (t.pan || 0))),
       salida: t.salida || '',
       alPanear: (v) => cambiar('pan', v - corrido()),
-      alSalir: (v) => { for (const p of pistasElegidas.objetivos(t)) p.salida = v; pintarMezcla(); },
+      alSalir: (v) => {
+        const objetivos = [...pistasElegidas.objetivos(t)];
+        for (const p of objetivos) p.salida = v;
+        pintarMezcla();
+        // Pista de clic o de guía: se pregunta si esa salida vale para todas las canciones.
+        for (const ch of new Set(objetivos.map((p) => p.ch))) if (ch === "click" || ch === "guia") salidaParaTodas(ch, v);
+      },
     }));
   }
   canal.style.setProperty('--c', colorPista(t));
