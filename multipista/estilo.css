@@ -505,7 +505,10 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 .porRevisar .revisar .tecla { flex: 1; padding: 8px; }
 .recibidas { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
   border-radius: 14px; background: #f2b84b22; border: 1px solid #f2b84b66; }
-.recibidas .tecla { padding: 8px 16px; }
+.recibidas .tecla { padding: 8px 16px; flex: none; }
+.recibidasTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.recibidasTexto small { color: var(--tenue, #9a9aa3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.porRevisar .dicRevisar { font-size: .7rem; color: var(--tenue, #9a9aa3); }
 
 /* La que suena mientras se mira otra */
 .cancion.suena { opacity: 1; }

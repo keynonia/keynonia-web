@@ -76,19 +76,24 @@ export async function respaldarEnKeynonia(c, motor, quien, hayQuePausar = () => 
   if (!(await llamarDrive({ accion: 'estado' })).conectado) throw new Error('el respaldo todavía no está disponible');
   const comprime = puedeComprimir();
   const lista = [];
+  let duracion = 0;
   for (const [i, t] of c.tracks.entries()) {
     if (hayQuePausar()) throw new Error('pausado');
     const base = `${String(i + 1).padStart(2, '0')} - ${sinExtension(t.name) || t.ch || 'Pista'}`;
     avance(`Comprimiendo audio ${i + 1} de ${c.tracks.length}`);
     if (comprime) {
       const a = await motor.decodificar(t);      // de a una, para no llenar la memoria
+      duracion = Math.max(duracion, a.duration);
       lista.push({ nombre: `${base}.ogg`, blob: await comprimir(a) });
     } else lista.push({ nombre: `${base}${(t.name?.match(/\.[a-z0-9]{2,4}$/i) || [''])[0]}`, blob: t.blob });
   }
   if (hayQuePausar()) throw new Error('pausado');
   const sinBlobs = (k, v) => (v instanceof Blob || typeof v === 'function' ? undefined : v);
   const { tracks, nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...resto } = c;
-  const proyecto = { ...resto, tracks: tracks.map((t) => ({ ...t })) };
+  const proyecto = { ...resto, ...(duracion > 0 ? { duracion: Math.round(duracion * 100) / 100 } : {}), tracks: tracks.map((t) => ({ ...t })) };
+  // La carátula viaja aparte (el proyecto no lleva archivos); así el respaldo se puede revisar con su imagen.
+  const tipos = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  if (c.portada instanceof Blob && tipos[c.portada.type]) lista.push({ nombre: `Carátula.${tipos[c.portada.type]}`, blob: c.portada });
   lista.push({ nombre: 'proyecto.json', blob: new Blob([JSON.stringify(proyecto, sinBlobs)], { type: 'application/json' }) });
   lista.push({ nombre: 'derechos.json', blob: new Blob([JSON.stringify({ ...c.derechos, enviadoPor: quien }, null, 1)], { type: 'application/json' }) });
   avance('Empaquetando el respaldo');

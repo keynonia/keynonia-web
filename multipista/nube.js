@@ -4,7 +4,7 @@ import { cerrar } from './caja.js';
 import { ficha, cancionDe, faltan } from './nube/ficha.js';
 import { plano } from './colores.js';
 import { leerZip } from './zip.js';
-import { armarDesdeZip } from './nube/recibir.js';
+import { armarDesdeZip, armarDesdeRespaldo } from './nube/recibir.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
 const CLAVE = 'sb_publishable_POJ4tKW3DWWo3BZvT0MiGw_0ag53ZEv';   // es pública
@@ -239,7 +239,9 @@ export async function recibir(item, avance) {
   });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `No se pudo bajar (${res.status})`);
   const entradas = await leerZip(await res.blob());
-  const { fila, archivos } = await armarDesdeZip(entradas, item.de);
+  // Lo que otra persona guardó «en la nube» trae su ficha; el respaldo automático trae el proyecto completo.
+  const esRespaldo = !entradas.some((e) => e.nombre === 'ficha.json') && entradas.some((e) => e.nombre === 'proyecto.json');
+  const { fila, archivos } = esRespaldo ? await armarDesdeRespaldo(entradas, item.de) : await armarDesdeZip(entradas, item.de);
 
   const lista = await catalogo();
   const clave = plano(`${fila.titulo}|${fila.artista}|${fila.version}`);
@@ -248,7 +250,7 @@ export async function recibir(item, avance) {
   // Una canción ya aprobada (o la misma en otra fila) no se pisa. Si sigue «por revisar», la nueva versión la reemplaza.
   const reemplaza = previa && previa.revisada === 'false' && (!igual || igual.id === previa.id);
   if ((previa || igual) && !reemplaza) {
-    await llamarDrive({ accion: 'archivar', id: item.id });
+    await llamarDrive({ accion: 'archivar', id: item.id, md5: item.md5 });
     return { estado: 'repetida', titulo: fila.titulo };
   }
 
@@ -270,8 +272,8 @@ export async function recibir(item, avance) {
     if (!previa) for (const a of archivos) await archivo(a.clave, { method: 'DELETE' }).catch(() => {});   // no dejar archivos sueltos
     throw e;
   }
-  await llamarDrive({ accion: 'archivar', id: item.id });
-  return { estado: 'traida', titulo: fila.titulo };
+  await llamarDrive({ accion: 'archivar', id: item.id, md5: item.md5 });
+  return { estado: 'traida', titulo: fila.titulo, respaldo: esRespaldo };
 }
 
 // Quita del catálogo una canción que sigue «por revisar» (nunca una ya aprobada).

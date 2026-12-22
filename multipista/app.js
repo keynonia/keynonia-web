@@ -3355,7 +3355,7 @@ async function traerRecibidas() {
         await new Promise((ok) => setTimeout(ok, 2500));
       }
     }
-    aviso([traidas && `${traidas} por revisar`, repetidas && `${repetidas} ya estaba${repetidas > 1 ? 'n' : ''}`, fallidas && `${fallidas} con problema`].filter(Boolean).join(' · ') || 'Nada nuevo', 8000);
+    aviso([traidas && `${traidas} por revisar: tócalas y luego Autoriza o No autorices`, repetidas && `${repetidas} ya estaba${repetidas > 1 ? 'n' : ''}`, fallidas && `${fallidas} con problema`].filter(Boolean).join(' · ') || 'Nada nuevo', 8000);
   } finally { trayendo = false; }
 }
 const leerOrg = () => { try { return localStorage.getItem('km-org'); } catch { return null; } };
@@ -3549,7 +3549,10 @@ function pintarLista() {
   if (pestana === 'catalogo') {
     const lista = enCatalogo.filter((x) => calza(x.titulo, x.artista));
     const banda = recibidas.length ? [el('div', { className: 'recibidas' },
-      el('span', { textContent: `Recibidas en tu Drive: ${recibidas.length}` }),
+      el('div', { className: 'recibidasTexto' },
+        el('b', { textContent: `Por revisar en tu Drive: ${recibidas.length}` }),
+        ...recibidas.slice(0, 6).map((r) => el('small', { textContent: `${r.nombre.replace(/( \[[0-9a-f]{6}\])?\.zip$/i, '')} · ${r.origen === 'respaldo' ? 'respaldo de' : 'enviada por'} ${r.de || 'alguien'}` })),
+        ...(recibidas.length > 6 ? [el('small', { textContent: `y ${recibidas.length - 6} más` })] : [])),
       el('button', { className: 'tecla activo', textContent: 'Traer a revisión', onclick: traerRecibidas }))] : [];
     if (!lista.length && !banda.length) return vacio('El catálogo está vacío');
     return poner([...banda, ...lista.map((x) => {
@@ -3558,24 +3561,25 @@ function pintarLista() {
         audio: x, onclick: () => (estaBajada(x.id) ? aviso(`«${x.titulo}» ya está en Mis canciones`, 4000) : descargar(x)),
       });
       if (x.revisada !== 'false') return tarjeta;
-      return el('div', { className: 'porRevisar' }, tarjeta, el('div', { className: 'revisar' },
-        el('button', { className: 'tecla activo', textContent: 'Aprobar',
+      return el('div', { className: 'porRevisar' }, tarjeta, el('small', { className: 'dicRevisar', textContent: 'Tócala para abrirla y revisar audios y marcas antes de decidir' }), el('div', { className: 'revisar' },
+        el('button', { className: 'tecla activo', textContent: 'Autorizar',
           onclick: async () => {
+            if (!confirm(`¿Autorizar «${x.titulo}»?\n\nQueda en el catálogo y cualquier persona podrá descargarla.`)) return;
             try {
               await nube.aprobar(x.id);
               x.revisada = 'true';
               pintarLista();
-              aviso(`«${x.titulo}» aprobada`, 4000);
+              aviso(`«${x.titulo}» autorizada: ya está para todos`, 5000);
             } catch (e) { aviso(e.message, 6000); }
           } }),
-        el('button', { className: 'tecla', textContent: 'Descartar',
+        el('button', { className: 'tecla', textContent: 'No autorizar',
           onclick: async () => {
-            if (!confirm(`¿Descartar «${x.titulo}»?\n\nSe borra del catálogo y no se puede deshacer. Si la descargaste, tu copia se queda.`)) return;
+            if (!confirm(`¿No autorizar «${x.titulo}»?\n\nSe quita de la revisión y no llega al catálogo. El respaldo sigue guardado en tu Drive. Si ya la descargaste, tu copia se queda.`)) return;
             try {
               await nube.descartar(x.id);
               enCatalogo = enCatalogo.filter((y) => y.id !== x.id);
               pintarLista();
-              aviso(`«${x.titulo}» descartada`, 4000);
+              aviso(`«${x.titulo}» no autorizada`, 5000);
             } catch (e) { aviso(e.message, 6000); }
           } })));
     })]);
