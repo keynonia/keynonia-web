@@ -279,5 +279,14 @@ export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar,
     cerrar();
   }, true);
 
-  return { alternar, pintar, activo: () => activo, reconstruir };
+  // Sin canción en pantalla (se quitó del Set List o todavía carga otra): las marcas de la anterior no se quedan pegadas.
+  function limpiar() {
+    if (!capa.children.length && capa.hidden) return;
+    capa.replaceChildren();
+    capa.hidden = true;
+    construida = null;
+    menuDe = null;
+    $('#compasMenu').hidden = true;
+  }
+  return { alternar, pintar, activo: () => activo, reconstruir, limpiar };
 }

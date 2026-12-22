@@ -2501,7 +2501,7 @@ function dibujar() {
   const g = c.getContext('2d');
   const dur = largo();
   const marcas = $('#marcas');
-  if (!dur || !actual) return;
+  if (!dur || !actual) { compasCues?.limpiar(); return; }
   const porSegundo = Math.max(w / dur, w / SEGUNDOS_A_LA_VISTA);
   huincha.ancho = porSegundo * dur;
   const pos = aqui() * porSegundo;
