@@ -2051,6 +2051,8 @@ async function repInicializarPushWeb() {
   }
 }
 
+// Enlace directo desde Multipista (keynonia.com/app.html#planes): se recuerda para después de entrar con Google.
+if (location.hash === '#planes') { try { localStorage.setItem('kx-ir-planes', '1') } catch (e) {} }
 const { data: { session } } = await supabase.auth.getSession()
 if (!session) {
   // WEB: mostrar pantalla de login inline
@@ -2063,6 +2065,17 @@ if (!session) {
   var _sp1 = document.getElementById('kn-splash'); if (_sp1) _sp1.remove()
   cargarInicio()
   setupInicioSearch()
+  try {
+    if (localStorage.getItem('kx-ir-planes')) {
+      localStorage.removeItem('kx-ir-planes')
+      if (location.hash === '#planes') history.replaceState(null, '', location.pathname + location.search)
+      // abrirPanel se define más abajo en este mismo archivo: se espera a que exista
+      var _n = 0, _t = setInterval(function () {
+        if (typeof window.abrirPanel === 'function') { clearInterval(_t); window.abrirPanel('panel-suscripcion') }
+        else if (++_n > 100) clearInterval(_t)
+      }, 100)
+    }
+  } catch (e) {}
   repInicializarPushWeb()
   try {
     var debePreguntarTipo = false // web: no MIDI setup
