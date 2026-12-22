@@ -4,6 +4,20 @@
 // Con dos decimales, como lo muestra Ableton.
 export const textoBpm = (n) => Number(n || 120).toFixed(2);
 
+// El compás de la canción: número de arriba (compas) y figura de abajo (compasDen).
+// Los pulsos son negras (el tempo está en negras, como en Ableton): un compás de num/den dura num·4/den pulsos,
+// así 6/8 = 3 pulsos. Las canciones guardadas con 6 y sin figura se leen como 6/8, como las llama Keynonia.
+export const COMPASES = ['2/4', '3/4', '4/4', '5/4', '6/4', '7/4', '3/8', '5/8', '6/8', '7/8', '9/8', '12/8'];
+export const denDe = (c) => c?.compasDen || (c?.compas === 6 ? 8 : 4);
+export const pulsosPorCompas = (c) => ((c?.compas || 4) * 4) / denDe(c);
+export const textoCompas = (c) => `${c?.compas || 4}/${denDe(c)}`;
+// Lo que se guarda en la canción al elegir un compás de la lista («6/8», o solo «6»).
+export function datosCompas(v) {
+  const [n, d] = String(v ?? '4/4').split('/').map((x) => parseInt(x, 10));
+  const compas = n >= 2 && n <= 12 ? n : 4;
+  return { compas, compasDen: [2, 4, 8, 16].includes(d) ? d : compas === 6 ? 8 : 4 };
+}
+
 export function rejilla(c) {
   const lista = c?.tempos?.length ? c.tempos : [{ t: 0, bpm: c?.bpm || 120 }];
   const tramos = [];
@@ -25,7 +39,7 @@ export function rejilla(c) {
   // Cambios de compás: c.compases = [{ id, t, num, den }]. Un compás de num/den dura num·4/den pulsos (6/8 = 3 pulsos).
   // Cada cambio cae en una línea de compás del tramo anterior, así la rejilla sigue pareja.
   const base = c?.compas || 4;
-  const tramosCompas = [{ pulso: 0, por: base, num: base, den: 4 }];
+  const tramosCompas = [{ pulso: 0, por: pulsosPorCompas(c), num: base, den: denDe(c) }];
   for (const m of [...(c?.compases || [])].sort((a, b) => a.t - b.t)) {
     const ant = tramosCompas[tramosCompas.length - 1];
     const k = Math.round((pulsoDe(m.t) - ant.pulso) / ant.por);

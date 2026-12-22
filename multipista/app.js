@@ -25,7 +25,7 @@ import { delNombre } from './tonalidad.js';
 import { colorDe, plano } from './colores.js';
 import { opcionesSalida } from './salidas.js';
 import './agarre.js';
-import { rejilla, textoBpm, ritmosDe, ritmoDe } from './tempo.js';
+import { rejilla, textoBpm, ritmosDe, ritmoDe, COMPASES, datosCompas, pulsosPorCompas, textoCompas } from './tempo.js';
 import { TOPE, CERO, aGanancia, aDeslizador, escalaNueva, pico, pintarPaneo } from './escala.js';
 import * as nube from './nube.js';
 import { guardarEnNube } from './copia.js';
@@ -577,10 +577,18 @@ function puntosRitmo() {
 function puntosConteo() {
   return el('button', { className: 'puntosRitmo', textContent: '⋮', title: 'Conteo de la guía', ariaLabel: 'Conteo de la guía', onclick: (e) => { e.stopPropagation(); abrirConteo(e.currentTarget); } });
 }
+// Las listas de compás (ajustes, ficha y envío) ofrecen todos los compases: número y figura.
+for (const s of ['#compas', '#nCompas', '#eCompas']) $(s).replaceChildren(...COMPASES.map((t) => new Option(t, t)));
+function ponerCompas(sel, c) {
+  const t = textoCompas(c), lista = $(sel);
+  if (![...lista.options].some((o) => o.value === t)) lista.add(new Option(t, t));
+  lista.value = t;
+}
+
 function abrirRitmo(ancla) {
   if (!actual) return;
   // Todo el dato en una sola línea, en gris: BPM · compás · nota original
-  $('#ritmoInfo').textContent = [`${textoBpm(bpmVivo())} BPM`, `${actual.compas ?? 4}/4`, actual.tonalidad && `Original ${actual.tonalidad}`].filter(Boolean).join(' · ');
+  $('#ritmoInfo').textContent = [`${textoBpm(bpmVivo())} BPM`, textoCompas(actual), actual.tonalidad && `Original ${actual.tonalidad}`].filter(Boolean).join(' · ');
   const ahora = ritmoDe(actual);
   abrirOpciones(ancla, 'Ritmo click', ritmosDe(actual.compas || 4).map((n) => ({
     texto: n === 1 ? 'Automático' : `${n} pulsos`,
@@ -1308,7 +1316,7 @@ async function vincular(c, k) {
     if (tono) Object.assign(c, { tonalidad: tono, tonalidadManual: true });
   }
   if (c.bpm === 120 && k.bpm) c.bpm = Number(k.bpm);
-  if (c.compas === 4 && parseInt(k.compas, 10)) c.compas = parseInt(k.compas, 10);
+  if (c.compas === 4 && !c.compasDen && parseInt(k.compas, 10)) Object.assign(c, datosCompas(k.compas));
   Object.assign(c, { cancion_id: k.id, artista_id: k.artista_id, titulo: k.titulo, artista: k.artista });
   delete c.marcasDe;
   if (secciones.length) c.keynonia = { secciones };
@@ -1321,7 +1329,7 @@ async function vincular(c, k) {
   // Las secciones que ya tenía (por ejemplo, de Ableton) no se tocan.
   if (!c.sections.length) {
     const guia = (c.midi || []).find((m) => ES_KEYNONIA.test(m.name ?? m.nombre ?? ''));
-    const donde = guia ? keynonia.tiempos(secciones, guia.notas, (60 / c.bpm) * c.compas) : [];
+    const donde = guia ? keynonia.tiempos(secciones, guia.notas, (60 / c.bpm) * pulsosPorCompas(c)) : [];
     c.sections = secciones.flatMap((s, i) => (donde[i] == null ? [] : [{ id: datos.nuevoId(), name: s.nombre, t: donde[i], k: i, kid: s.id }]));
   }
   await datos.guardar(c);
@@ -1427,8 +1435,7 @@ async function abrirFicha(c) {
   $('#eArtista').value = c.artista || '';
   $('#eTono').value = c.tonalidad || '';
   $('#eBpm').value = textoBpm(c.bpm);
-  if (![...$('#eCompas').options].some((o) => o.value === String(c.compas))) $('#eCompas').add(new Option(`${c.compas}/4`, c.compas));
-  $('#eCompas').value = c.compas;
+  ponerCompas('#eCompas', c);
   $('#artistasKeynonia').replaceChildren(...artistas.map((a) => el('option', { value: a.nombre })));
   pintarFoto();
   pintarEnvio();
@@ -1541,7 +1548,7 @@ $('#eOk').onclick = async () => {
       await keynonia.guardarSecciones(fresca, plan.secciones);
     } else {
       // Primero queda completa aquí, pase lo que pase con Keynonia.
-      Object.assign(c, { fichaLista: true, titulo, artista, tonalidad, tonalidadManual: true, bpm, compas: Number($('#eCompas').value), portada: envio.portada });
+      Object.assign(c, { fichaLista: true, titulo, artista, tonalidad, tonalidadManual: true, bpm, ...datosCompas($('#eCompas').value), portada: envio.portada });
       await datos.guardar(c);
       pintarTodo();
       if (!maestra || !plan.secciones.length) {
@@ -1553,7 +1560,7 @@ $('#eOk').onclick = async () => {
       const hecha = await keynonia.crear({
         titulo, artista, escala: /m$/.test(tonalidad) ? 'minor' : 'major',
         tono: tonalidad.replace(/m$/, '').replace('Db', 'C#').replace('Gb', 'F#'), bpm: Math.round(bpm),
-        compas: c.compas === 6 ? '6/8' : `${c.compas}/4`, portada: c.portada, secciones: plan.secciones,
+        compas: textoCompas(c), portada: c.portada, secciones: plan.secciones,
       });
       Object.assign(c, { cancion_id: hecha.id, artista_id: hecha.artista_id, artista: hecha.artista });
       delete c.porEnviar;
@@ -1781,7 +1788,7 @@ async function sinAudios(m, orden) {
   Object.assign(c, {
     sinAudios: true, artista: m.artistas?.nombre || m.artista_nombre || '', portada,
     tonalidad: m.tono ? m.tono + (m.escala === 'minor' ? 'm' : '') : '', tonalidadManual: true,
-    bpm: m.bpm || 120, compas: parseInt(m.compas, 10) || 4, cancion_id: m.origen_cancion_id || undefined,
+    bpm: m.bpm || 120, ...datosCompas(m.compas), cancion_id: m.origen_cancion_id || undefined,
     keynonia: m.origen_cancion_id ? { secciones: keynonia.sinLetra(m.datos?.secciones || []) } : undefined,
   });
   return c;
@@ -2446,7 +2453,7 @@ function dibujar() {
     nombre.style.translate = `${corrido}px`;
   }
   // Líneas de compás
-  const r = rejilla(actual), porCompas = actual.compas || 4;
+  const r = rejilla(actual), porCompas = pulsosPorCompas(actual);
   g.fillStyle = '#ffffff1f';
   for (let p = Math.max(r.inicioCompas(r.pulsoDe(x0 / porSegundo)), 0) || r.siguienteCompas(0), t = r.tiempoDe(p);
     t * porSegundo < x0 + w && t < dur; p = r.siguienteCompas(p), t = r.tiempoDe(p)) {
@@ -2506,7 +2513,7 @@ function dibujar() {
     const inicioY = e.clientY;
     let x = e.clientX;
     let t = actual.fin > 0 ? Math.min(actual.fin, dur) : dur;
-    const r = rejilla(actual), porCompas = actual.compas || 4;
+    const r = rejilla(actual), porCompas = pulsosPorCompas(actual);
     asa.onpointermove = (ev) => {
       const fino = ev.clientY - inicioY > 24;
       t = Math.max(1, Math.min(dur, t + ((ev.clientX - x) / huincha.porSeg) * (fino ? 0.1 : 1)));
@@ -2549,7 +2556,7 @@ let refEditor = '';
 // El compás que rige en este punto (junto al botón «Compás»).
 function compasAqui() {
   if (!actual) return '4/4';
-  if (!actual.compases?.length) return `${actual.compas || 4}/4`;
+  if (!actual.compases?.length) return textoCompas(actual);
   const x = rejilla(actual).compasEn(rejilla(actual).pulsoDe(aqui()));
   return `${x.num}/${x.den}`;
 }
@@ -2633,9 +2640,9 @@ function pintarCanciones() {
 function pintarTodo() {
   $('#bTempo').firstElementChild.textContent = bpmBoton(bpmVivo());
   // Junto al compás, en qué tono está grabado el audio (solo se lee; se cambia en ⋮ con «Editar» activado).
-  $('#bTempo').lastElementChild.textContent = [`${actual?.compas ?? 4}/4`, actual?.tonalidad && `orig. ${actual.tonalidad}`].filter(Boolean).join(' · ');
+  $('#bTempo').lastElementChild.textContent = [textoCompas(actual), actual?.tonalidad && `orig. ${actual.tonalidad}`].filter(Boolean).join(' · ');
   $('#bpm').value = textoBpm(actual?.bpm);
-  $('#compas').value = actual?.compas ?? 4;
+  ponerCompas('#compas', actual);
   $('#clickGen').checked = !!actual?.clickGen;
   $('#aTitulo').value = actual?.titulo || '';
   $('#aArtista').value = actual?.artista || '';
@@ -2792,8 +2799,8 @@ setInterval(() => {
   const r = rejilla(c);
   const tiempo = 60 / r.bpmEn(motor.fin);
   // El final es el de la canción (la marca «Final» o el del audio), no donde se apaga la música: así los compases de la última sección cuentan completos.
-  const fin = Math.min(motor.fin, r.tiempoDe(Math.max(1, Math.round(r.pulsoDe(motor.fin) / (c.compas || 4))) * (c.compas || 4)));
-  const cruce = Math.min(Math.min(c.cruceTiempos || TIEMPOS_DE_CRUCE, COMPASES_DE_MARGEN * (c.compas || 4)) * tiempo, fin / 2);
+  const fin = Math.min(motor.fin, r.tiempoDe(Math.max(1, Math.round(r.pulsoDe(motor.fin) / pulsosPorCompas(c))) * pulsosPorCompas(c)));
+  const cruce = Math.min(Math.min(c.cruceTiempos || TIEMPOS_DE_CRUCE, COMPASES_DE_MARGEN * pulsosPorCompas(c)) * tiempo, fin / 2);
   // Se adelanta lo que tarda el audio en partir, para que entre justo en el tiempo.
   if (motor.posicion() >= fin - cruce - 0.06) pasarSiguiente(c, cruce);
 }, 20);
@@ -2807,8 +2814,8 @@ setInterval(() => {
   if (c.cruce && siguienteDe(c)) {                           // con cruce, cuando empieza a entrar la siguiente
     const r = rejilla(c);
     const tiempo = 60 / r.bpmEn(motor.fin);
-    const fin = Math.min(motor.fin, r.tiempoDe(Math.max(1, Math.round(r.pulsoDe(motor.fin) / (c.compas || 4))) * (c.compas || 4)));
-    t = fin - Math.min(Math.min(c.cruceTiempos || TIEMPOS_DE_CRUCE, COMPASES_DE_MARGEN * (c.compas || 4)) * tiempo, fin / 2);
+    const fin = Math.min(motor.fin, r.tiempoDe(Math.max(1, Math.round(r.pulsoDe(motor.fin) / pulsosPorCompas(c))) * pulsosPorCompas(c)));
+    t = fin - Math.min(Math.min(c.cruceTiempos || TIEMPOS_DE_CRUCE, COMPASES_DE_MARGEN * pulsosPorCompas(c)) * tiempo, fin / 2);
   }
   // Si la canción tiene sección Final o Ending, el platillo empieza justo cuando ella empieza (es el golpe terminal).
   const golpe = c.sections.filter((x) => /^(final|ending)\b/i.test(String(x.name).trim()) && x.t < t - 0.2).sort((a, b) => b.t - a.t)[0];
@@ -3134,6 +3141,7 @@ async function crearDesdeAbleton(archivos) {
   c.bpm = Math.round(p.bpm * 100) / 100;
   if (p.tempos) c.tempos = p.tempos; else delete c.tempos;
   c.compas = p.compas;
+  if (p.compasDen) c.compasDen = p.compasDen; else delete c.compasDen;
   if (!reemplazo || !c.sections.length) c.sections = p.locators.map((l) => ({ id: datos.nuevoId(), name: l.nombre, t: l.t }));
   if (!reemplazo || p.midi.length) c.midi = p.midi;
   const faltan = [];
@@ -3599,7 +3607,7 @@ function abrirFichaNube(modo) {
   $('#nArtista').value = actual.artista || '';
   $('#nTonalidad').value = actual.tonalidad || '';
   $('#nBpm').value = actual.bpm ? textoBpm(actual.bpm) : '';
-  $('#nCompas').value = actual.compas || 4;
+  ponerCompas('#nCompas', actual);
   $('#nVersion').value = actual.version || '';
   $('#nEtiquetas').value = (actual.etiquetas || []).join(', ');
   // Sugiere los artistas de Keynonia, para escribirlos siempre igual.
@@ -3616,7 +3624,7 @@ $('#abrirNubes').onclick = () => abrirFichaNube('nube');
 async function aplicarFicha() {
   Object.assign(actual, {
     portada: portadaNueva, titulo: $('#nTitulo').value.trim(), artista: $('#nArtista').value.trim(),
-    tonalidad: $('#nTonalidad').value, bpm: Number($('#nBpm').value), compas: Number($('#nCompas').value),
+    tonalidad: $('#nTonalidad').value, bpm: Number($('#nBpm').value), ...datosCompas($('#nCompas').value),
     tonalidadManual: true, version: $('#nVersion').value.trim(),
     etiquetas: $('#nEtiquetas').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
   });
@@ -3707,7 +3715,7 @@ $('#nube .cerrar').addEventListener('click', () => verVista('setlist'));
 
 $('#subir').onchange = (e) => { agregarPistas(e.target.files).then(() => (e.target.value = '')); };
 $('#bpm').onchange = (e) => { if (actual) { actual.bpm = Math.max(30, Math.min(260, Number(e.target.value) || 120)); delete actual.tempos; guardar(); if (motor.sonando && !mirando()) motor.ir(motor.posicion() + 0.05); pintarTodo(); } };
-$('#compas').onchange = (e) => { if (actual) { actual.compas = Number(e.target.value); guardar(); pintarTodo(); } };
+$('#compas').onchange = (e) => { if (actual) { Object.assign(actual, datosCompas(e.target.value)); guardar(); if (motor.sonando && !mirando()) motor.ir(motor.posicion() + 0.05); pintarTodo(); } };
 $('#clickGen').onchange = (e) => metronomo(e.target.checked);
 $('#marcar').onclick = marcarSeccion;
 $('#nombreSeccion').append(...TIPOS.map((t) => el('option', { textContent: t, defaultSelected: t === 'Intro' })));
@@ -4152,7 +4160,7 @@ function pintarCruce(c) {
   $('#cruceCaja').hidden = !c.cruce;
   $('#menuCancion').classList.toggle('ancho', !!c.cruce);
   if (!c.cruce) return;
-  const porCompas = c.compas || 4;
+  const porCompas = pulsosPorCompas(c);
   const total = porCompas * COMPASES_DE_MARGEN;
   const tiempos = Math.min(total, c.cruceTiempos || TIEMPOS_DE_CRUCE);
   const barra = $('#cruceTiempos');
@@ -4537,7 +4545,7 @@ document.addEventListener('keydown', (e) => {
   else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && editando()) {
     // Editando, las flechas mueven la línea de edición (un pulso; con Mayús, un compás) y no tocan la canción.
     e.preventDefault();
-    const r = rejilla(actual), paso = e.shiftKey ? actual.compas || 4 : 1, desde = editT ?? aqui();
+    const r = rejilla(actual), paso = e.shiftKey ? pulsosPorCompas(actual) : 1, desde = editT ?? aqui();
     const pulso = Math.round(r.pulsoDe(desde) / paso) * paso + (e.key === 'ArrowLeft' ? -paso : paso);
     irEdicion(r.tiempoDe(Math.max(0, pulso)));
   }

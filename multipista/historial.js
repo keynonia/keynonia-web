@@ -7,7 +7,7 @@ export function crearHistorial({ leer, escribir, alCambiar }) {
 
   const estadoDe = (c) => JSON.stringify({
     sections: c.sections || [], plan: c.plan ?? null, arreglo: c.arreglo ?? null, fin: c.fin ?? null,
-    bpm: c.bpm, compas: c.compas,
+    bpm: c.bpm, compas: c.compas, compasDen: c.compasDen,
     clips: Object.fromEntries((c.tracks || []).filter((t) => t.clips).map((t) => [t.id, t.clips])),
   });
 
@@ -23,7 +23,7 @@ export function crearHistorial({ leer, escribir, alCambiar }) {
     if (a.fin !== d.fin) cosas.push('Final de la canción');
     if (JSON.stringify(a.arreglo) !== JSON.stringify(d.arreglo)) cosas.push('Repetición');
     if (JSON.stringify(a.clips) !== JSON.stringify(d.clips)) cosas.push('Recorte de pistas');
-    if (a.bpm !== d.bpm || a.compas !== d.compas) cosas.push('Tempo');
+    if (a.bpm !== d.bpm || a.compas !== d.compas || a.compasDen !== d.compasDen) cosas.push('Tempo');
     return cosas.join(' · ') || 'Cambio';
   }
 
@@ -75,6 +75,7 @@ export function crearHistorial({ leer, escribir, alCambiar }) {
       }
       c.bpm = estado.bpm;
       c.compas = estado.compas;
+      if (estado.compasDen) c.compasDen = estado.compasDen; else delete c.compasDen;
       for (const t of c.tracks) {
         if (estado.clips[t.id]) t.clips = estado.clips[t.id]; else delete t.clips;
       }

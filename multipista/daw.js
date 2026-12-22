@@ -1,4 +1,4 @@
-import { rejilla, textoBpm } from './tempo.js';
+import { rejilla, textoBpm, pulsosPorCompas, textoCompas } from './tempo.js';
 // Vista DAW: cada pista en una fila horizontal, como la vista de arreglo de Ableton.
 import { crearSeleccion } from './seleccion.js';
 import { crearDawAuto } from './dawauto.js';
@@ -136,7 +136,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
 
   function regla(song, dur) {
     const carrilRegla = carril();
-    const r = rejilla(song), porCompas = song.compas || 4;
+    const r = rejilla(song), porCompas = pulsosPorCompas(song);
     const compas = (60 / (song.bpm || 120)) * porCompas;
     const cada = Math.max(1, Math.ceil(40 / ((compas / dur) * ancho)));
     for (let i = 0, p = 0; r.tiempoDe(p) < dur; i++, p = r.siguienteCompas(p)) {
@@ -158,7 +158,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
         if (!e.target.closest('button')) nuevaSeccion(ajustar(tiempoEn(e.clientX, carrilRegla)));
       };
     }
-    return el('div', { className: 'fila regla' }, carrilRegla, el('div', { className: 'cabeza' }, el('small', { textContent: `${textoBpm(song.bpm)} BPM${song.tempos ? ' (cambia)' : ''} · ${song.compas}/4` })));
+    return el('div', { className: 'fila regla' }, carrilRegla, el('div', { className: 'cabeza' }, el('small', { textContent: `${textoBpm(song.bpm)} BPM${song.tempos ? ' (cambia)' : ''} · ${textoCompas(song)}` })));
   }
 
   // Botón de encendido: una pista apagada no suena ni se puede trabajar (en el Set List tampoco aparecen sus marcas MIDI).
@@ -450,7 +450,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
 
     // Largo mínimo y límites de cada borde: no se pasa del vecino ni del audio original.
     const fijar = aplicarListas;
-    const porLinea = () => (!ajuste.hidden && ajuste.value === 'compas' ? cancion().compas || 4 : 1);
+    const porLinea = () => (!ajuste.hidden && ajuste.value === 'compas' ? pulsosPorCompas(cancion()) : 1);
     const imantar = (seg, min, max) => {
       const r = rejilla(cancion()), cada = porLinea();
       const u = (cada * 60) / r.bpmEn(seg);
@@ -797,7 +797,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     return Math.max(0, Math.min(r.tiempoDe(k), motor.duracion - 0.01));
   };
   function rejilla_(song, dur) {
-    const r = rejilla(song), porCompas = song.compas || 4;
+    const r = rejilla(song), porCompas = pulsosPorCompas(song);
     const pxPulso = (ancho * (60 / (song.bpm || 120))) / dur;
     const sub = pxPulso >= 120 ? 4 : pxPulso >= 60 ? 2 : 1;
     const conPulsos = pxPulso >= 10;

@@ -107,6 +107,7 @@ export async function leerAls(archivo) {
   // Ableton guarda el compás como (numerador − 1) + 99 · log2(denominador). 201 = 4/4.
   const firma = numero(principal, 'TimeSignature > Manual');
   const compas = Number.isFinite(firma) ? (firma % 99) + 1 : 4;
+  const compasDen = Number.isFinite(firma) ? 2 ** Math.floor(firma / 99) : 4;
 
   const locators = [...set.querySelectorAll(':scope > Locators > Locators > Locator')]
     .map((l) => ({ nombre: valor(l, ':scope > Name') || 'Sección', t: seg(numero(l, ':scope > Time')) }))
@@ -141,5 +142,5 @@ export async function leerAls(archivo) {
       }
     }
   }
-  return { bpm, tempos, compas, locators, audio, midi, avisos };
+  return { bpm, tempos, compas, compasDen, locators, audio, midi, avisos };
 }
