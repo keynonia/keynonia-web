@@ -3087,6 +3087,20 @@ $('#platillo').onclick = () => motor.armarBajada();
 $('#bloqueo').onclick = () => { bloqueado = !bloqueado; pintarSecciones(); };
 // Las canciones de la nube no se pueden sacar como archivo.
 $('#silencioTotal').onclick = () => { motor.silencioTotal(); pintarTodo(); aviso('Todo el audio cortado', 3000); };
+// Datos para saber qué versión corre y cómo se ve la pantalla (útil en el celular).
+function pintarInfoVersion() {
+  const sonda = el('div', { style: 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' });
+  document.body.append(sonda);
+  const c = getComputedStyle(sonda);
+  const margen = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map((x) => parseInt(x) || 0).join('/');
+  sonda.remove();
+  const v = (document.querySelector('script[type=importmap]')?.textContent.match(/app\.js\?v=(\d+)/) || [])[1] || '?';
+  $('#infoVersion').textContent = `Versión ${v} · ${innerWidth}×${innerHeight} · cámara ${margen} · ${document.body.classList.contains('movil') ? 'celular' : 'normal'}`;
+}
+$('#copiarRegistro').parentElement.parentElement.addEventListener('pointerenter', pintarInfoVersion);
+$('#copiarRegistro').addEventListener('pointerdown', pintarInfoVersion);
+setTimeout(pintarInfoVersion, 1500);
+setInterval(pintarInfoVersion, 3000);
 $('#copiarRegistro').onclick = async () => {
   try { await navigator.clipboard.writeText(registroEnTexto()); aviso('Registro copiado', 3000); } catch { aviso('No se pudo copiar', 3000); }
 };
