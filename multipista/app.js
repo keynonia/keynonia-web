@@ -249,6 +249,7 @@ async function tocarTarjeta(c) {
 
 // `cargar`: la mete al motor aunque haya otra sonando (se corta).
 async function elegir(c, { cargar = false } = {}) {
+  if (c.fueraSetList) { delete c.fueraSetList; datos.guardar(c).catch(() => {}); }   // vuelve al Set List
   const yaEsta = motor.cancion === c && motor.pistas.map((p) => p.id).join() === c.tracks.map((t) => t.id).join();
   if (!cargar && motor.sonando && motor.cancion && (c !== motor.cancion || yaEsta)) return ver(c);
   actual = c;
@@ -319,6 +320,30 @@ function pedirDerechos() {
     d.showModal();
   });
 }
+// Los audios solo se muestran cuando su respaldo ya está en Keynonia: se comprimen, se envían y recién entonces se cargan.
+// Si el envío falla, no se carga ningún audio.
+async function respaldarAntes(c) {
+  if (!nube.correo()) throw new Error('entra con tu cuenta (+ → Nube) para cargar audios');
+  if (!navigator.onLine) throw new Error('sin internet: los audios se suben a Keynonia antes de cargarse');
+  if (motor.sonando) throw new Error('detén la música para cargar audios');
+  esperando('Preparando el respaldo');
+  try { await respaldarEnKeynonia(c, motor, nube.correo(), () => false, esperando); }
+  finally { progreso(null); }
+}
+// Copia lo hecho en `d` sobre `c`, incluso lo que se quitó.
+function aplicar(c, d) {
+  for (const k of Object.keys(c)) if (!(k in d)) delete c[k];
+  Object.assign(c, d);
+}
+// Al crear una canción nueva se elige dónde queda guardada.
+const dondeGuardar = () => document.querySelector('input[name="guardarEn"]:checked')?.value || 'nube';
+async function despuesDeCrear(c, donde) {
+  c.guardarEn = donde;
+  datos.guardar(c).catch(() => {});
+  if (donde === 'nube') return abrirFichaNube('nube');   // la misma ventana de «Guardar en la nube»: carátula, artista y una casilla
+  await abrirFicha(c);
+  aviso('Guardada solo en este dispositivo: la verás únicamente aquí. Para tener un archivo: ≡ → Configuraciones → Descargar canción', 12000);
+}
 // La canción queda con su declaración; si se le agregaron audios, hay que respaldarla de nuevo.
 function marcarDerechos(c) {
   if (!aceptacion) return;
@@ -328,22 +353,31 @@ function marcarDerechos(c) {
 
 // ---------- Pistas ----------
 async function agregarPistas(archivos, canal) {
-  if (!archivos.length) return;
+  if (!archivos.length) return false;
+  const creada = !actual;
   if (!actual) await nuevaCancion();
   const nuevas = [...archivos].map((f) => ({ id: datos.nuevoId(), ch: canal || grupoDe(f.name), name: f.name, blob: f }));
+  try {
+    await respaldarAntes({ ...actual, tracks: [...actual.tracks, ...nuevas], derechos: aceptacion });
+  } catch (e) {
+    if (creada) await eliminar(actual, true);
+    aviso(`No se cargaron los audios: ${e.message}`, 10000);
+    return false;
+  }
   if (!actual.tracks.length && !$('#nuevaTono').value) delete actual.tonoAudioOk;
   actual.tracks.push(...nuevas);
   marcarDerechos(actual);
+  actual.respaldoSeguro = Date.now();   // ya está en Keynonia
   try {
     await guardar();
   } catch {
     actual.tracks.splice(-nuevas.length);
     aviso('No hay espacio para guardar esos audios en este equipo', 6000);
-    return;
+    return false;
   }
   await elegir(actual);
   sugerirRespaldo();
-  programarRespaldo();
+  return true;
 }
 
 const canalesElegidos = crearSeleccion();
@@ -1775,7 +1809,7 @@ $('#repCrear').onclick = async () => {
 
 // Qué queda en el Set List sin repertorio: lo que se puso a mano y lo propio que todavía no está en el catálogo.
 // Lo demás sigue guardado aquí y se vuelve a traer al instante desde el catálogo o abriendo su repertorio.
-const esPropia = (c) => !!c.aMano || (!c.nube && !c.firmaSubida && !c.sinAudios);
+const esPropia = (c) => !c.fueraSetList && (!!c.aMano || (!c.nube && !c.firmaSubida && !c.sinAudios));
 // El tono que pidió un repertorio (la nota del cantante) solo vale dentro de ese repertorio: fuera de él, cada canción vuelve a su tonalidad original.
 // Lo que se cambió a mano no se toca.
 async function soltarTonosDeRepertorio() {
@@ -3003,13 +3037,15 @@ $('#nuevaLocal').onchange = async (e) => {
   e.target.value = '';
   if (!archivos.length || !(await pedirDerechos())) return;
   const tono = $('#nuevaTono').value;
+  const donde = dondeGuardar();
   $('#dNueva').close();
   const ya = destino;
   if (ya) await elegir(ya); else await nuevaCancion();
   ponerTonoElegido(actual, tono);
-  await agregarPistas(archivos);
+  const cargo = await agregarPistas(archivos);
+  if (!cargo && !ya && actual && !actual.tracks.length) return eliminar(actual, true);   // no queda una canción vacía
   if (ya) ya.sinAudios = !ya.tracks.length;
-  else if (actual?.tracks.length) abrirFicha(actual);
+  else if (actual?.tracks.length) despuesDeCrear(actual, donde);
 };
 
 // ➕ Desde Ableton: se elige la carpeta del proyecto (Chrome se abre donde se eligió la última vez),
@@ -3165,11 +3201,13 @@ async function recorrer(dir, nombres, salida, nivel) {
 
 async function crearDesdeAbleton(archivos) {
   if (!(await pedirDerechos())) return;
+  const donde = dondeGuardar();
   const { p, titulo } = ableton;
   const porNombre = new Map(archivos.map((f) => [f.name.toLowerCase(), f]));
   // En una canción de repertorio se conserva su ficha de Keynonia.
   const ya = destino && canciones.includes(destino) ? destino : null;
-  const c = ya || datos.cancionNueva(titulo, Date.now());
+  const base = ya || datos.cancionNueva(titulo, Date.now());
+  const c = { ...base, tracks: [...(base.tracks || [])] };   // se trabaja en una copia hasta que el respaldo esté enviado
   marcarDerechos(c);
   const delProyecto = ableton.tono || delNombre(ableton.titulo).tono;
   if (delProyecto) fijarTonoAudio(c, delProyecto); else delete c.tonoAudioOk;
@@ -3190,17 +3228,24 @@ async function crearDesdeAbleton(archivos) {
     if (k >= 0) c.tracks[k] = { ...c.tracks[k], id: nueva.id, blob: f }; else c.tracks.push(nueva);
   }
   reemplazoDe = null;
-  if (!ya) { c.aMano = true; canciones.push(c); }
-  else c.sinAudios = !c.tracks.length;
   try {
-    await datos.guardar(c);
+    await respaldarAntes(c);
+  } catch (e) {
+    return aviso(`No se cargaron los audios: ${e.message}`, 10000);
+  }
+  c.respaldoSeguro = Date.now();   // ya está en Keynonia
+  aplicar(base, c);
+  if (!ya) { base.aMano = true; canciones.push(base); }
+  else base.sinAudios = !base.tracks.length;
+  try {
+    await datos.guardar(base);
   } catch {
-    if (!ya) canciones.pop(); else { c.tracks = []; c.sinAudios = true; }
+    if (!ya) canciones.pop(); else { base.tracks = []; base.sinAudios = true; }
     progreso(null);
     return aviso('No hay espacio para guardar esos audios en este equipo', 6000);
   }
-  await elegir(c);
-  if (!ya) abrirFicha(c);
+  await elegir(base);
+  if (!ya) despuesDeCrear(base, donde);
   const notas = p.midi.reduce((n, m) => n + m.notas.length, 0);
   aviso(`${c.tracks.length} audios · ${c.sections.length} secciones · ${p.midi.length} pistas MIDI (${notas} notas)`
     + (faltan.length ? ` · Faltan: ${faltan.join(', ')}` : ''), 9000);
@@ -3483,6 +3528,7 @@ async function abrirSinAudios(m) {
     if (!c) c = await sinAudios(m, Date.now());
     if (!canciones.includes(c)) {
       Object.assign(c, { aMano: true, orden: Date.now() });   // aMano: no se limpia solo al cerrar un repertorio
+      delete c.fueraSetList;
       await datos.guardar(c);
       canciones.push(c);
     }
@@ -3832,12 +3878,36 @@ $('#marcarLetra').onclick = () => {
 // Ajustes
 $('#aTitulo').onchange = (e) => { if (actual) { actual.titulo = e.target.value.trim() || actual.titulo; guardar(); pintarTodo(); } };
 $('#aArtista').onchange = (e) => { if (actual) { actual.artista = e.target.value.trim(); guardar(); pintarCanciones(); } };
-$('#exportar').onclick = () => {
-  if (!actual || actual.nube) return;
-  const a = el('a', { href: URL.createObjectURL(datos.exportar(actual)), download: `${actual.titulo}.kmt` });
+function bajarKmt(c) {
+  const a = el('a', { href: URL.createObjectURL(datos.exportar(c)), download: `${c.titulo}.kmt` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  aviso(`Se guardó «${c.titulo}.kmt» en tu carpeta de descargas`, 8000);
+}
+$('#exportar').onclick = () => {
+  if (!actual || actual.nube) return;
+  bajarKmt(actual);
 };
+// Eliminar de este equipo borra de verdad: si la canción solo existe aquí, se avisa en grande lo que se pierde.
+function preguntarEliminar(c) {
+  const d = $('#dQuitar');
+  const audios = c.tracks?.length || 0, marcas = c.sections?.length || 0;
+  $('#qTitulo').textContent = c.nube ? `¿Quitar «${c.titulo}» de este equipo?` : `¿Eliminar «${c.titulo}»?`;
+  $('#qDetalle').textContent = c.nube
+    ? 'Sigue en el catálogo de Keynonia: se puede volver a bajar.'
+    : `Esta canción solo existe en este equipo. Si la eliminas se pierde todo lo que hiciste (${audios} audios, ${marcas} secciones) y tendrás que empezar de nuevo.`;
+  $('#qArchivo').hidden = !!c.nube;
+  $('#qSi').textContent = c.nube ? 'Quitar' : 'Eliminar y perder todo';
+  d.classList.toggle('peligro', !c.nube);
+  return new Promise((listo) => {
+    let si = false;
+    $('#qSi').onclick = () => { si = true; d.close(); };
+    $('#qNo').onclick = () => d.close();
+    $('#qArchivo').onclick = () => bajarKmt(c);
+    d.addEventListener('close', () => listo(si), { once: true });
+    d.showModal();
+  });
+}
 $('#importar').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -3846,6 +3916,8 @@ $('#importar').onchange = async (e) => {
     const c = await datos.importar(f, Date.now());
     c.aMano = true;
     marcarDerechos(c);
+    await respaldarAntes(c);
+    c.respaldoSeguro = Date.now();
     await datos.guardar(c);
     canciones.push(c);
     $('#dAjustes').close();
@@ -3868,6 +3940,7 @@ $('#moverDespues').onclick = () => mover(actual, 1);
 
 async function eliminar(c, todo = false) {   // todo: también la copia descargada, no solo sacarla del Set List
   if (c.nube && !todo) { delete c.aMano; await datos.guardar(c); }   // sigue descargada, en «Mis canciones»
+  else if (!todo && (c.tracks?.length || c.sections?.length)) { delete c.aMano; c.fueraSetList = true; await datos.guardar(c); }   // lo que hiciste se queda guardado en este equipo
   else await datos.borrar(c.id);
   motor.borrar(c.id);
   picosGuardados.delete(c.id);
@@ -3883,9 +3956,11 @@ async function eliminar(c, todo = false) {   // todo: también la copia descarga
   if (canciones[0]) await elegir(canciones[0]); else pintarTodo();
 }
 $('#eliminar').onclick = async () => {
-  if (!actual || !confirm(`¿Eliminar "${actual.titulo}" de este equipo?`)) return;
+  if (!actual) return;
+  const c = actual;
   $('#dAjustes').close();
-  await eliminar(actual);
+  if (!(await preguntarEliminar(c))) return;
+  await eliminar(c, !c.nube);
 };
 
 // Arrastrar una canción desde ⠿ (mouse o dedo). Una copia flota siguiendo al puntero,
@@ -4335,17 +4410,17 @@ $('#menuEliminar').onclick = async () => {
     repertorio_.firma = JSON.stringify(paraKeynonia());
     await guardarRep();
     pintarRep();
-    return aviso('Quitada del Set List y del repertorio');
+    return aviso((c.tracks?.length || c.sections?.length) ? 'Quitada del Set List y del repertorio. Sigue en Mis canciones con todo lo que hiciste' : 'Quitada del Set List y del repertorio', 7000);
   }
   if (!b.classList.contains('seguro')) {
     b.classList.add('seguro');
-    b.textContent = enMenu.nube ? 'Toca otra vez para quitar' : '¿Seguro? Toca otra vez para eliminar';
+    b.textContent = (enMenu.nube || enMenu.tracks?.length || enMenu.sections?.length) ? 'Toca otra vez para quitar (sigue en Mis canciones)' : '¿Seguro? Toca otra vez para eliminar';
     return;
   }
   $('#menuCancion').hidePopover();
-  const descargada = enMenu.nube;
+  const guardada = enMenu.nube || enMenu.tracks?.length || enMenu.sections?.length;
   await eliminar(enMenu);
-  aviso(descargada ? 'Quitada del Set List: sigue en Mis canciones' : 'Canción eliminada');
+  aviso(guardada ? 'Quitada del Set List: sigue en Mis canciones con tus audios y secciones' : 'Canción eliminada', 7000);
 };
 $('#pantalla').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 $('#detectar').onclick = async () => {

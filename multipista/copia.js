@@ -71,13 +71,15 @@ async function preparar(c, motor, avance) {
 // Respaldo automático: se guarda en Keynonia / Multipista / Respaldos una copia de la canción (audios comprimidos,
 // datos del proyecto y la declaración de derechos que aceptó la persona). Va aparte de la bandeja de «Recibidas».
 // Solo se hace con la canción detenida: si empieza a sonar, se corta y se retoma más tarde.
-export async function respaldarEnKeynonia(c, motor, quien, hayQuePausar = () => false) {
-  if (!(await llamarDrive({ accion: 'estado' })).conectado) throw new Error('El respaldo todavía no está disponible');
+export async function respaldarEnKeynonia(c, motor, quien, hayQuePausar = () => false, avance = () => {}) {
+  avance('Conectando con Keynonia');
+  if (!(await llamarDrive({ accion: 'estado' })).conectado) throw new Error('el respaldo todavía no está disponible');
   const comprime = puedeComprimir();
   const lista = [];
   for (const [i, t] of c.tracks.entries()) {
     if (hayQuePausar()) throw new Error('pausado');
     const base = `${String(i + 1).padStart(2, '0')} - ${sinExtension(t.name) || t.ch || 'Pista'}`;
+    avance(`Comprimiendo audio ${i + 1} de ${c.tracks.length}`);
     if (comprime) {
       const a = await motor.decodificar(t);      // de a una, para no llenar la memoria
       lista.push({ nombre: `${base}.ogg`, blob: await comprimir(a) });
@@ -89,7 +91,9 @@ export async function respaldarEnKeynonia(c, motor, quien, hayQuePausar = () => 
   const proyecto = { ...resto, tracks: tracks.map((t) => ({ ...t })) };
   lista.push({ nombre: 'proyecto.json', blob: new Blob([JSON.stringify(proyecto, sinBlobs)], { type: 'application/json' }) });
   lista.push({ nombre: 'derechos.json', blob: new Blob([JSON.stringify({ ...c.derechos, enviadoPor: quien }, null, 1)], { type: 'application/json' }) });
+  avance('Empaquetando el respaldo');
   const zip = await empaquetar(lista);
+  avance('Enviando el respaldo a Keynonia');
   const nombre = `${(c.artista || 'Sin artista').trim()} – ${(c.titulo || 'Sin título').trim()} [${String(c.id).slice(-6)}]`;
   await subirArchivo('Respaldos', `${nombre}.zip`, zip);
 }

@@ -1287,3 +1287,19 @@ input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
 .derechos input { width: 28px; height: 28px; flex: none; margin: 0; accent-color: var(--acento); }
 #dDerechos .suave { margin: 0; font-size: 14px; color: var(--suave); }
 #dDerechos .tecla[disabled] { opacity: .45; }
+
+/* Dónde guardar una canción nueva, y la ventana de eliminar */
+.guardarEn { display: grid; gap: 10px; margin-top: 6px; }
+.guardarEn .paso { margin: 4px 0 0; }
+.guardarEn label { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #ffffff10; cursor: pointer; }
+.guardarEn label:has(input:checked) { outline: 2px solid var(--acento); }
+.guardarEn input { width: 24px; height: 24px; flex: none; margin: 2px 0 0; accent-color: var(--acento); }
+.guardarEn b { display: block; font-size: 17px; }
+.guardarEn small { display: block; color: var(--suave); font-size: 13px; margin-top: 2px; }
+#dQuitar { padding: 28px 22px 22px; }
+#dQuitar h3 { margin: 0; font-size: 22px; }
+#dQuitar p { margin: 0; font-size: 17px; line-height: 1.4; }
+#dQuitar.peligro h3, #dQuitar.peligro p { color: #ffb4a8; }
+.qBotones { display: grid; gap: 10px; }
+.qBotones .tecla { min-height: 54px; font-size: 17px; }
+.qBotones .peligro { background: #5c1d17; color: #fff; border-color: #E74C3C88; }
