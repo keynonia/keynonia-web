@@ -302,7 +302,7 @@ function vecina(d) {
 // ---------- Derechos y respaldo ----------
 // Antes de cargar cualquier audio, la persona declara que tiene derecho y acepta la copia de respaldo en Keynonia.
 // Sin aceptar no se carga nada. La declaración queda en la canción y viaja dentro de su respaldo.
-const TEXTO_DERECHOS = 'Declaro tener derecho sobre los audios que subo y acepto que se suba una copia a la base de respaldo de Keynonia, junto con los datos de mi proyecto (marcas, tempo y mezcla).';
+const TEXTO_DERECHOS = 'Declaro tener derecho sobre los audios que subo y acepto que se suba una copia a la base de respaldo de Keynonia.';
 let aceptacion = null;
 function pedirDerechos() {
   const d = $('#dDerechos'), ok = $('#derechosOk'), si = $('#derechosSi');
