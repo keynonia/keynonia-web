@@ -4,7 +4,7 @@ import { cerrar } from './caja.js';
 import { ficha, cancionDe, faltan } from './nube/ficha.js';
 import { plano } from './colores.js';
 import { leerZip } from './zip.js';
-import { armarDesdeZip, armarDesdeRespaldo } from './nube/recibir.js';
+import { armarDesdeZip, armarDesdeRespaldo, portadaPorDefecto } from './nube/recibir.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
 const CLAVE = 'sb_publishable_POJ4tKW3DWWo3BZvT0MiGw_0ag53ZEv';   // es pública
@@ -230,6 +230,23 @@ async function subirArchivo(clave, blob) {
   }
 }
 
+// Si el respaldo no trae carátula, se busca la de la misma canción (mismo artista y título) en Keynonia.
+// Si Keynonia no la tiene o no responde, se usa una provisoria: la canción igual queda disponible para revisar.
+async function portadaDeKeynonia(titulo, artista) {
+  try {
+    const a = (await artistas()).find((x) => plano(x.nombre) === plano(artista));
+    if (a) {
+      const c = (await api(`canciones?select=titulo,portada_url&artista_id=eq.${a.id}`)).find((x) => plano(x.titulo) === plano(titulo) && x.portada_url);
+      if (c) {
+        const r = await fetch(c.portada_url);
+        const blob = r.ok ? await r.blob() : null;
+        if (blob && /^image\/(jpeg|png|webp)$/.test(blob.type) && blob.size > 0 && blob.size < 20 * 1024 * 1024) return blob;
+      }
+    }
+  } catch { /* sin portada de Keynonia: se usa la provisoria */ }
+  return portadaPorDefecto(titulo, artista);
+}
+
 export async function recibir(item, avance) {
   if (await rol() !== 'admin') throw new Error('Solo la cuenta maestra puede revisar lo recibido');
   avance('Bajando de Drive');
@@ -241,7 +258,7 @@ export async function recibir(item, avance) {
   const entradas = await leerZip(await res.blob());
   // Lo que otra persona guardó «en la nube» trae su ficha; el respaldo automático trae el proyecto completo.
   const esRespaldo = !entradas.some((e) => e.nombre === 'ficha.json') && entradas.some((e) => e.nombre === 'proyecto.json');
-  const { fila, archivos } = esRespaldo ? await armarDesdeRespaldo(entradas, item.de) : await armarDesdeZip(entradas, item.de);
+  const { fila, archivos } = esRespaldo ? await armarDesdeRespaldo(entradas, item.de, { portadaDe: portadaDeKeynonia }) : await armarDesdeZip(entradas, item.de);
 
   const lista = await catalogo();
   const clave = plano(`${fila.titulo}|${fila.artista}|${fila.version}`);

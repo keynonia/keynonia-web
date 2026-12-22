@@ -158,7 +158,11 @@ export async function armarDesdeRespaldo(entradas, enviadoPor, { buscarIds = {},
     ext = caratula.nombre.split('.').pop();
     if (caratula.blob.size === 0 || caratula.blob.size > MAX_ARCHIVO) throw new Error('La carátula tiene un tamaño no válido');
     portadaBlob = new Blob([caratula.blob], { type: TIPO[ext] });
-  } else { ext = 'jpg'; portadaBlob = await portadaDe(titulo, artista); }
+  } else {
+    portadaBlob = await portadaDe(titulo, artista);
+    ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[portadaBlob?.type];
+    if (!ext) throw new Error('No se pudo preparar la carátula');
+  }
   const portadaClave = `canciones/${id}/portada.${ext}`;
   archivos.push({ clave: portadaClave, blob: portadaBlob });
 
