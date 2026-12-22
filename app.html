@@ -9049,6 +9049,12 @@ function repDawConectarCanal(repertorioId){
     if(repDawNotaRepetida(nota)) return
     repGoToMidiNote(nota)
   })
+  // Multipista avisa la posición exacta de la canción que dejó sonando (ver INFORME-KEYNONIA-POSICION-CANCION.md).
+  // Reemplaza la adivinanza por nota 120/122 cuando se salta o reordena el Set List: siempre "abre la N".
+  canal.on('broadcast', { event: 'cancion' }, function(msg){
+    repDawRecibirCancion(msg.payload)
+  })
+  repDawUltimoRev = 0 // el contador rev es por conexión: si Multipista se reabre, vuelve a partir de 1
   canal.subscribe(function(estado){
     if(estado === 'SUBSCRIBED'){
       repDawReconnectIntentos = 0
@@ -9168,6 +9174,34 @@ function repDawNotaRepetida(nota){
 }
 var NOTA_DAW_SIGUIENTE = 120 // C8
 var NOTA_DAW_ANTERIOR = 122 // D8
+var repDawUltimoRev = 0
+
+/* Evento 'cancion' de Multipista: siempre "abre la N", nunca "avanza/retrocede". Se queda solo con esto
+   cuando llega (la nota 120/122 sigue llegando por compatibilidad, pero abrir dos veces la misma canción no hace nada). */
+function repDawRecibirCancion(payload){
+  if(!payload || typeof payload.posicion !== 'number') return
+  if(repRepertorioOrigenId === 'demo' || !repRepertorioOrigenId) return // solo aplica dentro de un repertorio real en En Vivo
+  var rev = typeof payload.rev === 'number' ? payload.rev : null
+  if(rev !== null){
+    if(rev < repDawUltimoRev) return // aviso repetido o llegado tarde
+    repDawUltimoRev = rev
+  }
+  var cache = repSongsCache || []
+  if(cache.length === 0) return
+  var rc = null
+  if(payload.cancion_id){
+    rc = cache.find(function(x){ return x.mis_canciones && x.mis_canciones.id === payload.cancion_id })
+  }
+  if(!rc){
+    var idx = payload.posicion - 1 // posicion empieza en 1, el cache en 0
+    if(idx < 0 || idx >= cache.length) return // posición que Keynonia no tiene (repertorios desincronizados)
+    rc = cache[idx]
+  }
+  var cancion = rc && rc.mis_canciones
+  if(!cancion) return
+  if(cancion.id === repCancionId) return // ya está abierta, nada que hacer
+  abrirReproductor(cancion.id, repRepertorioOrigenId)
+}
 
 function repGoToMidiNote(note){
   if(note === NOTA_DAW_SIGUIENTE){ repSiguienteCancion(); return }
