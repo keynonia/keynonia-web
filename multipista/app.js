@@ -3192,6 +3192,7 @@ let pestana = 'catalogo';
 let soyAdminOrg = false;     // solo los administradores quitan canciones de Mis canciones
 let deMiOrg = [];          // canciones o repertorios de la organización elegida
 let bajadas = new Map();   // lo descargado del catálogo que está guardado en este equipo
+let enEquipo = [];         // canciones con audios guardadas en este equipo, estén o no en el catálogo (para pintar «Mis canciones»)
 let conAcceso = false;     // la cuenta puede usar multitracks
 const avances = new Map(); // cuánto va de cada descarga, de 0 a 1
 const estaBajada = (id) => bajadas.has(id) || canciones.some((y) => y.id === id && y.tracks.length);
@@ -3234,6 +3235,8 @@ async function pintarCatalogo() {
       lista = await (pestana === 'mias' ? nube.misCanciones(elegida.id) : nube.repertorios(elegida.id));
       soyAdminOrg = pestana === 'mias' ? await nube.esAdminDe(elegida.id).catch(() => false) : false;
     }
+    if (turno !== pedido) return;
+    enEquipo = (await datos.todas().catch(() => [])).filter((y) => y.tracks?.length);
     if (turno !== pedido) return;
     enCatalogo = catalogo;
     deMiOrg = lista;
@@ -3325,13 +3328,18 @@ $('#irSetlist').onclick = () => { abrirPanel(null); verVista('setlist'); };
 // El audio de una canción de la organización: el del catálogo que sea la misma canción de Keynonia.
 const audioDe = (m) => (m ? enCatalogo.find((x) => !!m.origen_cancion_id && x.cancion_id === m.origen_cancion_id) || enCatalogo.find(mismaQue(m.titulo, artistaDe(m))) : null);
 const nombreDe = (m) => m.artistas?.nombre || m.artista_nombre || '';
+// La canción ya tiene audios en este equipo (la armaste aquí), aunque todavía no esté en el catálogo de la nube.
+const localDe = (m) => {
+  const formas = [(y) => !!m.origen_cancion_id && y.cancion_id === m.origen_cancion_id, mismaQue(m.titulo, artistaDe(m))];
+  return [...canciones, ...enEquipo].find((y) => y.tracks?.length && formas.some((f) => f(y))) || null;
+};
 
 // Como en una app de música: la carátula manda, con un botón redondo encima.
-function tarjetaNube({ titulo, artista, detalle, portada, audio, onclick }) {
-  const mia = audio && estaBajada(audio.id);
-  const estado = !audio ? 'sinAudio' : mia ? 'bajada' : descargando.has(audio.id) ? 'bajando' : '';
+function tarjetaNube({ titulo, artista, detalle, portada, audio, local, onclick }) {
+  const mia = !!local || (audio && estaBajada(audio.id));
+  const estado = !audio && !local ? 'sinAudio' : mia ? 'bajada' : descargando.has(audio.id) ? 'bajando' : '';
   const imagen = el('span', { className: 'portada' });
-  if (audio) {
+  if (audio || local) {
     const boton = el('span', { className: 'redondo' });
     boton.innerHTML = mia ? ICONO_LISTA : ICONO_BAJAR;
     imagen.append(boton);
@@ -3347,7 +3355,7 @@ function tarjetaNube({ titulo, artista, detalle, portada, audio, onclick }) {
     if (!caratulas.has(audio.portada_key)) caratulas.set(audio.portada_key, nube.bajarArchivo(audio.portada_key).then((b) => URL.createObjectURL(b)));
     caratulas.get(audio.portada_key).then((url) => { imagen.style.backgroundImage = `url(${url})`; }, () => caratulas.delete(audio.portada_key));
   }
-  const accion = !audio ? 'Sin audios todavía' : !mia ? 'Descargar' : pestana === 'mias' ? 'Poner en el Set List' : 'Ya descargada';
+  const accion = !audio && !local ? 'Sin audios todavía' : !mia ? 'Descargar' : pestana === 'mias' ? 'Poner en el Set List' : 'Ya descargada';
   return el('button', { className: `enNube ${estado}`, title: `${accion} · «${titulo}»`, onclick },
     imagen, el('b', { textContent: titulo }), el('span', { textContent: artista }), el('small', { textContent: detalle }));
 }
@@ -3415,10 +3423,10 @@ async function eliminarMia(m) {
   pintarLista();
 }
 const tarjetaDeMia = (m, tono) => {
-  const audio = audioDe(m);
+  const audio = audioDe(m), loc = audio ? null : localDe(m);
   return tarjetaNube({
-    titulo: m.titulo, artista: nombreDe(m), audio, portada: m.portada_url,
-    detalle: [tono || m.tono, m.bpm && `${textoBpm(m.bpm)} bpm`, !audio && 'sin audios'].filter(Boolean).join(' · '),
+    titulo: m.titulo, artista: nombreDe(m), audio, local: !!loc, portada: m.portada_url,
+    detalle: [tono || m.tono, m.bpm && `${textoBpm(m.bpm)} bpm`, !audio && !loc && 'sin audios', loc && (loc.respaldoKeynonia ? 'respaldada' : 'solo en este equipo')].filter(Boolean).join(' · '),
     onclick: () => abrirMia(m),
   });
 };
