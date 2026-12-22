@@ -78,7 +78,7 @@ export async function api(ruta, { cuerpo, headers, method = cuerpo ? 'POST' : 'G
   });
   const texto = await res.text();
   const d = texto ? JSON.parse(texto) : null;
-  if (!res.ok) throw new Error(d?.code === '23505' ? 'Esa canción ya está en el catálogo' : d?.message || `Error ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(d?.code === '23505' ? 'Esa canción ya está en el catálogo' : d?.message || `Error ${res.status}`), { estado: res.status });
   return d;
 }
 

@@ -2155,7 +2155,7 @@ document.addEventListener('visibilitychange', async () => {
 // El proyecto de cada canción descargada (secciones, mezcla, tono, MIDI, cortes…) se guarda solo en la nube:
 // la cuenta maestra en el catálogo, las demás en el proyecto de su organización. Nunca sube audio.
 crearProyectos({ nube, datos, canciones: () => canciones, org: () => leerOrg(),
-  ocupada: (c) => c === actual || (motor.sonando && motor.cancion === c) });
+  ocupada: (c) => c === actual || (motor.sonando && motor.cancion === c), avisar: (t) => aviso(t, 5000) });
 datos.leerAjuste('repertorio').then((r) => {
   repertorio_ = r || null;
   if (!r?.id && !r?.titulo) soltarTonosDeRepertorio().then(() => pintarTodo()).catch(() => {});   // sin repertorio, cada canción en su tono original

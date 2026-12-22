@@ -63,7 +63,7 @@ const COLUMNAS_VALIDAS = {
   compas: (v) => v >= 2 && v <= 12,
 };
 
-export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
+export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = () => {} }) {
   const llave = () => `km-proyectos-${nube.correo()}`;
   const leer = () => { try { return JSON.parse(localStorage.getItem(llave()) || '{}'); } catch { return {}; } };
   let estado = {};          // id → { hash: lo último que quedó igual en la nube, visto: versión del proyecto, cat: versión del catálogo }
@@ -82,6 +82,9 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
   const propia = (c) => !elegible(c) && !c.temporal && c.tracks?.length && c.derechos?.en;
   const hashB = (c) => huella(JSON.stringify(configBorrador(c)));
   const pendientesB = new Map();
+  const esperaB = { hasta: 0, paso: 5000 };
+  const avisadasB = new Set();
+  const rechazadasB = new Map();   // id → huella que la base rechazó: no se reintenta hasta que cambie
   const listo = () => navigator.onLine && nube.correo() && Date.now() >= espera.hasta;
   const fallo = () => { espera.hasta = Date.now() + espera.paso; espera.paso = Math.min(espera.paso * 2, 600000); };
   const bien = () => { espera.hasta = 0; espera.paso = 15000; };
@@ -101,6 +104,7 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
     if (nube.correo() && propia(c)) {
       cargarEstado();
       const k = `b:${c.id}`;
+      rechazadasB.delete(c.id);
       if (estado[k]?.hash !== hashB(c)) pendientesB.set(c.id, { t: Date.now(), c }); else pendientesB.delete(c.id);
       return;
     }
@@ -164,7 +168,15 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
     });
   }
 
+  // Lo que ya existe en este equipo y todavía no está en la nube (por ejemplo, de antes de esta función) sube sin esperar a que se edite.
+  function sembrarBorradores() {
+    if (!nube.correo()) return;
+    cargarEstado();
+    for (const c of canciones()) if (propia(c) && estado[`b:${c.id}`]?.hash !== hashB(c) && rechazadasB.get(c.id) !== hashB(c) && !pendientesB.has(c.id)) pendientesB.set(c.id, { t: 0, c });
+  }
+
   async function subirBorradores() {
+    if (Date.now() < esperaB.hasta) return;
     for (const [id, { t, c }] of [...pendientesB]) {
       if (Date.now() - t < 2500) continue;          // todavía lo está tocando
       const hash = hashB(c);
@@ -173,17 +185,23 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
         pendientesB.delete(id);
         estado[`b:${id}`] = { hash };
         guardarEstado();
-        bien();
+        esperaB.hasta = 0; esperaB.paso = 5000;
+        if (!avisadasB.has(id)) { avisadasB.add(id); avisar(`Marcas de «${c.titulo}» guardadas en Keynonia`); }
       } catch (e) {
-        if (e.estado >= 400 && e.estado < 500) pendientesB.delete(id);
-        fallo();
+        console.warn('[borradores]', e.estado || '', e.message);
+        if (e.estado >= 400 && e.estado < 500) {
+          pendientesB.delete(id);
+          rechazadasB.set(id, hash);
+          avisar(`No se guardaron las marcas de «${c.titulo}» en Keynonia: ${e.message}`);
+        }
+        esperaB.hasta = Date.now() + esperaB.paso; esperaB.paso = Math.min(esperaB.paso * 2, 60000);
         return;
       }
     }
   }
 
   async function subir() {
-    if (pendientesB.size && listo()) { cargarEstado(); await subirBorradores(); }
+    if (pendientesB.size && navigator.onLine && nube.correo()) { cargarEstado(); await subirBorradores(); }
     if (!pendientes.size || !listo()) return;
     cargarEstado();
     const admin = (await rol()) === 'admin';
@@ -253,6 +271,8 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
   datos.alGuardarCancion(anotar);
   setInterval(subir, 3000);
   setInterval(traer, 45000);
+  setInterval(sembrarBorradores, 20000);
+  setTimeout(sembrarBorradores, 5000);
   setTimeout(traer, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer(); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
