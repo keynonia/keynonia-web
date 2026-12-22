@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.keynonia.multipista",
+    "sha256_cert_fingerprints": ["B1:3C:CA:83:B8:BF:B4:C8:CA:9A:EE:07:80:C7:5D:5F:07:DE:EB:9D:1A:78:3B:07:0C:DE:EF:8A:C8:F9:0F:D9"]
+  }
+}]
