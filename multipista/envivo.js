@@ -39,9 +39,15 @@ export function pintarRepertorios(caja, repertorios, opciones) {
   };
   const nuevo = nodo('button', 'kx-crear', '＋ Crear Repertorio');
   nuevo.onclick = crear;
+  let delegados = null;
+  if (opciones.delegados) {
+    delegados = nodo('button', 'kx-crear kx-delegados', 'Designar delegados');
+    delegados.type = 'button';
+    delegados.onclick = opciones.delegados;
+  }
   caja.replaceChildren(
     nodo('div', 'kx-cabeza', nodo('h2', '', 'Repertorio En Vivo'), nodo('p', '', 'Crea y gestiona los repertorios de tu servicio')),
-    nodo('div', 'kx-barra', nuevo, nodo('div', 'kx-tabs', pestana('actuales', 'Actuales'), pestana('anteriores', 'Anteriores'))),
+    nodo('div', 'kx-barra', nodo('div', 'kx-botones', nuevo, delegados), nodo('div', 'kx-tabs', pestana('actuales', 'Actuales'), pestana('anteriores', 'Anteriores'))),
     ...(lista.length ? lista.map((r) => {
       const suyas = canciones(r);
       const item = nodo('button', 'kx-item',

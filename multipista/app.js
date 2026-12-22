@@ -2788,7 +2788,7 @@ function pintarCanciones() {
       onclick: (e) => e.stopPropagation(), onpointerdown: arrastrar });
     const clase = `cancion${c === actual ? ' activo' : ''}${motor.sonando && c === motor.cancion && c !== actual ? ' suena' : ''}`;
     const tarjeta = el('button', { className: clase, onclick: () => tocarTarjeta(c) },
-      portada, asa, puntos, el('span', { className: 'pie', title: c.artista || c.titulo },
+      portada, asa, puntos, el('span', { className: 'numero', textContent: String(i + 1), title: `Canción ${i + 1} del Set List` }), el('span', { className: 'pie', title: c.artista || c.titulo },
         el('span', { textContent: titulo }), el('b', { textContent: tono })));
     // Los círculos entre carátulas: la flecha y la cruz solo si hay una canción después; el platillo y el pad valen por sí solos.
     const pasa = (c.seguir || c.cruce) && !!canciones[i + 1];
@@ -2896,6 +2896,17 @@ const difundirNota = (nota, en = 0) => difusion.avisar(repertorio_?.id ? reperto
 motor.alNotaMidi = (m, nota, en) => { if (ES_KEYNONIA.test(m.name ?? m.nombre ?? '')) difundirNota(nota, en); };
 
 difusion.alInformar((texto) => aviso(texto, 6000));
+// Cada vez que cambia la canción que suena (siguiente, salto con doble toque, reordenar…), Keynonia recibe «abre la canción N».
+// Al abrir un repertorio solo se toma nota de cuál es: no se avisa.
+let avisadaPos = { rep: null, id: null };
+setInterval(() => {
+  const c = motor.cancion, rid = repertorio_?.id || null;
+  if (!c || !rid || abriendoRep || avisadaPos.rep !== rid) { avisadaPos = { rep: rid, id: c?.id ?? null }; return; }
+  if (avisadaPos.id === c.id) return;
+  avisadaPos.id = c.id;
+  const i = canciones.indexOf(c);
+  if (i >= 0) difusion.avisarCancion(repertorio_, { posicion: i + 1, total: canciones.length, cancionId: c.cancion_id, titulo: c.titulo });
+}, 300);
 // Una canción sin secciones de Keynonia no tiene nada que avisar: se dice, en vez de callar.
 let sonabaAntes = null;
 setInterval(() => {
@@ -3424,7 +3435,7 @@ async function pintarCatalogo() {
       equipoDe = elegida.id;
       delegacion.cargarDelegado(elegida.id);
       lista = await (pestana === 'mias' ? nube.misCanciones(elegida.id) : nube.repertorios(elegida.id));
-      soyAdminOrg = pestana === 'mias' ? await nube.esAdminDe(elegida.id).catch(() => false) : false;
+      soyAdminOrg = rol === 'admin' || await nube.esAdminDe(elegida.id).catch(() => false);
     }
     if (turno !== pedido) return;
     enEquipo = (await datos.todas().catch(() => [])).filter((y) => y.tracks?.length);
@@ -3517,10 +3528,12 @@ async function pintarCuenta(turno) {
     const elegida = orgs.find((o) => o.id === leerOrg()) || orgs[0];
     if (!elegida) return pintar(el('p', { textContent: 'Tu cuenta no tiene una organización en Keynonia' }), botonPlan());
     delegacion.cargarDelegado(elegida.id).then(() => { if (turno === pedido) quien.textContent = delegacion.textoDelegado(); });
+    const esAdm = (await nube.rol().catch(() => '')) === 'admin' || await nube.esAdminDe(elegida.id).catch(() => false);
+    if (turno !== pedido) return;
     pintar(...orgs.map((o) => el('button', { className: o === elegida ? 'tecla org activo' : 'tecla org', textContent: o.nombre, onclick: () => {
       try { localStorage.setItem('km-org', o.id); } catch { /* sin almacenamiento */ }
       pintarCatalogo();
-    } })));
+    } })), ...(esAdm ? [el('button', { className: 'tecla', type: 'button', textContent: 'Designar delegados', onclick: () => designarDelegados(elegida.id) })] : []));
   } catch (e) {
     if (turno === pedido) pintar(el('p', { textContent: navigator.onLine ? e.message : 'Sin internet' }));
   }
@@ -3749,6 +3762,7 @@ function pintarLista() {
     },
     crear: () => crearRepertorio(),
     menu: (boton, r) => menuRepertorio(boton, r, equipoDe, pintarCatalogo),
+    delegados: soyAdminOrg ? () => designarDelegados(equipoDe) : null,
     abierto: repAbierto(irEnVivo),
   });
 }
@@ -5229,6 +5243,38 @@ const esAdmin = (org) => {
   if (!esAdminCache.has(org)) esAdminCache.set(org, nube.esAdminDe(org).catch(() => { esAdminCache.delete(org); return false; }));
   return esAdminCache.get(org);
 };
+
+// Designar delegados: las personas de la organización que pueden usar Multipista sin ser administradoras.
+async function designarDelegados(org) {
+  if (!(await esAdmin(org)) && !trabajaConCatalogo) return aviso('Solo un administrador puede designar delegados', 5000);
+  let gente, marcados;
+  try {
+    [gente, marcados] = await Promise.all([nube.miembros(org), nube.delegadosDe(org)]);
+  } catch (e) { return aviso(navigator.onLine ? e.message : 'Sin internet', 5000); }
+  const lista = gente.filter((m) => m.user_id && m.activo !== false)
+    .sort((x, y) => (x.rol === 'administrador' ? 0 : 1) - (y.rol === 'administrador' ? 0 : 1) || nombrePersona(x).localeCompare(nombrePersona(y), 'es'));
+  const filas = lista.map((m) => {
+    const admin = m.rol === 'administrador';
+    const marca = el('input', { type: 'checkbox', checked: admin || marcados.includes(m.user_id), disabled: admin });
+    const fila = el('label', { className: admin ? 'filaDeleg fijo' : 'filaDeleg' }, marca,
+      el('span', { className: 'quien' }, el('b', { textContent: nombrePersona(m) }),
+        el('small', { textContent: admin ? 'Administrador: ya puede usar todo' : (m.tipo === 'cantante' ? 'Cantante' : 'Músico') })));
+    if (!admin) marca.onchange = async () => {
+      const quiere = marca.checked;
+      marca.disabled = true;
+      try { await nube.ponerDelegado(org, m.user_id, quiere); }
+      catch (err) { marca.checked = !quiere; aviso(err.message, 6000); }
+      marca.disabled = false;
+    };
+    return fila;
+  });
+  const d = dialogoRep('Designar delegados',
+    el('p', { textContent: 'Un delegado puede abrir Multipista y manejar el Set List: faders, transiciones, platillos, pad y botones. No puede agregar ni quitar canciones ni cambiar cantantes.' }),
+    el('div', { className: 'listaDeleg' }, ...(filas.length ? filas : [el('p', { textContent: 'No hay personas en esta organización' })])),
+    el('button', { className: 'tecla activo', type: 'button', textContent: 'Listo', onclick: () => d.close() }));
+  d.classList.add('grande');
+}
+const nombrePersona = (m) => m.apodo || m.profiles?.nombre || 'Sin nombre';
 
 // Un menú flotante junto al botón ⋯; dentro de una ventana abierta va dentro de ella (si no, quedaría detrás).
 function menuFlotante(boton, id, opciones) {

@@ -1368,3 +1368,16 @@ dialog.grande { width: min(92vw, 460px); height: fit-content; text-align: center
 dialog.grande h3 { font-size: 1.25rem; margin-bottom: 6px; }
 dialog.grande p { color: var(--suave); margin: 4px 0 16px; }
 dialog.grande .tecla { display: block; width: 100%; min-height: 54px; margin-top: 10px; font-size: 1rem; }
+
+/* Designar delegados */
+.kx .kx-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.filaDeleg { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #ffffff22; border-radius: 12px; cursor: pointer; }
+.filaDeleg input { width: 22px; height: 22px; flex: none; accent-color: var(--acento); }
+.filaDeleg .quien { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.filaDeleg small { color: var(--suave); }
+.filaDeleg.fijo { cursor: default; opacity: .75; }
+.listaDeleg { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; }
+
+/* Número de cada canción en el Set List (1, 2, 3…): es el que se avisa a Keynonia */
+.cancion .numero { position: absolute; left: 8px; bottom: 34px; z-index: 3; min-width: 24px; height: 24px; padding: 0 6px; display: grid; place-items: center; border-radius: 12px; background: #000b; color: #fff; font: 700 13px/1 Poppins, system-ui, sans-serif; pointer-events: none; }
+body.movil .cancion .numero { left: 4px; bottom: 30px; min-width: 22px; height: 22px; font-size: 12px; }

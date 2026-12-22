@@ -131,7 +131,10 @@ const CANCION = 'id,titulo,artista_nombre,tono,bpm,portada_url,origen_cancion_id
 export const misCanciones = (org) => api(`mis_canciones?select=${CANCION}&organizacion_id=eq.${org}&order=titulo`);
 export const repertorios = (org) => api(`repertorios?select=id,titulo,fecha,horario,descripcion,enlaces,repertorio_canciones(id,orden,tono_override,escala_override,cantante_id,cantante_miembro_id,mis_canciones(${CANCION},escala))&organizacion_id=eq.${org}&order=fecha.desc.nullslast&limit=30`);
 export const cancionesDeRep = (id) => api(`repertorio_canciones?select=orden,tono_override,mis_canciones(${CANCION},escala,compas,datos)&repertorio_id=eq.${id}&order=orden`);
-export const miembros = (org) => api(`miembros?select=id,user_id,apodo,tipo,rol,profiles(nombre)&organizacion_id=eq.${org}`);
+export const miembros = (org) => api(`miembros?select=id,user_id,apodo,tipo,rol,activo,profiles(nombre)&organizacion_id=eq.${org}`);
+// Delegados de una organización: personas que usan Multipista sin ser administradoras (tocan faders, transiciones, pad…).
+export const delegadosDe = async (org) => (await api(`mt_delegados?select=user_id&organizacion_id=eq.${org}`)).map((x) => x.user_id);
+export const ponerDelegado = (org, user, si) => api('rpc/mt_poner_delegado', { cuerpo: { p_org: org, p_user: user, p_si: si } });
 // Quitar canciones de «Mis canciones» es cosa de los administradores de la organización, igual que en Keynonia.
 export async function esAdminDe(org) {
   const filas = await api(`miembros?select=rol&organizacion_id=eq.${org}&user_id=eq.${await usuarioId()}`);

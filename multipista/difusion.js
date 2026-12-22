@@ -59,3 +59,22 @@ export function avisar(rep, nota, en = 0) {
     }
   }, Math.max(0, en * 1000));
 }
+
+// Qué canción del Set List está abierta: «abre la canción N» (N = su número en el Set List, desde 1).
+// Sale por el mismo canal que las notas (repertorio-daw-<repertorio>), con otro evento: «cancion».
+// Lleva también el id de la canción en Keynonia, por si el orden de allá fuera distinto.
+let revision = 0;
+export function avisarCancion(rep, { posicion, total, cancionId, titulo }) {
+  if (!rep?.id || !rep.org || !nube.correo() || !Number.isInteger(posicion)) return;
+  const carga = { posicion, total, cancion_id: cancionId || null, titulo: titulo || '', rev: ++revision, de: 'multipista' };
+  (async () => {
+    try {
+      await alDia(rep.org);
+      const dl = delegacion.delegado();
+      if (!dl.cargado || dl.org !== rep.org || !delegacion.puedeMandar()) return;
+      await nube.difundir(`repertorio-daw-${rep.id}`, 'cancion', carga);
+    } catch (e) {
+      informar(`Keynonia: no se pudo avisar la canción (${e.message})`);
+    }
+  })();
+}
