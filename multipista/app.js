@@ -656,7 +656,7 @@ function ponerCompas(sel, c) {
 function abrirRitmo(ancla) {
   if (!actual) return;
   // Todo el dato en una sola línea, en gris: BPM · compás · nota original
-  $('#ritmoInfo').textContent = [`${textoBpm(bpmVivo())} BPM`, textoCompas(actual), actual.tonalidad && `Original ${actual.tonalidad}`].filter(Boolean).join(' · ');
+  $('#ritmoInfo').textContent = [`${textoBpm(bpmVivo())} BPM`, compasAqui(), actual.tonalidad && `Original ${actual.tonalidad}`].filter(Boolean).join(' · ');
   const ahora = ritmoDe(actual);
   abrirOpciones(ancla, 'Ritmo click', ritmosDe(actual.compas || 4).map((n) => ({
     texto: n === 1 ? 'Automático' : `${n} pulsos`,
@@ -2634,6 +2634,11 @@ function bpmVivo() {
 let eraSonando = null;
 let refEditor = '';
 // El compás que rige en este punto (junto al botón «Compás»).
+// El compás y el tono bajo el tempo, arriba: con cambios de compás, el que rige donde va la canción.
+function textoCompasArriba() {
+  if (!actual) return '';
+  return [compasAqui(), actual.tonalidad && `orig. ${actual.tonalidad}`].filter(Boolean).join(' · ');
+}
 function compasAqui() {
   if (!actual) return '4/4';
   if (!actual.compases?.length) return textoCompas(actual);
@@ -2653,6 +2658,10 @@ function cuadro() {
   if (actual?.tempos || actual?.auto?.master?.tempo?.length) {       // el tempo cambia durante la canción: se muestra el de este punto
     const ahora = bpmBoton(bpmVivo());
     if ($('#bTempo').firstElementChild.textContent !== ahora) $('#bTempo').firstElementChild.textContent = ahora;
+  }
+  if (actual?.compases?.length) {                                       // cambia el compás durante la canción: arriba se ve el de este punto
+    const sub = textoCompasArriba(), n = $('#bTempo').lastElementChild;
+    if (n.textContent !== sub) n.textContent = sub;
   }
   $('#tiempo').lastElementChild.textContent = reloj(Math.min(largo(), actual?.fin || Infinity));
   pintarNivel();
@@ -2720,7 +2729,7 @@ function pintarCanciones() {
 function pintarTodo() {
   $('#bTempo').firstElementChild.textContent = bpmBoton(bpmVivo());
   // Junto al compás, en qué tono está grabado el audio (solo se lee; se cambia en ⋮ con «Editar» activado).
-  $('#bTempo').lastElementChild.textContent = [textoCompas(actual), actual?.tonalidad && `orig. ${actual.tonalidad}`].filter(Boolean).join(' · ');
+  $('#bTempo').lastElementChild.textContent = textoCompasArriba();
   $('#bpm').value = textoBpm(actual?.bpm);
   ponerCompas('#compas', actual);
   $('#clickGen').checked = !!actual?.clickGen;
@@ -4831,6 +4840,21 @@ daw = crearDaw({
     abrirSeccion(ya || { t });
   },
   mover: (s, t) => { s.t = t; if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); },
+  // Los cambios de compás también se mueven, cambian y quitan desde el DAW.
+  compasDe: {
+    mover: (m, t) => {
+      actual.compases = (actual.compases || []).filter((x) => x === m || Math.abs(x.t - t) > 0.02);
+      m.t = t;
+      actual.compases.sort((p, q) => p.t - q.t);
+      if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); compasCues?.reconstruir();
+    },
+    cambiar: (m, num, den) => { m.num = num; m.den = den; if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); compasCues?.reconstruir(); },
+    quitar: (m) => {
+      actual.compases = (actual.compases || []).filter((x) => x !== m);
+      if (!actual.compases.length) delete actual.compases;
+      if (!mirando()) motor.enCola = null; guardar(); pintarSecciones(); compasCues?.reconstruir();
+    },
+  },
   midi,
   alApagar: () => { mapaCues?.reconstruir(); },
   soltarMidi: (t, item) => item && ponerMidi(item, t),

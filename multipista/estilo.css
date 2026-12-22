@@ -1331,3 +1331,12 @@ input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
 .cambioCompas i { display: block; width: 16px; height: 9px; background: #8e9097; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .cambioCompas small { margin-top: 1px; font-size: 10px; line-height: 1; font-weight: 600; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .cambioCompas:hover i { background: #fff; }
+#daw.editando .cambioCompas { cursor: grab; touch-action: none; }
+#daw.editando .cambioCompas.inicio { cursor: pointer; }
+#daw.editando .cambioCompas.inicio i { background: #8e9097; }
+#daw.editando .cambioCompas i { background: #f2b84b; }
+.cambioCompas.arrastrando i { background: #fff; }
+.menuCompasDaw { position: fixed; z-index: 70; width: 210px; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff1f; }
+.menuCompasDaw b { font-size: 13px; color: var(--suave); font-weight: 600; }
+.menuCompasDaw select { min-height: 44px; font-size: 18px; }
+.menuCompasDaw .tecla { min-height: 44px; }

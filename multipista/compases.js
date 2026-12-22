@@ -78,7 +78,7 @@ export function crearRueda(nodo, valores, alCambiar) {
 }
 
 // La línea de compás más cercana; si el toque queda lejos de una, el pulso o medio pulso más cercano (un cambio a mitad de compás).
-const pegar = (r, t) => {
+export const pegar = (r, t) => {
   const barra = r.cercaCompas(t), fino = r.cerca(t, 0.5);
   return Math.abs(r.pulsoDe(barra) - r.pulsoDe(t)) <= 0.25 ? barra : fino;
 };

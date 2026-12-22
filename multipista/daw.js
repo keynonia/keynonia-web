@@ -1,4 +1,5 @@
-import { rejilla, textoBpm, pulsosPorCompas, textoCompas, denDe } from './tempo.js';
+import { rejilla, textoBpm, pulsosPorCompas, textoCompas, denDe, COMPASES } from './tempo.js';
+import { pegar } from './compases.js';
 // Vista DAW: cada pista en una fila horizontal, como la vista de arreglo de Ableton.
 import { crearSeleccion } from './seleccion.js';
 import { crearDawAuto } from './dawauto.js';
@@ -66,7 +67,7 @@ const arrastrarNivel = (vol) => {
 };
 
 import { arrastrando } from './midiarchivos.js';
-export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla, colorDe, editarSeccion, nuevaSeccion, mover: alMover, bloqueado, midi, soltarMidi, quitarPistas, alApagar }) {
+export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla, colorDe, editarSeccion, nuevaSeccion, mover: alMover, compasDe, bloqueado, midi, soltarMidi, quitarPistas, alApagar }) {
   const caja = document.querySelector('#daw');
   const scroll = document.querySelector('#dawScroll');
   const filas = document.querySelector('#dawFilas');
@@ -116,6 +117,51 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     };
   }
 
+  // Un cambio de compás en modo edición: se arrastra (cae en la línea de compás, o en un pulso si queda entre medio)
+  // y, tocado sin arrastrar, abre un cuadro para cambiar su compás o eliminarlo.
+  let menuCompas = null;
+  const cerrarMenuCompas = () => { menuCompas?.remove(); menuCompas = null; };
+  function abrirMenuCompas(m, b) {
+    cerrarMenuCompas();
+    const caja_ = b.getBoundingClientRect();
+    const lista = el('select', { ariaLabel: 'Compás', className: 'selCompas' }, ...COMPASES.map((v) => el('option', { value: v, textContent: v })));
+    lista.value = `${m.num}/${m.den}`;
+    if (lista.value !== `${m.num}/${m.den}`) lista.prepend(el('option', { value: `${m.num}/${m.den}`, textContent: `${m.num}/${m.den}` })), lista.value = `${m.num}/${m.den}`;
+    lista.onchange = () => { const [n, dd] = lista.value.split('/').map(Number); compasDe.cambiar(m, n, dd); cerrarMenuCompas(); pintar(); };
+    const quitar = el('button', { className: 'tecla', type: 'button', textContent: 'Eliminar', onclick: () => { compasDe.quitar(m); cerrarMenuCompas(); pintar(); } });
+    menuCompas = el('div', { className: 'menuCompasDaw' }, el('b', { textContent: 'Cambio de compás' }), lista, quitar);
+    document.body.append(menuCompas);
+    menuCompas.style.left = `${Math.max(8, Math.min(innerWidth - menuCompas.offsetWidth - 8, caja_.left + caja_.width / 2 - menuCompas.offsetWidth / 2))}px`;
+    menuCompas.style.top = `${caja_.bottom + 6}px`;
+    setTimeout(() => document.addEventListener('pointerdown', function fuera(e) {
+      if (menuCompas && !menuCompas.contains(e.target)) { cerrarMenuCompas(); document.removeEventListener('pointerdown', fuera, true); }
+      else if (!menuCompas) document.removeEventListener('pointerdown', fuera, true);
+    }, true));
+  }
+  function arrastrableCompas(b, m, carrilRegla) {
+    b.onpointerdown = (e) => {
+      if (!editando || bloqueado()) return;
+      e.preventDefault();
+      cerrarMenuCompas();
+      b.setPointerCapture(e.pointerId);
+      const x0 = e.clientX;
+      const dx = x0 - (carrilRegla.getBoundingClientRect().left + (m.t / motor.duracion) * ancho);
+      let t = null;
+      b.onpointermove = (ev) => {
+        if (t === null && Math.abs(ev.clientX - x0) < 5) return;
+        const dur = motor.duracion;
+        t = Math.max(0.05, Math.min(pegar(rejilla(cancion()), Math.max(0, tiempoEn(ev.clientX - dx, carrilRegla))), Math.max(0.05, dur - 0.05)));
+        b.style.left = `${(t / dur) * 100}%`;
+        b.classList.add('arrastrando');
+      };
+      b.onpointercancel = () => pintar();
+      b.onpointerup = () => {
+        b.onpointermove = b.onpointerup = b.onpointercancel = null;
+        if (t === null) abrirMenuCompas(m, b); else { compasDe.mover(m, t); pintar(); }
+      };
+    };
+  }
+
   function carril(clase = 'carril') {
     const c = el('div', { className: clase });
     c.style.width = `${ancho}px`;
@@ -150,6 +196,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     if (cambios.length) {
       for (const m of [{ t: 0, num: song.compas || 4, den: denDe(song), id: 'inicio' }, ...cambios]) {
         const b = el('button', { className: 'cambioCompas', title: `Compás ${m.num}/${m.den}`, onclick: () => { if (!editando) motor.ir(m.t); } }, el('i'), el('small', { textContent: `${m.num}/${m.den}` }));
+        if (m.id !== 'inicio') arrastrableCompas(b, m, carrilRegla); else b.classList.add('inicio');
         b.style.left = `${(m.t / dur) * 100}%`;
         carrilRegla.append(b);
       }
