@@ -7,7 +7,7 @@ import { crearPad, NOTAS } from './pad.js';
 import { leerAls } from './ableton.js';
 import { crearDaw } from './daw.js';
 import { crearMapaMidi } from './mapamidi.js';
-import { crearCompases, crearRueda } from './compases.js';
+import { crearCompases, crearRueda, pegar } from './compases.js';
 import { ESPECTRO, FADERS } from './iconos-movil.js';
 import * as delegacion from './delegado.js';
 import * as difusion from './difusion.js';
@@ -1249,9 +1249,20 @@ function asegurarComienzo(c) {
   return true;
 }
 
-// Imán: una marca cae en la línea de compás más cercana (las rejillas de la onda).
+// Imán: una marca cae en la línea más cercana de la rejilla de la onda (compás, pulso o medio pulso).
+// Pasos que se ven en la onda: los pulsos, y los medios pulsos cuando hay espacio (mismo criterio que al dibujarlos).
+function pasoVisible(r) {
+  const pxPulso = ((huincha.porSeg || 0) * 60) / (r.bpmEn(aqui()) || actual.bpm || 120);
+  return pxPulso >= 36 ? 0.5 : 1;
+}
+// La línea más cercana de la rejilla que se ve: compás, pulso o medio pulso.
+function lineaCercana(t) {
+  const r = rejilla(actual);
+  const barra = r.cercaCompas(t), fina = r.cerca(t, pasoVisible(r));
+  return Math.abs(barra - t) <= Math.abs(fina - t) ? barra : fina;
+}
 function imantar(t) {
-  const ajustada = rejilla(actual).cercaCompas(t);
+  const ajustada = lineaCercana(t);
   return Math.max(0, Math.min(ajustada, Math.max(0, largo() - 0.05)));
 }
 
@@ -2534,8 +2545,8 @@ function dibujar() {
   }
   // Líneas de compás
   const r = rejilla(actual), porCompas = pulsosPorCompas(actual);
-  // Editando compases: también los pulsos y, si hay espacio, los medios pulsos, para poner el cambio justo donde va.
-  const finas = !!compasCues?.activo();
+  // Además de las líneas de compás, los pulsos y, si hay espacio, los medios pulsos.
+  const finas = true;   // los pulsos y medios pulsos se ven siempre, y son los que imantan las marcas
   if (finas) {
     const pxPulso = (porSegundo * 60) / (r.bpmEn(aqui()) || actual.bpm || 120);
     const paso = pxPulso >= 36 ? 0.5 : 1;
@@ -2610,7 +2621,7 @@ function dibujar() {
       t = Math.max(1, Math.min(dur, t + ((ev.clientX - x) / huincha.porSeg) * (fino ? 0.1 : 1)));
       x = ev.clientX;
       asa.classList.toggle('fina', fino);
-      const visto = fino ? t : r.cercaCompas(t);
+      const visto = fino ? t : lineaCercana(t);
       asa.dataset.t = Math.max(1, Math.min(dur, visto));
       asa.firstElementChild.textContent = reloj(Number(asa.dataset.t));
       asa.style.left = `${Math.round(Number(asa.dataset.t) * huincha.porSeg - huincha.x)}px`;
@@ -4429,7 +4440,7 @@ $('#menuImantar').onclick = async () => {
   const usadas = new Set();
   let movidas = 0;
   for (const x of [...c.sections].sort((a, b) => a.t - b.t)) {
-    const t = Math.max(0, r.cercaCompas(x.t));
+    const t = Math.max(0, pegar(r, x.t));   // la línea de compás o, si está lejos de una, el pulso o medio pulso
     const clave = t.toFixed(3);
     if (usadas.has(clave)) { usadas.add(x.t.toFixed(3)); continue; }
     usadas.add(clave);
