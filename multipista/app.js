@@ -1754,7 +1754,7 @@ const cerrarRepertorio = async () => {
   await soltarTonosDeRepertorio();
   if (puesto) {
     // Las que quedaron sin audios ni nada marcado se vuelven a crear al abrirlo otra vez.
-    for (const x of await datos.todas()) if (x.sinAudios && !x.tracks.length && !x.sections.length) await datos.borrar(x.id);
+    for (const x of await datos.todas()) if (x.sinAudios && !x.aMano && !x.tracks.length && !x.sections.length) await datos.borrar(x.id);
     motor.detener();
     motor.reiniciar();
     const todas = await datos.todas();
@@ -3345,6 +3345,7 @@ function tarjetaNube({ titulo, artista, detalle, portada, audio, onclick }) {
     imagen, el('b', { textContent: titulo }), el('span', { textContent: artista }), el('small', { textContent: detalle }));
 }
 const ICONO_BASURA = '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>';
+const ICONO_EDITAR = '<svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
 const ICONO_EQUIPO = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
 // Igual que el ⋯ de «Mis canciones» en Keynonia: un menú con las opciones, solo para administradores.
 function conMenuMia(m) {
@@ -3360,7 +3361,7 @@ function abrirMenuMia(boton, m) {
   if (mismo) return;
   const audio = audioDe(m);
   const local = audio && estaBajada(audio.id) ? audio.id : null;
-  const opciones = [];
+  const opciones = [['Editar', ICONO_EDITAR, () => abrirMia(m)]];
   if (local) opciones.push(['Quitar de este equipo', ICONO_EQUIPO, () => quitarDeEquipo(m, local)]);
   opciones.push(['Eliminar', ICONO_BASURA, () => eliminarMia(m)]);
   const menu = el('div', { className: 'menuMia' });
@@ -3411,9 +3412,33 @@ const tarjetaDeMia = (m, tono) => {
   return tarjetaNube({
     titulo: m.titulo, artista: nombreDe(m), audio, portada: m.portada_url,
     detalle: [tono || m.tono, m.bpm && `${textoBpm(m.bpm)} bpm`, !audio && 'sin audios'].filter(Boolean).join(' · '),
-    onclick: () => (!audio ? aviso(`«${m.titulo}» todavía no tiene audios`, 5000) : estaBajada(audio.id) ? ponerEnSetList(audio.id) : descargar(audio)),
+    onclick: () => abrirMia(m),
   });
 };
+// Tocar una canción de «Mis canciones» la abre, tenga o no audios: sin audios sirve para subirlos, marcar secciones, etc.
+function abrirMia(m) {
+  const audio = audioDe(m);
+  if (!audio) return abrirSinAudios(m);
+  return estaBajada(audio.id) ? ponerEnSetList(audio.id) : descargar(audio);
+}
+async function abrirSinAudios(m) {
+  if (abriendoDeLibreria) return;
+  abriendoDeLibreria = true;
+  abrirPanel(null);
+  try {
+    const formas = [(y) => !!m.origen_cancion_id && y.cancion_id === m.origen_cancion_id, mismaQue(m.titulo, artistaDe(m))];
+    let c = canciones.find((y) => formas.some((f) => f(y))) || (await datos.todas()).find((y) => formas.some((f) => f(y)));
+    if (!c) c = await sinAudios(m, Date.now());
+    if (!canciones.includes(c)) {
+      Object.assign(c, { aMano: true, orden: Date.now() });   // aMano: no se limpia solo al cerrar un repertorio
+      await datos.guardar(c);
+      canciones.push(c);
+    }
+    await elegir(c);
+  } catch (e) {
+    aviso('No se pudo abrir esa canción', 6000);
+  } finally { abriendoDeLibreria = false; }
+}
 const cancionesDe = (r) => [...r.repertorio_canciones].sort((a, b) => a.orden - b.orden).filter((x) => x.mis_canciones);
 
 function pintarLista() {
