@@ -3323,7 +3323,7 @@ let recibidas = [];           // zips que otras personas enviaron a tu Drive (so
 const caratulas = new Map();   // las carátulas del catálogo, pedidas una sola vez
 const descargando = new Set();
 // Quien no tiene organización ni plan: un botón claro hacia los planes de Keynonia (se abre en el navegador).
-const URL_PLANES = 'https://keynonia.com/app.html#planes';
+const URL_PLANES = 'https://www.keynonia.com/#pricing';
 const botonPlan = () => el('button', { className: 'tecla activo', textContent: 'Suscríbete al plan Pro', onclick: () => window.open(URL_PLANES, '_blank', 'noopener') });
 function mensajeNube(texto, boton) {
   const vacio = el('div', { className: 'vacio-nube' }, el('span', { textContent: texto }), ...(boton ? [boton] : []));
