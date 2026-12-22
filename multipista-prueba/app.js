@@ -1905,8 +1905,7 @@ const mismaQue = (titulo, artista) => {
 };
 const artistaDe = (m) => m.artistas?.nombre || m.artista_nombre || '';
 
-const abrirDeKeynonia = (org, r, o = {}) => (o.callado ? abrirDeKeynoniaSinVelo(org, r, o) : conVelo(() => abrirDeKeynoniaSinVelo(org, r, o)));
-async function abrirDeKeynoniaSinVelo(org, r, { elegida, callado } = {}) {
+async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
   if (borrador()) return $('#dSalir').showModal();
   if (abriendoRep) return;
   abriendoRep = true;
