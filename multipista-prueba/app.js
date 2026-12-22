@@ -1853,7 +1853,7 @@ async function soltarTonosDeRepertorio() {
   }
   
 }
-const cerrarRepertorio = async () => {
+const cerrarRepertorioSinVelo = async () => {
   const puesto = !!(repertorio_?.deKeynonia || repertorio_?.id);   // descartar un borrador no saca canciones
   // «n» son las canciones que ya hay: mientras se termina de cerrar (hay esperas), el temporizador no las toma por canciones nuevas
   // ni vuelve a ofrecer crear otro repertorio.
@@ -1878,6 +1878,7 @@ const cerrarRepertorio = async () => {
   await datos.guardarAjuste('repertorio', repertorio_);
   pintarRep();
 };
+const cerrarRepertorio = () => conVelo(cerrarRepertorioSinVelo);
 
 // ---------- Repertorios de Keynonia ----------
 const claveFilas = (filas) => filas.map((f) => `${f.cancion_id}:${f.tono_override || ''}`).join();
@@ -1904,7 +1905,8 @@ const mismaQue = (titulo, artista) => {
 };
 const artistaDe = (m) => m.artistas?.nombre || m.artista_nombre || '';
 
-async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
+const abrirDeKeynonia = (org, r, o = {}) => (o.callado ? abrirDeKeynoniaSinVelo(org, r, o) : conVelo(() => abrirDeKeynoniaSinVelo(org, r, o)));
+async function abrirDeKeynoniaSinVelo(org, r, { elegida, callado } = {}) {
   if (borrador()) return $('#dSalir').showModal();
   if (abriendoRep) return;
   abriendoRep = true;
@@ -3984,6 +3986,10 @@ $('#onda').onclick = (e) => {
   if (editando()) editT = null;               // detenido: canción y edición quedan juntas
 };
 
+// Velo de «cargando»: mientras se cambian las canciones no se ve lo de antes a medio borrar. Si es rápido ni aparece.
+let velos = 0;
+function velo(si) { velos = Math.max(0, velos + (si ? 1 : -1)); $('#velo').classList.toggle('activo', velos > 0); }
+async function conVelo(f) { velo(true); try { return await f(); } finally { velo(false); } }
 const abrirPanel = (id) => document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('activo', p.id === id));
 for (const b of document.querySelectorAll('[data-panel]')) b.onclick = () => abrirPanel(b.dataset.panel);
 for (const b of document.querySelectorAll('.cerrar')) b.onclick = () => (b.closest('dialog') ? b.closest('dialog').close() : abrirPanel(null));
@@ -5107,6 +5113,9 @@ let errorCuadro = 0;
   }
   requestAnimationFrame(animar);
 })();
+// Primero la puerta: sin sesión se pide entrar antes de abrir ninguna canción (salvo al volver de Google, que trae la sesión).
+const volviendoDeGoogle = new URLSearchParams(location.search).has('code') || new URLSearchParams(location.search).has('error_description');
+if (!nube.correo() && !volviendoDeGoogle) pedirEntrada();
 try {
   canciones = await datos.todas();
   const r = await datos.leerAjuste('repertorio').catch(() => null);
@@ -5115,7 +5124,7 @@ try {
 } catch {
   aviso('Este navegador no permite guardar canciones (¿ventana privada?)', 8000);
 }
-if (canciones[0]) await elegir(canciones[0]); else pintarTodo();
+if (canciones[0] && (nube.correo() || volviendoDeGoogle)) await elegir(canciones[0]); else pintarTodo();
 
 // La app abre sin internet y el navegador no borra las canciones para hacer espacio.
 navigator.serviceWorker?.register('sw.js').catch(() => {});
@@ -5137,6 +5146,8 @@ try {
 // Al volver de Google con una cuenta que no puede probar: se recarga y la guardia de arriba muestra el aviso.
 if (esPrueba && nube.correo() && !puedeProbar(nube.correo())) location.reload();
 else pedirEntrada();
+// Todo listo: se retira la pantalla de carga.
+{ const cg = document.getElementById('cargando'); if (cg) { cg.classList.add('sale'); setTimeout(() => cg.remove(), 300); } }
 
 // La cuenta maestra se entera sola cuando alguien sigue trabajando una canción que está por revisar:
 // al abrir el programa y cada pocos minutos (nunca mientras suena música).

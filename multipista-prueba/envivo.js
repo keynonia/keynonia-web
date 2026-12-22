@@ -61,7 +61,7 @@ export function pintarRepertorios(caja, repertorios, opciones) {
         mas.title = 'Opciones';
         mas.setAttribute('aria-label', `Opciones de ${r.titulo}`);
         mas.onclick = (e) => { e.stopPropagation(); opciones.menu(mas, r); };
-        fila = nodo('div', 'kx-fila', item, mas);
+        fila = nodo('div', 'kx-filarep', item, mas);
       }
       if (r.id !== abierto?.id) return fila;
       item.classList.add('puesto');
