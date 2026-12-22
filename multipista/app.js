@@ -2714,7 +2714,7 @@ const NOTA_SIGUIENTE = 120;
 const ES_KEYNONIA = /ke[yi]non[ií]a/i;
 // Además del MIDI, el mismo aviso sale por internet a Keynonia (si hay repertorio de Keynonia,
 // sesión y permiso: administrador o delegado).
-const difundirNota = (nota, en = 0) => difusion.avisar(repertorio_?.id ? repertorio_ : null, nota, en);
+const difundirNota = (nota, en = 0) => difusion.avisar(repertorio_?.id ? repertorio_ : null, nota, en);   // sin repertorio, va por el canal de Mis canciones
 motor.alNotaMidi = (m, nota, en) => { if (ES_KEYNONIA.test(m.name ?? m.nombre ?? '')) difundirNota(nota, en); };
 
 difusion.alInformar((texto) => aviso(texto, 6000));
@@ -2725,7 +2725,6 @@ setInterval(() => {
   if (!c || !motor.midiDe) { sonabaAntes = null; return; }
   if (c !== sonabaAntes) { sonabaAntes = c; difusion.olvidar(); }   // cada vez que parte, se vuelve a decir
   if (!nube.correo()) return difusion.informar('Keynonia: inicia sesión en Cuenta para avisar');
-  if (!repertorio_?.id) return difusion.informar('Keynonia: abre un repertorio de En Vivo para avisar');
   const hay = motor.midiDe(c).some((m) => ES_KEYNONIA.test(m.name ?? m.nombre ?? '') && !m.mute && (m.marcas?.length || m.notas.length));
   if (!hay) difusion.informar(`Keynonia: «${c.titulo}» no tiene secciones enlazadas, no se avisa`);
 }, 1000);
