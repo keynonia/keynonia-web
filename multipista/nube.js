@@ -209,6 +209,33 @@ export async function subir(c, motor, avance) {
   await api('mt_canciones?on_conflict=id', { cuerpo: fila, headers: { prefer: 'resolution=merge-duplicates' } });
 }
 
+// La cuenta maestra trabaja sobre las canciones del catálogo: lo que cambia (marcas, tempo, mezcla, letras…) se guarda
+// en la misma fila, y así lo reciben todas las personas que la descarguen. No toca los audios ni si está aprobada o por revisar.
+const SOLO_AQUI = ['nube', 'porEnviar', 'fichaLista', 'porSincronizar', 'firmaKeynonia', 'firmaSubida', 'firmaCatalogo', 'kids', 'plan', 'arreglo',
+  'respaldoSeguro', 'fueraSetList', 'aMano', 'guardarEn', 'sinAudios', 'derechos', 'revisada', 'enviadoPor', 'desdeRespaldo', 'tracks', 'portada', 'orden'];
+const COLUMNAS_CAT = ['id', 'titulo', 'artista', 'artista_id', 'cancion_id', 'version', 'etiquetas', 'tonalidad', 'bpm', 'compas', 'duracion'];
+export async function actualizarCatalogo(c) {
+  if (await rol() !== 'admin') return false;
+  const [fila] = await api(`mt_canciones?select=datos&id=eq.${c.id}`);
+  if (!fila) return false;   // ya no está en el catálogo
+  const nuevos = {};
+  for (const [k, v] of Object.entries(c)) if (!SOLO_AQUI.includes(k) && !COLUMNAS_CAT.includes(k) && typeof v !== 'function' && !(v instanceof Blob)) nuevos[k] = v;
+  const locales = new Map(c.tracks.map((t) => [t.id, t]));
+  const tracks = (fila.datos.tracks || []).map((t) => {
+    const { blob, clave: _c, bytes: _b, ...local } = locales.get(t.id) || {};
+    return { ...t, ...local, clave: t.clave, bytes: t.bytes };
+  });
+  const cambios = { datos: { ...fila.datos, ...nuevos, tracks } };
+  if (/^[A-G][b#]?m?$/.test(c.tonalidad || '')) cambios.tonalidad = c.tonalidad;
+  if (c.bpm >= 20 && c.bpm <= 400) cambios.bpm = c.bpm;
+  if (Number.isInteger(c.compas) && c.compas >= 2 && c.compas <= 12) cambios.compas = c.compas;
+  if (c.titulo?.trim()) cambios.titulo = c.titulo.trim();
+  if (c.artista?.trim()) cambios.artista = c.artista.trim();
+  if (typeof c.version === 'string') cambios.version = c.version.trim();
+  await api(`mt_canciones?id=eq.${c.id}`, { method: 'PATCH', cuerpo: cambios });
+  return true;
+}
+
 export async function aprobar(id) {
   const [fila] = await api(`mt_canciones?select=datos&id=eq.${id}`);
   const hecho = fila && await api(`mt_canciones?id=eq.${id}&select=id`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { datos: { ...fila.datos, revisada: true } } });

@@ -2131,6 +2131,31 @@ async function subirSola() {
     subiendo = false;
   }
 }
+// Canciones del catálogo que trabaja la cuenta maestra: lo que cambia (marcas, tempo, mezcla…) se guarda en el catálogo,
+// así queda para todas las personas que la descarguen. Se sube al salir de la canción, igual que la ficha.
+let guardandoCatalogo = false;
+async function actualizarDelCatalogo() {
+  if (guardandoCatalogo || !navigator.onLine || !nube.correo() || motor.sonando) return;
+  const firmar = (x) => firmaAudios(x);
+  const nueva = canciones.find((x) => x.nube && !x.firmaCatalogo && x.tracks.length);
+  if (nueva) { nueva.firmaCatalogo = firmar(nueva); await datos.guardar(nueva); return; }   // canciones bajadas antes: desde ahora se vigilan
+  const c = canciones.find((x) => x.nube && x !== actual && x.firmaCatalogo && x.firmaCatalogo !== firmar(x) && (esperar.get(`cat-${x.id}`) || 0) < Date.now());
+  if (!c || document.querySelector('dialog[open]')) return;
+  guardandoCatalogo = true;
+  try {
+    const firma = firmar(c);
+    const hecho = await nube.actualizarCatalogo(c);   // solo la cuenta maestra; las demás cuentas solo se quedan con su copia
+    if (!canciones.includes(c)) return;
+    c.firmaCatalogo = firma;
+    await datos.guardar(c);
+    if (hecho) aviso(`«${c.titulo}»: cambios guardados en el catálogo`, 4000);
+  } catch (e) {
+    esperar.set(`cat-${c.id}`, Date.now() + 300000);
+    aviso(`No se guardaron los cambios de «${c.titulo}» en el catálogo: ${e.message}`, 8000);
+  } finally {
+    guardandoCatalogo = false;
+  }
+}
 addEventListener('beforeunload', (e) => { if (subiendo) e.preventDefault(); });
 
 // Al salir de una canción (cambiar a otra o irse de la ventana) se sube lo que cambió.
@@ -2148,6 +2173,7 @@ setInterval(async () => {
   await ofrecerRepertorio();
   await traerMarcas(canciones.find((c) => c.tracks.length && !c.temporal && !c.cancion_id && !marcasAlDia.has(c.id)));
   subirSola();
+  actualizarDelCatalogo();
 }, 2000);
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden && actual) { await anotar(actual); await subirCambios(actual); }
@@ -3654,6 +3680,7 @@ async function descargar(x, paraAbrir = false) {
       // La línea avanza sin volver a dibujar la lista.
       for (const l of document.querySelectorAll('.enNube .linea')) if (l.dataset.id === String(x.id)) l.style.setProperty('--avance', avances.get(x.id));
     });
+    c.firmaCatalogo = firmaAudios(c);   // lo que venga después de esto, si lo cambia la cuenta maestra, vuelve al catálogo
     await datos.guardar(c);
     bajadas.set(c.id, c);
     aviso(paraAbrir ? `«${c.titulo}» lista para abrir` : `«${c.titulo}» descargada: está en Mis canciones`, 5000);
