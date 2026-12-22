@@ -268,6 +268,21 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     } catch { fallo(); }
   }
 
+  // La cuenta maestra acaba de poner en el catálogo lo último de quien envió la canción: su copia de este equipo lo adopta ya,
+  // para que sus propios cambios guardados antes no lo pisen de vuelta.
+  async function adoptarDelCatalogo(id) {
+    cargarEstado();
+    const c = canciones().find((x) => x.id === id) || (await datos.todas()).find((x) => x.id === id);
+    if (!c || !elegible(c)) return false;
+    const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${id}`);
+    if (!fila) return false;
+    pendientes.delete(id);
+    await aplicar(c, configDeCatalogo(fila));
+    estado[id] = { ...estado[id], hash: huellaDe(c), cat: fila.actualizado };
+    guardarEstado();
+    return true;
+  }
+
   datos.alGuardarCancion(anotar);
   setInterval(subir, 3000);
   setInterval(traer, 45000);
@@ -276,5 +291,5 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
   setTimeout(traer, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer(); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
-  return { traer, subir, pendientes: () => pendientes.size + pendientesB.size };
+  return { traer, subir, adoptarDelCatalogo, pendientes: () => pendientes.size + pendientesB.size };
 }

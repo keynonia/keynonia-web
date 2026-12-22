@@ -2154,7 +2154,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 // El proyecto de cada canción descargada (secciones, mezcla, tono, MIDI, cortes…) se guarda solo en la nube:
 // la cuenta maestra en el catálogo, las demás en el proyecto de su organización. Nunca sube audio.
-crearProyectos({ nube, datos, canciones: () => canciones, org: () => leerOrg(),
+const proyectos = crearProyectos({ nube, datos, canciones: () => canciones, org: () => leerOrg(),
   ocupada: (c) => c === actual || (motor.sonando && motor.cancion === c), avisar: (t) => aviso(t, 5000) });
 datos.leerAjuste('repertorio').then((r) => {
   repertorio_ = r || null;
@@ -3332,6 +3332,7 @@ async function pintarCatalogo() {
       nube.borradoresDe(porRevisar).then((bs) => {
         for (const x of catalogo) {
           const b = bs.find((y) => y.id === x.id);
+          x.hayBorrador = !!b;
           x.hayNuevo = !!b && (!x.sync || new Date(b.actualizado) > new Date(x.sync));
         }
         if (turno === pedido) pintarLista();
@@ -3575,11 +3576,13 @@ function pintarLista() {
         audio: x, onclick: () => (trabajaConCatalogo ? abrirDelCatalogo(x) : estaBajada(x.id) ? aviso(`«${x.titulo}» ya está en Mis canciones`, 4000) : descargar(x)),
       });
       if (x.revisada !== 'false') return tarjeta;
-      return el('div', { className: 'porRevisar' }, tarjeta, ...(x.hayNuevo ? [el('button', { className: 'tecla nuevoBorrador', textContent: 'Quien la envió la modificó: traer lo último',
+      return el('div', { className: 'porRevisar' }, tarjeta, ...(x.hayBorrador ? [el('button', { className: 'tecla nuevoBorrador', textContent: x.hayNuevo ? 'Quien la envió la modificó: traer lo último' : 'Traer de nuevo lo último de quien la envió',
           onclick: async () => {
             if (!confirm(`¿Traer lo último que guardó ${x.enviado || 'quien la envió'} de «${x.titulo}»?\n\nLas marcas, el tempo y la mezcla pasan a ser los suyos. Si ya cambiaste algo tú, se reemplaza. Los audios no cambian.`)) return;
             try {
               x.sync = await nube.traerBorrador(x.id);
+              await proyectos.adoptarDelCatalogo(x.id).catch(() => {});
+              if (actual?.id === x.id) pintarTodo();
               x.hayNuevo = false;
               pintarLista();
               aviso(`«${x.titulo}» ya tiene lo último de quien la envió`, 5000);
