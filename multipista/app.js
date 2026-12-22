@@ -3747,7 +3747,73 @@ function abrirFichaNube(modo) {
   $('#copiaEstado').textContent = '';
   $('#dAjustes').close();
   $('#dGuardarNube').showModal();
+  prepararSugerencias().catch(() => {});
 }
+// Sugerencias al poner nombre: lo que Keynonia ya tiene (carátula, artista…) y lo que ya existe en Multipista.
+let catalogoFicha = [];
+async function prepararSugerencias() {
+  $('#sugerenciasK').hidden = $('#avisoMP').hidden = true;
+  $('#nVersion').setCustomValidity('');
+  $('#nVersion').classList.remove('choca');
+  catalogoFicha = [];
+  if (!nube.correo() || !navigator.onLine) return;
+  const [k, cat] = await Promise.all([keynonia.canciones().catch(() => []), nube.catalogo().catch(() => [])]);
+  deKeynonia = k;
+  catalogoFicha = cat.filter((x) => x.revisada !== 'false');
+  repintarSugerencias();
+}
+const repoblarFicha = () => {
+  portadaNueva = actual.portada || null;
+  $('#nTitulo').value = actual.titulo || '';
+  $('#nArtista').value = actual.artista || '';
+  $('#nTonalidad').value = actual.tonalidad || '';
+  $('#nBpm').value = actual.bpm ? textoBpm(actual.bpm) : '';
+  ponerCompas('#nCompas', actual);
+  pintarFichaPortada();
+};
+// Ya hay en Multipista una canción con el mismo título, artista y versión: la base no lo deja repetir.
+const existentesEnMultipista = () => {
+  const t = plano($('#nTitulo').value.trim()), a = plano($('#nArtista').value.trim());
+  if (!t) return [];
+  return catalogoFicha.filter((x) => x.id !== actual?.id && ((actual?.cancion_id && x.cancion_id === actual.cancion_id) || (plano(x.titulo) === t && (!a || plano(x.artista) === a))));
+};
+const versionChoca = () => {
+  const v = plano($('#nVersion').value.trim());
+  return existentesEnMultipista().some((x) => plano(x.version || '') === v);
+};
+function repintarSugerencias() {
+  if (!actual) return;
+  // Keynonia
+  const dato = { titulo: $('#nTitulo').value.trim(), artista: $('#nArtista').value.trim() };
+  const enlazada = actual.cancion_id && deKeynonia.find((x) => x.id === actual.cancion_id);
+  let lista = dato.titulo.length > 2 ? keynonia.parecidas(deKeynonia, dato) : [];
+  if (enlazada && !lista.includes(enlazada)) lista.unshift(enlazada);
+  lista = lista.slice(0, 4);
+  $('#sugerenciasK').hidden = !lista.length;
+  $('#sugK').replaceChildren(...lista.map((x) => {
+    const portada = el('img', { alt: '', loading: 'lazy' });
+    if (x.portada_url) portada.src = x.portada_url;
+    return el('button', { type: 'button', className: `tecla${actual.cancion_id === x.id ? ' elegida' : ''}`, title: 'Usar los datos de Keynonia',
+      onclick: async () => { try { await vincular(actual, x); } finally { repoblarFicha(); repintarSugerencias(); } } },
+      portada, el('div', {}, el('b', { textContent: x.titulo }),
+        el('span', { textContent: [x.artista, actual.cancion_id === x.id && '✓ enlazada'].filter(Boolean).join(' · ') })));
+  }));
+  // Multipista
+  const iguales = existentesEnMultipista().slice(0, 3);
+  $('#avisoMP').hidden = !iguales.length;
+  $('#existeMP').replaceChildren(...iguales.map((x) => el('button', { type: 'button', className: 'tecla sinFoto', title: 'Usar la que ya existe',
+      onclick: async () => { $('#dGuardarNube').close(); await descargar(x, true); await ponerEnSetList(x.id); aviso(`Usando la de Multipista. Tu versión sigue en el Set List`, 6000); } },
+    el('div', {}, el('b', { textContent: x.titulo }), el('span', { textContent: [x.artista, x.version && `versión: ${x.version}`].filter(Boolean).join(' · ') }), el('span', { className: 'usarEsta', textContent: 'Tocar para usar esta' })))));
+  const choca = versionChoca();
+  $('#nVersion').classList.toggle('choca', choca);
+  $('#nVersion').setCustomValidity(choca ? 'Ya existe con ese nombre: agrega un distintivo en Versión' : '');
+  const p = $('#pistaVersion');
+  p.classList.toggle('malo', choca);
+  p.textContent = iguales.length
+    ? (choca ? 'Para hacer tu propia versión, agrégale un distintivo en «Versión» (por ejemplo «corta», «acústica» o «mi versión»).' : 'Tu versión se guarda aparte, con su propio distintivo.')
+    : '';
+}
+for (const id of ['#nTitulo', '#nArtista', '#nVersion']) $(id).addEventListener('input', () => { if (!$('#dGuardarNube').open) return; repintarSugerencias(); });
 $('#guardarNube').onclick = () => abrirFichaNube('catalogo');
 $('#abrirNubes').onclick = () => abrirFichaNube('nube');
 // Pasa lo escrito en la ficha a la canción y lo guarda en este equipo.

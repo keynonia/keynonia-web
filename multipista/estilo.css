@@ -1308,3 +1308,18 @@ input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
 .qBotones .peligro { background: #5c1d17; color: #fff; border-color: #E74C3C88; }
 
 .porRevisar .nuevoBorrador { padding: 8px; font-size: .8rem; background: #f2b84b22; border-color: #f2b84b66; }
+
+/* Ficha: sugerencias de Keynonia y aviso de lo que ya existe en Multipista */
+#fichaNube .sugerencias { grid-column: 1 / -1; display: grid; gap: 6px; }
+#fichaNube .sugerencias h4 { margin: 0; font-size: .85rem; opacity: .8; }
+.sugK { display: flex; flex-wrap: wrap; gap: 8px; }
+.sugK button { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; text-align: left; padding: 6px 10px 6px 6px; max-width: 100%; min-width: 0; }
+.sugK button img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: #2a2a2a; }
+.sugK button b, .sugK button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.sugK button span { opacity: .7; font-size: .72rem; }
+.sugK button.elegida { outline: 2px solid #f2b84b; }
+.avisoMP { border: 1px solid #f2b84b66; background: #f2b84b14; border-radius: 10px; padding: 8px 10px; }
+.avisoMP .mini.malo { color: #ff9a8a; }
+#nVersion.choca { outline: 2px solid #ff9a8a; }
+.sugK button.sinFoto { grid-template-columns: 1fr; }
+.sugK button .usarEsta { color: #f2b84b; opacity: 1; }

@@ -488,6 +488,15 @@
 <dialog id="dGuardarNube" data-modo="catalogo">
   <button class="cerrar" aria-label="Cerrar">✕</button>
   <form id="fichaNube" method="dialog">
+    <section id="sugerenciasK" class="sugerencias" hidden>
+      <h4>¿Ya está en Keynonia?</h4>
+      <div id="sugK" class="sugK"></div>
+    </section>
+    <section id="avisoMP" class="sugerencias avisoMP" hidden>
+      <h4>Ya está en Multipista</h4>
+      <div id="existeMP" class="sugK"></div>
+      <p id="pistaVersion" class="mini"></p>
+    </section>
     <label id="elegirPortada" class="tecla" title="Carátula">
       <span>+ Carátula</span>
       <input id="nPortada" type="file" accept="image/*" hidden>
@@ -674,8 +683,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=216","./alturas.js":"./alturas.js?v=216","./app.js":"./app.js?v=216","./asio.js":"./asio.js?v=216","./autodatos.js":"./autodatos.js?v=216","./automatizacion.js":"./automatizacion.js?v=216","./autovalor.js":"./autovalor.js?v=216","./caja.js":"./caja.js?v=216","./candado.js":"./candado.js?v=216","./colores.js":"./colores.js?v=216","./compases.js":"./compases.js?v=216","./comprimir.js":"./comprimir.js?v=216","./controlador.js":"./controlador.js?v=216","./copia.js":"./copia.js?v=216","./datos.js":"./datos.js?v=216","./daw.js":"./daw.js?v=216","./dawauto.js":"./dawauto.js?v=216","./delegado.js":"./delegado.js?v=216","./difusion.js":"./difusion.js?v=216","./engine.js":"./engine.js?v=216","./envivo.js":"./envivo.js?v=216","./escala.js":"./escala.js?v=216","./estirar-tempo.js":"./estirar-tempo.js?v=216","./estructura.js":"./estructura.js?v=216","./grupos.js":"./grupos.js?v=216","./guia.js":"./guia.js?v=216","./historial.js":"./historial.js?v=216","./iconos-movil.js":"./iconos-movil.js?v=216","./keynonia.js":"./keynonia.js?v=216","./listo.js":"./listo.js?v=216","./mapamidi.js":"./mapamidi.js?v=216","./midi.js":"./midi.js?v=216","./midiarchivos.js":"./midiarchivos.js?v=216","./nube.js":"./nube.js?v=216","./nube/ficha.js":"./nube/ficha.js?v=216","./nube/recibir.js":"./nube/recibir.js?v=216","./nubepropia.js":"./nubepropia.js?v=216","./pad.js":"./pad.js?v=216","./platillo.js":"./platillo.js?v=216","./proyectos.js":"./proyectos.js?v=216","./puente.js":"./puente.js?v=216","./registro.js":"./registro.js?v=216","./repertorio.js":"./repertorio.js?v=216","./salidas.js":"./salidas.js?v=216","./seleccion.js":"./seleccion.js?v=216","./tempo.js":"./tempo.js?v=216","./tempomapa.js":"./tempomapa.js?v=216","./tempoprep.js":"./tempoprep.js?v=216","./tonalidad.js":"./tonalidad.js?v=216","./tono.js":"./tono.js?v=216","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=216","./voz.js":"./voz.js?v=216","./voztempo.js":"./voztempo.js?v=216","./zip.js":"./zip.js?v=216"}}</script>
-<script type="module" src="./app.js?v=216"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=219","./alturas.js":"./alturas.js?v=219","./app.js":"./app.js?v=219","./asio.js":"./asio.js?v=219","./autodatos.js":"./autodatos.js?v=219","./automatizacion.js":"./automatizacion.js?v=219","./autovalor.js":"./autovalor.js?v=219","./caja.js":"./caja.js?v=219","./candado.js":"./candado.js?v=219","./colores.js":"./colores.js?v=219","./compases.js":"./compases.js?v=219","./comprimir.js":"./comprimir.js?v=219","./controlador.js":"./controlador.js?v=219","./copia.js":"./copia.js?v=219","./datos.js":"./datos.js?v=219","./daw.js":"./daw.js?v=219","./dawauto.js":"./dawauto.js?v=219","./delegado.js":"./delegado.js?v=219","./difusion.js":"./difusion.js?v=219","./engine.js":"./engine.js?v=219","./envivo.js":"./envivo.js?v=219","./escala.js":"./escala.js?v=219","./estirar-tempo.js":"./estirar-tempo.js?v=219","./estructura.js":"./estructura.js?v=219","./grupos.js":"./grupos.js?v=219","./guia.js":"./guia.js?v=219","./historial.js":"./historial.js?v=219","./iconos-movil.js":"./iconos-movil.js?v=219","./keynonia.js":"./keynonia.js?v=219","./listo.js":"./listo.js?v=219","./mapamidi.js":"./mapamidi.js?v=219","./midi.js":"./midi.js?v=219","./midiarchivos.js":"./midiarchivos.js?v=219","./nube.js":"./nube.js?v=219","./nube/ficha.js":"./nube/ficha.js?v=219","./nube/recibir.js":"./nube/recibir.js?v=219","./nubepropia.js":"./nubepropia.js?v=219","./pad.js":"./pad.js?v=219","./platillo.js":"./platillo.js?v=219","./proyectos.js":"./proyectos.js?v=219","./puente.js":"./puente.js?v=219","./registro.js":"./registro.js?v=219","./repertorio.js":"./repertorio.js?v=219","./salidas.js":"./salidas.js?v=219","./seleccion.js":"./seleccion.js?v=219","./tempo.js":"./tempo.js?v=219","./tempomapa.js":"./tempomapa.js?v=219","./tempoprep.js":"./tempoprep.js?v=219","./tonalidad.js":"./tonalidad.js?v=219","./tono.js":"./tono.js?v=219","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=219","./voz.js":"./voz.js?v=219","./voztempo.js":"./voztempo.js?v=219","./zip.js":"./zip.js?v=219"}}</script>
+<script type="module" src="./app.js?v=219"></script>
 <!-- VERSION:fin -->
 </body>
 </html>
