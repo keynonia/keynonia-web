@@ -121,7 +121,7 @@ export async function subirPortada(imagen) {
 }
 
 export const rol = () => api('rpc/mt_rol', { cuerpo: {} });
-export const catalogo = () => api('mt_canciones?select=id,titulo,artista,version,tonalidad,bpm,compas,duracion,portada_key,cancion_id,revisada:datos->>revisada,enviado:datos->>enviadoPor&order=artista,titulo');
+export const catalogo = () => api('mt_canciones?select=id,titulo,artista,version,tonalidad,bpm,compas,duracion,portada_key,cancion_id,revisada:datos->>revisada,enviado:datos->>enviadoPor,respaldo:datos->>desdeRespaldo,sync:datos->>borradorDe&order=artista,titulo');
 // Lo de cada organización en Keynonia (solo se lee).
 // Solo las organizaciones donde esta cuenta es miembro. (La base también deja ver las que uno creó y ya no
 // integra: con esas se veía una organización que no correspondía a la cuenta.)
@@ -209,31 +209,44 @@ export async function subir(c, motor, avance) {
   await api('mt_canciones?on_conflict=id', { cuerpo: fila, headers: { prefer: 'resolution=merge-duplicates' } });
 }
 
-// La cuenta maestra trabaja sobre las canciones del catálogo: lo que cambia (marcas, tempo, mezcla, letras…) se guarda
-// en la misma fila, y así lo reciben todas las personas que la descarguen. No toca los audios ni si está aprobada o por revisar.
-const SOLO_AQUI = ['nube', 'porEnviar', 'fichaLista', 'porSincronizar', 'firmaKeynonia', 'firmaSubida', 'firmaCatalogo', 'kids', 'plan', 'arreglo',
-  'respaldoSeguro', 'fueraSetList', 'aMano', 'guardarEn', 'sinAudios', 'derechos', 'revisada', 'enviadoPor', 'desdeRespaldo', 'tracks', 'portada', 'orden'];
-const COLUMNAS_CAT = ['id', 'titulo', 'artista', 'artista_id', 'cancion_id', 'version', 'etiquetas', 'tonalidad', 'bpm', 'compas', 'duracion'];
-export async function actualizarCatalogo(c) {
-  if (await rol() !== 'admin') return false;
-  const [fila] = await api(`mt_canciones?select=datos&id=eq.${c.id}`);
-  if (!fila) return false;   // ya no está en el catálogo
-  const nuevos = {};
-  for (const [k, v] of Object.entries(c)) if (!SOLO_AQUI.includes(k) && !COLUMNAS_CAT.includes(k) && typeof v !== 'function' && !(v instanceof Blob)) nuevos[k] = v;
-  const locales = new Map(c.tracks.map((t) => [t.id, t]));
-  const tracks = (fila.datos.tracks || []).map((t) => {
-    const { blob, clave: _c, bytes: _b, ...local } = locales.get(t.id) || {};
-    return { ...t, ...local, clave: t.clave, bytes: t.bytes };
+// ---------- Borradores de quien envía una canción ----------
+// Lo último que esa persona guardó de su canción (marcas, tempo, mezcla…; sin audio). La cuenta maestra los ve todos.
+export const borradorDe = async (id) => (await api(`mt_borradores?select=titulo,artista,datos,actualizado&id=eq.${id}&order=actualizado.desc&limit=1`))[0] || null;
+export const borradoresDe = async (ids) => (ids.length ? api(`mt_borradores?select=id,actualizado&id=in.(${ids.join(',')})`) : []);
+
+// Pone lo último del borrador sobre una fila del catálogo: marcas, tempo, mezcla… Los audios, quién la envió y si está
+// aprobada no se tocan. Las pistas solo reciben sus datos (canal, nombre…): una pista nueva que no está en el respaldo no se inventa.
+const LOCALES_BORRADOR = ['id', 'orden', 'portada', 'tracks', 'aMano', 'sinAudios', 'temporal', 'nube', 'porEnviar', 'fichaLista', 'porSincronizar', 'firmaKeynonia',
+  'firmaSubida', 'kids', 'plan', 'arreglo', 'keynonia', 'marcasDe', 'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
+  'derechos', 'duracion', 'artista_id', 'cancion_id', 'etiquetas', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo'];
+export function aplicarBorrador(fila, borrador) {
+  const cfg = borrador.datos || {};
+  const cols = {};
+  if (/^[A-G][b#]?m?$/.test(cfg.tonalidad || '')) cols.tonalidad = cfg.tonalidad;
+  if (cfg.bpm >= 20 && cfg.bpm <= 400) cols.bpm = Number(cfg.bpm);
+  if (Number.isInteger(cfg.compas) && cfg.compas >= 2 && cfg.compas <= 12) cols.compas = cfg.compas;
+  if (typeof cfg.version === 'string') cols.version = cfg.version.trim().slice(0, 80);
+  const datos = { ...fila.datos };
+  for (const [k, v] of Object.entries(cfg)) if (!LOCALES_BORRADOR.includes(k) && !['titulo', 'artista', 'version', 'tonalidad', 'bpm', 'compas'].includes(k)) datos[k] = v;
+  const porId = new Map((cfg.tracks || []).map((t) => [t.id, t]));
+  datos.tracks = (fila.datos.tracks || []).map((t) => {
+    const { id: _i, clave: _c, bytes: _b, blob: _bl, ...nuevo } = porId.get(t.id) || {};
+    return { ...t, ...nuevo, id: t.id, clave: t.clave, bytes: t.bytes };
   });
-  const cambios = { datos: { ...fila.datos, ...nuevos, tracks } };
-  if (/^[A-G][b#]?m?$/.test(c.tonalidad || '')) cambios.tonalidad = c.tonalidad;
-  if (c.bpm >= 20 && c.bpm <= 400) cambios.bpm = c.bpm;
-  if (Number.isInteger(c.compas) && c.compas >= 2 && c.compas <= 12) cambios.compas = c.compas;
-  if (c.titulo?.trim()) cambios.titulo = c.titulo.trim();
-  if (c.artista?.trim()) cambios.artista = c.artista.trim();
-  if (typeof c.version === 'string') cambios.version = c.version.trim();
-  await api(`mt_canciones?id=eq.${c.id}`, { method: 'PATCH', cuerpo: cambios });
-  return true;
+  datos.borradorDe = borrador.actualizado;
+  return { ...cols, datos };
+}
+
+// La cuenta maestra pide lo último que guardó quien envió la canción, mientras sigue por revisar.
+export async function traerBorrador(id) {
+  if (await rol() !== 'admin') throw new Error('Solo la cuenta maestra puede hacerlo');
+  const [fila] = await api(`mt_canciones?select=datos&id=eq.${id}`);
+  if (!fila) throw new Error('Esa canción ya no está en el catálogo');
+  if (String(fila.datos.revisada) !== 'false') throw new Error('Esa canción ya está autorizada');
+  const borrador = await borradorDe(id);
+  if (!borrador) throw new Error('Quien la envió todavía no guardó cambios');
+  await api(`mt_canciones?id=eq.${id}`, { method: 'PATCH', cuerpo: aplicarBorrador(fila, borrador) });
+  return borrador.actualizado;
 }
 
 export async function aprobar(id) {
@@ -286,6 +299,14 @@ export async function recibir(item, avance) {
   // Lo que otra persona guardó «en la nube» trae su ficha; el respaldo automático trae el proyecto completo.
   const esRespaldo = !entradas.some((e) => e.nombre === 'ficha.json') && entradas.some((e) => e.nombre === 'proyecto.json');
   const { fila, archivos } = esRespaldo ? await armarDesdeRespaldo(entradas, item.de, { portadaDe: portadaDeKeynonia }) : await armarDesdeZip(entradas, item.de);
+  if (esRespaldo) {
+    // Los audios son los del respaldo, pero las marcas y la mezcla son lo último que esa persona guardó (si lo hay).
+    const borrador = await borradorDe(fila.id).catch(() => null);
+    if (borrador) {
+      const { datos, ...cols } = aplicarBorrador(fila, borrador);
+      Object.assign(fila, cols, { datos: { ...fila.datos, ...datos } });
+    }
+  }
 
   const lista = await catalogo();
   const clave = plano(`${fila.titulo}|${fila.artista}|${fila.version}`);

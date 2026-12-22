@@ -302,7 +302,7 @@ function vecina(d) {
 // ---------- Derechos y respaldo ----------
 // Antes de cargar cualquier audio, la persona declara que tiene derecho y acepta la copia de respaldo en Keynonia.
 // Sin aceptar no se carga nada. La declaración queda en la canción y viaja dentro de su respaldo.
-const TEXTO_DERECHOS = 'Declaro tener derecho sobre los audios que subo y acepto que se suba una copia a la base de respaldo de Keynonia.';
+const TEXTO_DERECHOS = 'Declaro tener derecho sobre los audios que subo y acepto que se suba una copia a la base de respaldo de Keynonia, junto con los datos de mi proyecto (marcas, tempo y mezcla).';
 let aceptacion = null;
 function pedirDerechos() {
   const d = $('#dDerechos'), ok = $('#derechosOk'), si = $('#derechosSi');
@@ -2131,31 +2131,6 @@ async function subirSola() {
     subiendo = false;
   }
 }
-// Canciones del catálogo que trabaja la cuenta maestra: lo que cambia (marcas, tempo, mezcla…) se guarda en el catálogo,
-// así queda para todas las personas que la descarguen. Se sube al salir de la canción, igual que la ficha.
-let guardandoCatalogo = false;
-async function actualizarDelCatalogo() {
-  if (guardandoCatalogo || !navigator.onLine || !nube.correo() || motor.sonando) return;
-  const firmar = (x) => firmaAudios(x);
-  const nueva = canciones.find((x) => x.nube && !x.firmaCatalogo && x.tracks.length);
-  if (nueva) { nueva.firmaCatalogo = firmar(nueva); await datos.guardar(nueva); return; }   // canciones bajadas antes: desde ahora se vigilan
-  const c = canciones.find((x) => x.nube && x !== actual && x.firmaCatalogo && x.firmaCatalogo !== firmar(x) && (esperar.get(`cat-${x.id}`) || 0) < Date.now());
-  if (!c || document.querySelector('dialog[open]')) return;
-  guardandoCatalogo = true;
-  try {
-    const firma = firmar(c);
-    const hecho = await nube.actualizarCatalogo(c);   // solo la cuenta maestra; las demás cuentas solo se quedan con su copia
-    if (!canciones.includes(c)) return;
-    c.firmaCatalogo = firma;
-    await datos.guardar(c);
-    if (hecho) aviso(`«${c.titulo}»: cambios guardados en el catálogo`, 4000);
-  } catch (e) {
-    esperar.set(`cat-${c.id}`, Date.now() + 300000);
-    aviso(`No se guardaron los cambios de «${c.titulo}» en el catálogo: ${e.message}`, 8000);
-  } finally {
-    guardandoCatalogo = false;
-  }
-}
 addEventListener('beforeunload', (e) => { if (subiendo) e.preventDefault(); });
 
 // Al salir de una canción (cambiar a otra o irse de la ventana) se sube lo que cambió.
@@ -2173,7 +2148,6 @@ setInterval(async () => {
   await ofrecerRepertorio();
   await traerMarcas(canciones.find((c) => c.tracks.length && !c.temporal && !c.cancion_id && !marcasAlDia.has(c.id)));
   subirSola();
-  actualizarDelCatalogo();
 }, 2000);
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden && actual) { await anotar(actual); await subirCambios(actual); }
@@ -3352,6 +3326,17 @@ async function pintarCatalogo() {
     enCatalogo = catalogo;
     deMiOrg = lista;
     pintarLista();
+    // Canciones por revisar que vienen de un respaldo: ¿quien las envió siguió trabajándolas después?
+    if (rol === 'admin') {
+      const porRevisar = catalogo.filter((x) => x.revisada === 'false' && x.respaldo).map((x) => x.id);
+      nube.borradoresDe(porRevisar).then((bs) => {
+        for (const x of catalogo) {
+          const b = bs.find((y) => y.id === x.id);
+          x.hayNuevo = !!b && (!x.sync || new Date(b.actualizado) > new Date(x.sync));
+        }
+        if (turno === pedido) pintarLista();
+      }).catch(() => { /* sin borradores: no hay aviso */ });
+    }
     recibidas = [];
     if (rol === 'admin' && pestana === 'catalogo') {
       nube.pendientesDrive().then((l) => { recibidas = l; if (turno === pedido) pintarLista(); }).catch(() => { /* sin Drive: no hay bandeja */ });
@@ -3590,7 +3575,17 @@ function pintarLista() {
         audio: x, onclick: () => (trabajaConCatalogo ? abrirDelCatalogo(x) : estaBajada(x.id) ? aviso(`«${x.titulo}» ya está en Mis canciones`, 4000) : descargar(x)),
       });
       if (x.revisada !== 'false') return tarjeta;
-      return el('div', { className: 'porRevisar' }, tarjeta, el('small', { className: 'dicRevisar', textContent: 'Tócala: se abre en el Set List para revisar audios y marcas antes de decidir' }), el('div', { className: 'revisar' },
+      return el('div', { className: 'porRevisar' }, tarjeta, ...(x.hayNuevo ? [el('button', { className: 'tecla nuevoBorrador', textContent: 'Quien la envió la modificó: traer lo último',
+          onclick: async () => {
+            if (!confirm(`¿Traer lo último que guardó ${x.enviado || 'quien la envió'} de «${x.titulo}»?\n\nLas marcas, el tempo y la mezcla pasan a ser los suyos. Si ya cambiaste algo tú, se reemplaza. Los audios no cambian.`)) return;
+            try {
+              x.sync = await nube.traerBorrador(x.id);
+              x.hayNuevo = false;
+              pintarLista();
+              aviso(`«${x.titulo}» ya tiene lo último de quien la envió`, 5000);
+            } catch (e) { aviso(e.message, 6000); }
+          } })] : []),
+        el('small', { className: 'dicRevisar', textContent: 'Tócala: se abre en el Set List para revisar audios y marcas antes de decidir' }), el('div', { className: 'revisar' },
         el('button', { className: 'tecla activo', textContent: 'Autorizar',
           onclick: async () => {
             if (!confirm(`¿Autorizar «${x.titulo}»?\n\nQueda en el catálogo y cualquier persona podrá descargarla.`)) return;
@@ -3680,7 +3675,6 @@ async function descargar(x, paraAbrir = false) {
       // La línea avanza sin volver a dibujar la lista.
       for (const l of document.querySelectorAll('.enNube .linea')) if (l.dataset.id === String(x.id)) l.style.setProperty('--avance', avances.get(x.id));
     });
-    c.firmaCatalogo = firmaAudios(c);   // lo que venga después de esto, si lo cambia la cuenta maestra, vuelve al catálogo
     await datos.guardar(c);
     bajadas.set(c.id, c);
     aviso(paraAbrir ? `«${c.titulo}» lista para abrir` : `«${c.titulo}» descargada: está en Mis canciones`, 5000);

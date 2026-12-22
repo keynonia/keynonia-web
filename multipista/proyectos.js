@@ -27,6 +27,13 @@ function huella(texto) {
   for (let i = 0; i < texto.length; i++) h = Math.imul(h ^ texto.charCodeAt(i), 16777619);
   return `${texto.length}:${(h >>> 0).toString(36)}`;
 }
+// Borrador: la misma configuración, sin lo que solo vale en este equipo.
+const SOLO_EQUIPO = ['respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo', 'derechos'];
+export function configBorrador(c) {
+  const r = configDe(c);
+  for (const k of SOLO_EQUIPO) delete r[k];
+  return r;
+}
 export const huellaDe = (c) => huella(JSON.stringify(configDe(c)));
 
 // Pone la configuración recibida sobre la canción del equipo. Los audios no se tocan.
@@ -70,6 +77,11 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
   let rolCache = null, orgsCache = null;
 
   const elegible = (c) => (c.nube || c.firmaSubida) && !c.temporal && c.tracks?.length;
+  // Canción propia de una persona (no está en el catálogo) que ya aceptó la declaración de derechos: su configuración
+  // (marcas, tempo, mezcla…; nunca audio) queda como borrador en su cuenta, para que la cuenta maestra vea lo último al revisarla.
+  const propia = (c) => !elegible(c) && !c.temporal && c.tracks?.length && c.derechos?.en;
+  const hashB = (c) => huella(JSON.stringify(configBorrador(c)));
+  const pendientesB = new Map();
   const listo = () => navigator.onLine && nube.correo() && Date.now() >= espera.hasta;
   const fallo = () => { espera.hasta = Date.now() + espera.paso; espera.paso = Math.min(espera.paso * 2, 600000); };
   const bien = () => { espera.hasta = 0; espera.paso = 15000; };
@@ -86,6 +98,12 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
 
   // Se llama cada vez que se guarda una canción.
   function anotar(c) {
+    if (nube.correo() && propia(c)) {
+      cargarEstado();
+      const k = `b:${c.id}`;
+      if (estado[k]?.hash !== hashB(c)) pendientesB.set(c.id, { t: Date.now(), c }); else pendientesB.delete(c.id);
+      return;
+    }
     if (!nube.correo() || !elegible(c) || aplicando.has(c.id)) return;
     cargarEstado();
     const hash = huellaDe(c);
@@ -137,7 +155,35 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
     return { visto: hecha?.actualizado };
   }
 
+  async function subirBorrador(c) {
+    const cfg = configBorrador(c);
+    if (JSON.stringify(cfg).length > MAX_BYTES) throw new Error('El proyecto es demasiado grande');
+    await nube.api('mt_borradores?on_conflict=user_id,id', {
+      cuerpo: { id: c.id, titulo: String(c.titulo || '').slice(0, 200), artista: String(c.artista || '').slice(0, 200), datos: cfg },
+      headers: { prefer: 'resolution=merge-duplicates,return=minimal' },
+    });
+  }
+
+  async function subirBorradores() {
+    for (const [id, { t, c }] of [...pendientesB]) {
+      if (Date.now() - t < 2500) continue;          // todavía lo está tocando
+      const hash = hashB(c);
+      try {
+        await subirBorrador(c);
+        pendientesB.delete(id);
+        estado[`b:${id}`] = { hash };
+        guardarEstado();
+        bien();
+      } catch (e) {
+        if (e.estado >= 400 && e.estado < 500) pendientesB.delete(id);
+        fallo();
+        return;
+      }
+    }
+  }
+
   async function subir() {
+    if (pendientesB.size && listo()) { cargarEstado(); await subirBorradores(); }
     if (!pendientes.size || !listo()) return;
     cargarEstado();
     const admin = (await rol()) === 'admin';
@@ -210,5 +256,5 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada }) {
   setTimeout(traer, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer(); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
-  return { traer, subir, pendientes: () => pendientes.size };
+  return { traer, subir, pendientes: () => pendientes.size + pendientesB.size };
 }
