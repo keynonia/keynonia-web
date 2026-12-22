@@ -3277,6 +3277,8 @@ let bajadas = new Map();   // lo descargado del catálogo que está guardado en 
 let enEquipo = [];         // canciones con audios guardadas en este equipo, estén o no en el catálogo (para pintar «Mis canciones»)
 let conAcceso = false;     // la cuenta puede usar multitracks
 const avances = new Map(); // cuánto va de cada descarga, de 0 a 1
+// La cuenta maestra trabaja con el catálogo: sus canciones son las del catálogo, no las de «Mis canciones».
+let trabajaConCatalogo = false;
 const estaBajada = (id) => bajadas.has(id) || canciones.some((y) => y.id === id && y.tracks.length);
 let repertorio = null;     // el que está abierto
 let equipo = [];           // los miembros, para saber quién canta
@@ -3304,6 +3306,7 @@ async function pintarCatalogo() {
     // Los repertorios de Keynonia son de cada organización y se ven siempre; el catálogo de multitracks pide activación.
     const rol = await nube.rol();
     conAcceso = !!rol;
+    trabajaConCatalogo = rol === 'admin';
     if (!rol && pestana === 'catalogo') return mensajeNube('Tu cuenta todavía no tiene acceso a Multipista');
     const catalogo = (await nube.catalogo()).filter((x) => rol === 'admin' || x.revisada !== 'false');
     let lista = [];
@@ -3558,10 +3561,10 @@ function pintarLista() {
     return poner([...banda, ...lista.map((x) => {
       const tarjeta = tarjetaNube({
         titulo: x.titulo, artista: [x.artista, x.version, x.revisada === 'false' && x.enviado && `de ${x.enviado}`].filter(Boolean).join(' · '), detalle: `${x.tonalidad} · ${textoBpm(x.bpm)} bpm`,
-        audio: x, onclick: () => (estaBajada(x.id) ? aviso(`«${x.titulo}» ya está en Mis canciones`, 4000) : descargar(x)),
+        audio: x, onclick: () => (trabajaConCatalogo ? abrirDelCatalogo(x) : estaBajada(x.id) ? aviso(`«${x.titulo}» ya está en Mis canciones`, 4000) : descargar(x)),
       });
       if (x.revisada !== 'false') return tarjeta;
-      return el('div', { className: 'porRevisar' }, tarjeta, el('small', { className: 'dicRevisar', textContent: 'Tócala para abrirla y revisar audios y marcas antes de decidir' }), el('div', { className: 'revisar' },
+      return el('div', { className: 'porRevisar' }, tarjeta, el('small', { className: 'dicRevisar', textContent: 'Tócala: se abre en el Set List para revisar audios y marcas antes de decidir' }), el('div', { className: 'revisar' },
         el('button', { className: 'tecla activo', textContent: 'Autorizar',
           onclick: async () => {
             if (!confirm(`¿Autorizar «${x.titulo}»?\n\nQueda en el catálogo y cualquier persona podrá descargarla.`)) return;
@@ -3632,7 +3635,15 @@ async function cambiarEnRep(r, fila, guardar) {
 }
 
 // Descargar solo guarda la canción: queda en «Mis canciones», sin tocar el Set List.
-async function descargar(x) {
+// Cuenta maestra: tocar una canción del catálogo (también las «por revisar») la trae a este equipo si falta y la abre en el Set List.
+async function abrirDelCatalogo(x) {
+  if (!estaBajada(x.id)) {
+    await descargar(x, true);
+    if (!estaBajada(x.id)) return;
+  }
+  ponerEnSetList(x.id);
+}
+async function descargar(x, paraAbrir = false) {
   if (descargando.has(x.id)) return;
   descargando.add(x.id);
   pintarLista();
@@ -3645,7 +3656,7 @@ async function descargar(x) {
     });
     await datos.guardar(c);
     bajadas.set(c.id, c);
-    aviso(`«${c.titulo}» descargada: está en Mis canciones`, 5000);
+    aviso(paraAbrir ? `«${c.titulo}» lista para abrir` : `«${c.titulo}» descargada: está en Mis canciones`, 5000);
   } catch (e) {
     aviso(sinEspacioDe(e) ? `No hay espacio en este equipo para descargar «${x.titulo}»` : `No se pudo descargar: ${e.message}`, 7000);
   } finally {
