@@ -285,8 +285,9 @@ async function elegir(c, { cargar = false } = {}) {
     const forma = await picosDeCancion(c);
     if (actual !== c) return;
     picos = forma;
-  } catch {
-    aviso('No se pudo leer uno de los audios de esta canción', 6000);
+  } catch (e) {
+    registrar('CARGA', e);
+    aviso(e?.message?.startsWith('No se pudo preparar') ? e.message : 'No se pudo leer uno de los audios de esta canción', 9000);
   } finally {
     if (porCargar === c) porCargar = null;
   }
