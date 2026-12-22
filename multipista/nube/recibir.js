@@ -21,8 +21,7 @@ export async function armarDesdeZip(entradas, enviadoPor, buscarIds = {}) {
 
   const id = String(f.id || '');
   if (!UUID.test(id)) throw new Error('La ficha no tiene un identificador válido');
-  const titulo = texto(f.titulo, 150), artista = texto(f.artista, 150);
-  if (!titulo || !artista) throw new Error('Falta el título o el artista');
+  const titulo = texto(f.titulo, 150) || 'Sin título', artista = texto(f.artista, 150) || 'Sin artista';
   const tonalidad = String(f.tonalidad || '');
   const bpm = Number(f.bpm), compas = Number(f.compas), duracion = Number(f.duracion);
   if (!/^[A-G][b#]?m?$/.test(tonalidad)) throw new Error('La tonalidad no es válida');
@@ -120,8 +119,7 @@ export async function armarDesdeRespaldo(entradas, enviadoPor, { buscarIds = {},
 
   const id = String(p.id || '');
   if (!UUID.test(id)) throw new Error('El proyecto no tiene un identificador válido');
-  const titulo = texto(p.titulo, 150), artista = texto(p.artista, 150);
-  if (!titulo || !artista) throw new Error('Falta el título o el artista');
+  const titulo = texto(p.titulo, 150) || 'Sin título', artista = texto(p.artista, 150) || 'Sin artista';
   const tonalidad = String(p.tonalidad || '');
   const bpm = Number(p.bpm), compas = Number(p.compas);
   if (!/^[A-G][b#]?m?$/.test(tonalidad)) throw new Error('La canción no tiene tonalidad válida');
