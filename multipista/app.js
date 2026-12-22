@@ -181,7 +181,9 @@ function reagrupar(c) {
 }
 // Barra de avance sobre la línea de tiempo. null la esconde.
 const cargas = new Map();   // lo que se está bajando: canción → { hechas, total }
+let ultimaCarga = null;   // para escribir, junto a la barra, qué pista y qué paso se está haciendo
 function progreso(hechas, total, texto) {
+  ultimaCarga = typeof hechas === 'number' && hechas >= 0 && !texto ? { hechas, total } : null;
   if (hechas === -1) return esperando(texto);
   for (const caja of document.querySelectorAll('.carga')) {
     caja.hidden = hechas === null;
@@ -191,6 +193,10 @@ function progreso(hechas, total, texto) {
     caja.querySelector('progress').value = total ? hechas / total : 0;
   }
 }
+setInterval(() => {
+  if (!ultimaCarga || !motor.etapa) return;
+  for (const caja of document.querySelectorAll('.carga:not([hidden])')) caja.querySelector('span').textContent = `Cargando pistas ${ultimaCarga.hechas} de ${ultimaCarga.total} · ${motor.etapa}`;
+}, 600);
 // Espera sin avance conocido: el texto al medio, con puntitos y la barra andando.
 function esperando(texto) {
   for (const caja of document.querySelectorAll('.carga')) {

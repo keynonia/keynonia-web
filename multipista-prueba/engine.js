@@ -32,7 +32,7 @@ const TOPE_SUELTOS = POCA_MEMORIA ? 200e6 : 500e6;     // lo demás que se ha le
 // En el celular cada pista decodificada pesa mucho (una pista larga pasa de 100 MB): se convierte de a una.
 const ES_CELULAR = /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches);
 const PISTAS_A_LA_VEZ = ES_CELULAR ? 1 : 3;
-const ESPERA_PISTA = 120000;   // si una pista no termina en este tiempo, se corta y se vuelve a intentar
+const ESPERA_PISTA = 60000;   // si una pista no termina en este tiempo, se corta y se vuelve a intentar
 
 export const mezclaInicial = () =>
   Object.fromEntries(CANALES.map(([id]) => [id, { vol: 1, mute: false, solo: false, pan: 0 }]));
@@ -418,7 +418,11 @@ export class Motor {
           (async () => {
             registrar('PISTA', `empieza ${t.name || t.id} (${Math.round((t.blob?.size || 0) / 1e3)} KB) intento ${intento}`);
             const semi = SIN_TONO.has(t.ch) ? 0 : semitonos;
-            let audio = this.armar(await this.decodificar(t), cancion.arreglo);
+            this.etapa = `${t.name || t.id}: leyendo`;
+            const bytes = await leer(t.blob);
+            this.etapa = `${t.name || t.id}: decodificando`;
+            let audio = this.armar(this.compactar(await this.ctx.decodeAudioData(bytes)), cancion.arreglo);
+            this.etapa = `${t.name || t.id}: guardando`;
             // El repintado del timbre va solo en las voces: en instrumentos metía un ruido agudo, como parlante roto.
             if (semi) audio = await this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces');
             const pista = await guardarPista(clave, audio, t.blob.type === CERRADO);
@@ -430,11 +434,12 @@ export class Motor {
         return hecha;
       } catch (e) {
         ultimo = e;
-        registrar('PISTA', `falló ${t.name || t.id} (intento ${intento}): ${e?.message || e}`);
+        registrar('PISTA', `falló ${t.name || t.id} en «${this.etapa}» (intento ${intento}): ${e?.message || e}`);
+        navigator.storage?.estimate?.().then((s) => registrar('ESPACIO', `usado ${Math.round(s.usage / 1e6)} MB de ${Math.round(s.quota / 1e6)} MB`)).catch(() => {});
         await new Promise((r) => setTimeout(r, 400));
       }
     }
-    throw new Error(`No se pudo preparar la pista «${t.name || t.id}»: ${ultimo?.message || ultimo}`);
+    throw new Error(`No se pudo preparar la pista «${t.name || t.id}» (${this.etapa || 'sin dato'}): ${ultimo?.message || ultimo}`);
   }
 
   version(cancion, semitonos, avance, urgente = false) {
@@ -450,6 +455,7 @@ export class Motor {
       v = { hechas: 0, total: tracks.length, lista: false, urgente: false, oyentes: new Set(), pistas: null };
       e.versiones.set(semitonos, v);
       navigator.storage?.persist?.().catch(() => {});      // que el navegador no borre las canciones para hacer espacio
+      navigator.storage?.estimate?.().then((s) => registrar('ESPACIO', `al empezar «${cancion.titulo}»: usado ${Math.round(s.usage / 1e6)} MB de ${Math.round(s.quota / 1e6)} MB`)).catch(() => {});
       v.promesa = Promise.all(tracks.map(async (t) => {
         const pista = await this.pistaLista(cancion, t, semitonos, () => v.urgente);
         v.hechas++;

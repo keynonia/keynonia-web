@@ -1384,5 +1384,5 @@ body.movil .cancion .numero { left: 4px; bottom: 30px; min-width: 22px; height: 
 
 /* Celulares con cámara frontal (app Android a pantalla completa): la pantalla se usa hasta el borde, pero los botones quedan lejos de la cámara. En computador no cambia nada. */
 body { padding-top: max(8px, env(safe-area-inset-top)); padding-right: max(clamp(8px, 1.2vw, 18px), env(safe-area-inset-right)); padding-bottom: max(8px, env(safe-area-inset-bottom)); padding-left: max(clamp(8px, 1.2vw, 18px), env(safe-area-inset-left)); }
-body.movil { padding-top: max(6px, env(safe-area-inset-top)); padding-right: max(8px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); padding-left: max(8px, env(safe-area-inset-left)); }
+body.movil { padding: 0; gap: 4px; }   /* de esquina a esquina: los botones llegan hasta el borde, también donde está la cámara */
 .panel { inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
