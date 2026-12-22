@@ -490,6 +490,17 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 
 .porRevisar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .porRevisar::before { content: 'Por revisar'; font-size: .75rem; color: #f2b84b; }
+.conMenu { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.conMenu > .enNube { flex: 1; }
+.conMenu .masMia { position: absolute; right: 8px; bottom: 12px; z-index: 2; padding: 2px 10px; border: 0; background: none; color: var(--suave); font-size: 24px; line-height: 1; cursor: pointer; transition: color .2s; }
+.conMenu .masMia:hover, .conMenu .masMia:focus-visible { color: var(--texto); }
+/* Menú ⋯ como el de Keynonia: texto a la izquierda, ícono a la derecha, líneas divisorias */
+.menuMia { position: fixed; z-index: 1000; min-width: 210px; overflow: hidden; background: var(--cara); border: 1px solid #ffffff22; border-radius: 10px; box-shadow: 0 8px 24px #0008; }
+.itemMia { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 16px; border: 0; border-top: 1px solid #ffffff24; background: none; color: var(--texto); font: 500 14px/1.2 system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s; }
+.menuMia > .itemMia:first-child { border-top: 0; }
+.itemMia:hover, .itemMia:focus-visible { background: #ffffff12; }
+.itemMia i { display: grid; flex: none; }
+.itemMia svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .porRevisar .revisar { display: flex; gap: 6px; }
 .porRevisar .revisar .tecla { flex: 1; padding: 8px; }
 .recibidas { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;

@@ -3182,6 +3182,7 @@ function mensajeNube(texto, boton) {
   $('#catalogo').replaceChildren(vacio);
 }
 let pestana = 'catalogo';
+let soyAdminOrg = false;     // solo los administradores quitan canciones de Mis canciones
 let deMiOrg = [];          // canciones o repertorios de la organización elegida
 let bajadas = new Map();   // lo descargado del catálogo que está guardado en este equipo
 let conAcceso = false;     // la cuenta puede usar multitracks
@@ -3224,6 +3225,7 @@ async function pintarCatalogo() {
       equipoDe = elegida.id;
       delegacion.cargarDelegado(elegida.id);
       lista = await (pestana === 'mias' ? nube.misCanciones(elegida.id) : nube.repertorios(elegida.id));
+      soyAdminOrg = pestana === 'mias' ? await nube.esAdminDe(elegida.id).catch(() => false) : false;
     }
     if (turno !== pedido) return;
     enCatalogo = catalogo;
@@ -3342,6 +3344,68 @@ function tarjetaNube({ titulo, artista, detalle, portada, audio, onclick }) {
   return el('button', { className: `enNube ${estado}`, title: `${accion} · «${titulo}»`, onclick },
     imagen, el('b', { textContent: titulo }), el('span', { textContent: artista }), el('small', { textContent: detalle }));
 }
+const ICONO_BASURA = '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>';
+const ICONO_EQUIPO = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
+// Igual que el ⋯ de «Mis canciones» en Keynonia: un menú con las opciones, solo para administradores.
+function conMenuMia(m) {
+  const tarjeta = tarjetaDeMia(m);
+  if (!soyAdminOrg) return tarjeta;
+  const mas = el('button', { className: 'masMia', title: 'Opciones', ariaLabel: `Opciones de «${m.titulo}»`, textContent: '⋯', onclick: (e) => { e.stopPropagation(); abrirMenuMia(mas, m); } });
+  return el('div', { className: 'conMenu' }, tarjeta, mas);
+}
+function abrirMenuMia(boton, m) {
+  const previo = document.querySelector('.menuMia');
+  const mismo = previo && previo.dataset.id === m.id;
+  previo?.remove();
+  if (mismo) return;
+  const audio = audioDe(m);
+  const local = audio && estaBajada(audio.id) ? audio.id : null;
+  const opciones = [];
+  if (local) opciones.push(['Quitar de este equipo', ICONO_EQUIPO, () => quitarDeEquipo(m, local)]);
+  opciones.push(['Eliminar', ICONO_BASURA, () => eliminarMia(m)]);
+  const menu = el('div', { className: 'menuMia' });
+  menu.dataset.id = m.id;
+  for (const [texto, icono, hacer] of opciones) {
+    const fila = el('button', { className: 'itemMia', onclick: (e) => { e.stopPropagation(); menu.remove(); hacer(); } }, el('span', { textContent: texto }));
+    const dibujo = el('i'); dibujo.innerHTML = icono;
+    fila.append(dibujo);
+    menu.append(fila);
+  }
+  document.body.append(menu);
+  const r = boton.getBoundingClientRect();
+  menu.style.top = Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 8) + 'px';
+  menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
+  const cerrar = (e) => { if (!menu.contains(e.target)) { menu.remove(); removeEventListener('pointerdown', cerrar, true); } };
+  setTimeout(() => addEventListener('pointerdown', cerrar, true));
+}
+async function quitarDeEquipo(m, id) {
+  if (!confirm(`¿Quitar los audios de «${m.titulo}» de este equipo?\n\nSigue en Mis canciones y se puede volver a bajar desde el catálogo.`)) return;
+  try {
+    const c = canciones.find((y) => y.id === id);
+    if (c) await eliminar(c, true); else await datos.borrar(id);
+    bajadas.delete(id);
+  } catch (e) { return aviso(e.message, 6000); }
+  pintarLista();
+}
+async function eliminarMia(m) {
+  const audio = audioDe(m);
+  const local = audio && estaBajada(audio.id) ? audio.id : null;
+  let reps = 0;
+  try { reps = await nube.repertoriosDe(m.id); } catch { /* sin el dato, se avisa igual */ }
+  const enReps = reps ? `\n\nEstá en ${reps} repertorio${reps > 1 ? 's' : ''} de tu iglesia y se quitará de ahí.` : '';
+  if (!confirm(`¿Eliminar «${m.titulo}» de Mis canciones?${enReps}\n\nSe elimina también en Keynonia y no se puede deshacer.`)) return;
+  try { await nube.eliminarMia(m.id); } catch (e) { return aviso(e.message, 6000); }
+  deMiOrg = deMiOrg.filter((x) => x.id !== m.id);
+  aviso(`«${m.titulo}» eliminada`, 4000);
+  if (local && confirm(`¿Quitar también los audios de «${m.titulo}» descargados en este equipo?\n\nSe pueden volver a bajar desde el catálogo.`)) {
+    try {
+      const c = canciones.find((y) => y.id === local);
+      if (c) await eliminar(c, true); else await datos.borrar(local);
+      bajadas.delete(local);
+    } catch (e) { aviso(e.message, 6000); }
+  }
+  pintarLista();
+}
 const tarjetaDeMia = (m, tono) => {
   const audio = audioDe(m);
   return tarjetaNube({
@@ -3397,7 +3461,7 @@ function pintarLista() {
     const lista = deMiOrg.filter((m) => calza(m.titulo, nombreDe(m)));
     const yaPuestas = new Set(deMiOrg.map((m) => audioDe(m)?.id));
     const sueltas = !conAcceso ? [] : [...bajadas.values()].filter((y) => !yaPuestas.has(y.id) && calza(y.titulo || '', y.artista || ''));
-    const tarjetas = [...lista.map((m) => tarjetaDeMia(m)), ...sueltas.map((y) => tarjetaNube({
+    const tarjetas = [...lista.map((m) => conMenuMia(m)), ...sueltas.map((y) => tarjetaNube({
       titulo: y.titulo, artista: y.artista || '', audio: { id: y.id }, portada: y.portada && urlPortada(y.portada),
       detalle: [y.tonalidad, y.bpm && `${textoBpm(y.bpm)} bpm`].filter(Boolean).join(' · '), onclick: () => ponerEnSetList(y.id),
     }))];
@@ -3697,8 +3761,8 @@ async function mover(c, d) {
 $('#moverAntes').onclick = () => mover(actual, -1);
 $('#moverDespues').onclick = () => mover(actual, 1);
 
-async function eliminar(c) {
-  if (c.nube) { delete c.aMano; await datos.guardar(c); }   // sigue descargada, en «Mis canciones»
+async function eliminar(c, todo = false) {   // todo: también la copia descargada, no solo sacarla del Set List
+  if (c.nube && !todo) { delete c.aMano; await datos.guardar(c); }   // sigue descargada, en «Mis canciones»
   else await datos.borrar(c.id);
   motor.borrar(c.id);
   picosGuardados.delete(c.id);

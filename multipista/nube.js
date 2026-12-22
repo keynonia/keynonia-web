@@ -132,6 +132,17 @@ export const misCanciones = (org) => api(`mis_canciones?select=${CANCION}&organi
 export const repertorios = (org) => api(`repertorios?select=id,titulo,fecha,horario,descripcion,repertorio_canciones(id,orden,tono_override,escala_override,cantante_id,cantante_miembro_id,mis_canciones(${CANCION},escala))&organizacion_id=eq.${org}&order=fecha.desc.nullslast&limit=30`);
 export const cancionesDeRep = (id) => api(`repertorio_canciones?select=orden,tono_override,mis_canciones(${CANCION},escala,compas,datos)&repertorio_id=eq.${id}&order=orden`);
 export const miembros = (org) => api(`miembros?select=id,user_id,apodo,tipo,rol,profiles(nombre)&organizacion_id=eq.${org}`);
+// Quitar canciones de «Mis canciones» es cosa de los administradores de la organización, igual que en Keynonia.
+export async function esAdminDe(org) {
+  const filas = await api(`miembros?select=rol&organizacion_id=eq.${org}&user_id=eq.${await usuarioId()}`);
+  return filas.some((x) => x.rol === 'administrador');
+}
+export const repertoriosDe = async (id) => (await api(`repertorio_canciones?select=id&cancion_id=eq.${id}`)).length;
+// Es la misma lista de Keynonia: al quitarla aquí desaparece allá (y de los repertorios que la usan).
+export async function eliminarMia(id) {
+  const hecho = await api(`mis_canciones?id=eq.${id}&select=id`, { method: 'DELETE', headers: { prefer: 'return=representation' } });
+  if (!hecho?.length) throw new Error('Tu cuenta no puede eliminar canciones de esta lista');
+}
 export const artistas = () => api('artistas?select=id,nombre&order=nombre');
 
 async function archivo(clave, opciones = {}) {
