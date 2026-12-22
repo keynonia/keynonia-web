@@ -1,4 +1,4 @@
-import { rejilla, textoBpm, pulsosPorCompas, textoCompas } from './tempo.js';
+import { rejilla, textoBpm, pulsosPorCompas, textoCompas, denDe } from './tempo.js';
 // Vista DAW: cada pista en una fila horizontal, como la vista de arreglo de Ableton.
 import { crearSeleccion } from './seleccion.js';
 import { crearDawAuto } from './dawauto.js';
@@ -145,6 +145,15 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
       n.style.left = `${(r.tiempoDe(p) / dur) * 100}%`;
       carrilRegla.append(n);
     }
+    // Los cambios de compás de la canción, arriba de las marcas de sección: el de partida y cada cambio.
+    const cambios = [...(song.compases || [])].sort((p, q) => p.t - q.t);
+    if (cambios.length) {
+      for (const m of [{ t: 0, num: song.compas || 4, den: denDe(song), id: 'inicio' }, ...cambios]) {
+        const b = el('button', { className: 'cambioCompas', title: `Compás ${m.num}/${m.den}`, onclick: () => { if (!editando) motor.ir(m.t); } }, el('i'), el('small', { textContent: `${m.num}/${m.den}` }));
+        b.style.left = `${(m.t / dur) * 100}%`;
+        carrilRegla.append(b);
+      }
+    }
     for (const s of secciones()) {
       const b = el('button', { className: 'locator', textContent: editando || ancho > 1400 ? s.name : sigla(s.name), title: s.name,
         onclick: () => { if (!editando) motor.pedirSeccion(s.id); } });
@@ -158,7 +167,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
         if (!e.target.closest('button')) nuevaSeccion(ajustar(tiempoEn(e.clientX, carrilRegla)));
       };
     }
-    return el('div', { className: 'fila regla' }, carrilRegla, el('div', { className: 'cabeza' }, el('small', { textContent: `${textoBpm(song.bpm)} BPM${song.tempos ? ' (cambia)' : ''} · ${textoCompas(song)}` })));
+    return el('div', { className: `fila regla${cambios.length ? ' conCompases' : ''}` }, carrilRegla, el('div', { className: 'cabeza' }, el('small', { textContent: `${textoBpm(song.bpm)} BPM${song.tempos ? ' (cambia)' : ''} · ${textoCompas(song)}` })));
   }
 
   // Botón de encendido: una pista apagada no suena ni se puede trabajar (en el Set List tampoco aparecen sus marcas MIDI).
@@ -746,6 +755,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
       l.style.cssText = `left:${(s.t / dur) * ancho}px;--c:${colorDe(s.name)}`;
       return l;
     }));
+    document.querySelector('#dawContenido').style.setProperty('--regla', song.compases?.length ? '78px' : '52px');
     rejilla_(song, dur);
     cursor.hidden = false;
   }

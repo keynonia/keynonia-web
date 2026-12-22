@@ -37,14 +37,16 @@ export function rejilla(c) {
   const pulsoDe = (t) => { const x = ultimo('t', t); return x.pulso + ((t - x.t) * x.bpm) / 60; };
   const tiempoDe = (pulso) => { const x = ultimo('pulso', pulso); return x.t + ((pulso - x.pulso) * 60) / x.bpm; };
   // Cambios de compás: c.compases = [{ id, t, num, den }]. Un compás de num/den dura num·4/den pulsos (6/8 = 3 pulsos).
-  // Cada cambio cae en una línea de compás del tramo anterior, así la rejilla sigue pareja.
+  // Cada cambio cae en una línea de compás del tramo anterior o, si se puso a mitad de compás, en un pulso o medio pulso.
   const base = c?.compas || 4;
   const tramosCompas = [{ pulso: 0, por: pulsosPorCompas(c), num: base, den: denDe(c) }];
   for (const m of [...(c?.compases || [])].sort((a, b) => a.t - b.t)) {
     const ant = tramosCompas[tramosCompas.length - 1];
-    const k = Math.round((pulsoDe(m.t) - ant.pulso) / ant.por);
-    const pulso = ant.pulso + k * ant.por;
-    if (k < 1) continue;
+    const p = pulsoDe(m.t);
+    let pulso = ant.pulso + Math.round((p - ant.pulso) / ant.por) * ant.por;
+    // Casi siempre cae en una línea de compás; si cae a mitad de compás, en el pulso o medio pulso más cercano.
+    if (Math.abs(p - pulso) > 0.05) pulso = Math.round(p * 2) / 2;
+    if (pulso <= ant.pulso + 1e-6) continue;
     tramosCompas.push({ pulso, por: (m.num * 4) / m.den, num: m.num, den: m.den, id: m.id });
   }
   const tramoDe = (p) => {

@@ -77,6 +77,11 @@ export function crearRueda(nodo, valores, alCambiar) {
   };
 }
 
+// La línea de compás más cercana; si el toque queda lejos de una, el pulso o medio pulso más cercano (un cambio a mitad de compás).
+const pegar = (r, t) => {
+  const barra = r.cercaCompas(t), fino = r.cerca(t, 0.5);
+  return Math.abs(r.pulsoDe(barra) - r.pulsoDe(t)) <= 0.25 ? barra : fino;
+};
 export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar, alCambiar }) {
   let activo = false;
   let abierto = null;        // la marca que se está editando (o null si es para una nueva)
@@ -129,7 +134,7 @@ export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar,
   const tiempoDeX = (clientX) => {
     const r = rejilla(cancion());
     const t = (clientX - capa.getBoundingClientRect().left - 1 + vista.x0) / vista.ps;
-    return Math.max(0.05, Math.min(r.cercaCompas(Math.max(0, t)), Math.max(0.05, largo() - 0.05)));
+    return Math.max(0.05, Math.min(pegar(r, Math.max(0, t)), Math.max(0.05, largo() - 0.05)));
   };
   function soltarMarca(m, t) {
     const c = cancion();
@@ -257,7 +262,7 @@ export function crearCompases({ cancion, largo, aqui, guardar, aviso, alActivar,
     const c = cancion();
     if (!c || !largo()) return aviso('Primero sube los audios');
     const r = rejilla(c);
-    const t = Math.max(0, Math.min(r.cercaCompas(aqui()), Math.max(0, largo() - 0.05)));
+    const t = Math.max(0, Math.min(pegar(r, aqui()), Math.max(0, largo() - 0.05)));
     if (t < 0.05) return aviso('Aquí empieza la canción: usa el compás de la canción', 4000);
     if (moviendo) return soltarMarca(moviendo, t);
     cerrarMenu();

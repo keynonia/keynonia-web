@@ -2523,7 +2523,18 @@ function dibujar() {
   }
   // Líneas de compás
   const r = rejilla(actual), porCompas = pulsosPorCompas(actual);
-  g.fillStyle = '#ffffff1f';
+  // Editando compases: también los pulsos y, si hay espacio, los medios pulsos, para poner el cambio justo donde va.
+  const finas = !!compasCues?.activo();
+  if (finas) {
+    const pxPulso = (porSegundo * 60) / (r.bpmEn(aqui()) || actual.bpm || 120);
+    const paso = pxPulso >= 36 ? 0.5 : 1;
+    for (let p = Math.floor(r.pulsoDe(x0 / porSegundo) / paso) * paso, t = r.tiempoDe(p); t * porSegundo < x0 + w && t < dur; p += paso, t = r.tiempoDe(p)) {
+      if (p <= 0) continue;
+      g.fillStyle = Math.abs(p - Math.round(p)) < 1e-6 ? '#ffffff1f' : '#ffffff12';
+      g.fillRect(Math.round(t * porSegundo) - x0, 0, 1, h);
+    }
+  }
+  g.fillStyle = finas ? '#ffffff4d' : '#ffffff1f';
   for (let p = Math.max(r.inicioCompas(r.pulsoDe(x0 / porSegundo)), 0) || r.siguienteCompas(0), t = r.tiempoDe(p);
     t * porSegundo < x0 + w && t < dur; p = r.siguienteCompas(p), t = r.tiempoDe(p)) {
     if (p > 0) g.fillRect(Math.round(t * porSegundo) - x0, 0, 1, h);
