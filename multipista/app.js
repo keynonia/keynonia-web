@@ -3173,6 +3173,7 @@ $('#nuevaNube').onclick = () => {
 const ICONO_BAJAR = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M6 20h12"/></svg>';
 const ICONO_LISTA = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 let enCatalogo = [];
+let recibidas = [];           // zips que otras personas enviaron a tu Drive (solo la cuenta maestra)
 const caratulas = new Map();   // las carátulas del catálogo, pedidas una sola vez
 const descargando = new Set();
 function mensajeNube(texto, boton) {
@@ -3228,12 +3229,40 @@ async function pintarCatalogo() {
     enCatalogo = catalogo;
     deMiOrg = lista;
     pintarLista();
+    recibidas = [];
+    if (rol === 'admin' && pestana === 'catalogo') {
+      nube.pendientesDrive().then((l) => { recibidas = l; if (turno === pedido) pintarLista(); }).catch(() => { /* sin Drive: no hay bandeja */ });
+    }
   } catch (e) {
     if (turno !== pedido) return;
     if (!nube.correo()) return pintarCatalogo();
     if (pestana === 'mias' && bajadas.size) { deMiOrg = []; conAcceso = true; return pintarLista(); }
     mensajeNube(navigator.onLine ? e.message : 'Sin internet. Las canciones descargadas siguen funcionando.');
   }
+}
+// Trae al catálogo, «por revisar», lo que otras personas enviaron a tu Drive. Una por una, para no llenar la memoria.
+let trayendo = false;
+async function traerRecibidas() {
+  if (trayendo) return;
+  trayendo = true;
+  const lista = [...recibidas];
+  let traidas = 0, repetidas = 0, fallidas = 0;
+  try {
+    for (const [i, r] of lista.entries()) {
+      try {
+        const salida = await nube.recibir(r, (t) => aviso(`Recibida ${i + 1} de ${lista.length}: ${t}`, 60000));
+        if (salida.estado === 'traida') traidas++; else repetidas++;
+        recibidas = recibidas.filter((x) => x.id !== r.id);
+        enCatalogo = await nube.catalogo();
+        pintarLista();
+      } catch (e) {
+        fallidas++;
+        aviso(`«${r.nombre}»: ${e.message}`, 9000);
+        await new Promise((ok) => setTimeout(ok, 2500));
+      }
+    }
+    aviso([traidas && `${traidas} por revisar`, repetidas && `${repetidas} ya estaba${repetidas > 1 ? 'n' : ''}`, fallidas && `${fallidas} con problema`].filter(Boolean).join(' · ') || 'Nada nuevo', 8000);
+  } finally { trayendo = false; }
 }
 const leerOrg = () => { try { return localStorage.getItem('km-org'); } catch { return null; } };
 const seccionDe = (p) => (p === 'repertorios' ? 'envivo' : p === 'cuenta' ? 'cuenta' : 'libreria');
@@ -3332,23 +3361,37 @@ function pintarLista() {
   $('#catalogo').classList.remove('kx');
   if (pestana === 'catalogo') {
     const lista = enCatalogo.filter((x) => calza(x.titulo, x.artista));
-    if (!lista.length) return vacio('El catálogo está vacío');
-    return poner(lista.map((x) => {
+    const banda = recibidas.length ? [el('div', { className: 'recibidas' },
+      el('span', { textContent: `Recibidas en tu Drive: ${recibidas.length}` }),
+      el('button', { className: 'tecla activo', textContent: 'Traer a revisión', onclick: traerRecibidas }))] : [];
+    if (!lista.length && !banda.length) return vacio('El catálogo está vacío');
+    return poner([...banda, ...lista.map((x) => {
       const tarjeta = tarjetaNube({
-        titulo: x.titulo, artista: [x.artista, x.version].filter(Boolean).join(' · '), detalle: `${x.tonalidad} · ${textoBpm(x.bpm)} bpm`,
+        titulo: x.titulo, artista: [x.artista, x.version, x.revisada === 'false' && x.enviado && `de ${x.enviado}`].filter(Boolean).join(' · '), detalle: `${x.tonalidad} · ${textoBpm(x.bpm)} bpm`,
         audio: x, onclick: () => (estaBajada(x.id) ? aviso(`«${x.titulo}» ya está en Mis canciones`, 4000) : descargar(x)),
       });
       if (x.revisada !== 'false') return tarjeta;
-      return el('div', { className: 'porRevisar' }, tarjeta, el('button', { className: 'tecla activo', textContent: 'Aprobar',
-        onclick: async () => {
-          try {
-            await nube.aprobar(x.id);
-            x.revisada = 'true';
-            pintarLista();
-            aviso(`«${x.titulo}» aprobada`, 4000);
-          } catch (e) { aviso(e.message, 6000); }
-        } }));
-    }));
+      return el('div', { className: 'porRevisar' }, tarjeta, el('div', { className: 'revisar' },
+        el('button', { className: 'tecla activo', textContent: 'Aprobar',
+          onclick: async () => {
+            try {
+              await nube.aprobar(x.id);
+              x.revisada = 'true';
+              pintarLista();
+              aviso(`«${x.titulo}» aprobada`, 4000);
+            } catch (e) { aviso(e.message, 6000); }
+          } }),
+        el('button', { className: 'tecla', textContent: 'Descartar',
+          onclick: async () => {
+            if (!confirm(`¿Descartar «${x.titulo}»?\n\nSe borra del catálogo y no se puede deshacer. Si la descargaste, tu copia se queda.`)) return;
+            try {
+              await nube.descartar(x.id);
+              enCatalogo = enCatalogo.filter((y) => y.id !== x.id);
+              pintarLista();
+              aviso(`«${x.titulo}» descartada`, 4000);
+            } catch (e) { aviso(e.message, 6000); }
+          } })));
+    })]);
   }
   if (pestana === 'mias') {
     const lista = deMiOrg.filter((m) => calza(m.titulo, nombreDe(m)));

@@ -3,6 +3,8 @@ import { comprimir, puedeComprimir } from './comprimir.js';
 import { cerrar } from './caja.js';
 import { ficha, cancionDe, faltan } from './nube/ficha.js';
 import { plano } from './colores.js';
+import { leerZip } from './zip.js';
+import { armarDesdeZip } from './nube/recibir.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
 const CLAVE = 'sb_publishable_POJ4tKW3DWWo3BZvT0MiGw_0ag53ZEv';   // es pública
@@ -119,7 +121,7 @@ export async function subirPortada(imagen) {
 }
 
 export const rol = () => api('rpc/mt_rol', { cuerpo: {} });
-export const catalogo = () => api('mt_canciones?select=id,titulo,artista,version,tonalidad,bpm,compas,duracion,portada_key,cancion_id,revisada:datos->>revisada&order=artista,titulo');
+export const catalogo = () => api('mt_canciones?select=id,titulo,artista,version,tonalidad,bpm,compas,duracion,portada_key,cancion_id,revisada:datos->>revisada,enviado:datos->>enviadoPor&order=artista,titulo');
 // Lo de cada organización en Keynonia (solo se lee).
 // Solo las organizaciones donde esta cuenta es miembro. (La base también deja ver las que uno creó y ya no
 // integra: con esas se veía una organización que no correspondía a la cuenta.)
@@ -200,6 +202,76 @@ export async function aprobar(id) {
   const [fila] = await api(`mt_canciones?select=datos&id=eq.${id}`);
   const hecho = fila && await api(`mt_canciones?id=eq.${id}&select=id`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { datos: { ...fila.datos, revisada: true } } });
   if (!hecho?.length) throw new Error('No se pudo aprobar');
+}
+
+// ---------- Recibidas (solo la cuenta maestra) ----------
+// Lo que otras personas guardaron «en la nube» llega a tu Drive como un .zip. Aquí se trae al catálogo como «por revisar»
+// (solo tú lo ves) y, cuando lo apruebas, queda para todos. El .zip pasa a la carpeta «Recibidas» de tu Drive.
+export const pendientesDrive = async () => (await llamarDrive({ accion: 'pendientes' })).archivos;
+
+async function subirArchivo(clave, blob) {
+  // Un corte de red no debe botar todo: cada archivo se intenta hasta 4 veces.
+  for (let intento = 1; ; intento++) {
+    try { return await archivo(clave, { method: 'PUT', body: blob }); } catch (e) {
+      if (intento === 4) throw e;
+      await new Promise((ok) => setTimeout(ok, 3000 * intento));
+    }
+  }
+}
+
+export async function recibir(item, avance) {
+  if (await rol() !== 'admin') throw new Error('Solo la cuenta maestra puede revisar lo recibido');
+  avance('Bajando de Drive');
+  const res = await fetch(`${SUPABASE}/functions/v1/multipista-drive`, {
+    method: 'POST', headers: { apikey: CLAVE, authorization: `Bearer ${await token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ accion: 'bajar', id: item.id }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `No se pudo bajar (${res.status})`);
+  const entradas = await leerZip(await res.blob());
+  const { fila, archivos } = await armarDesdeZip(entradas, item.de);
+
+  const lista = await catalogo();
+  const clave = plano(`${fila.titulo}|${fila.artista}|${fila.version}`);
+  const previa = lista.find((x) => x.id === fila.id);
+  const igual = lista.find((x) => plano(`${x.titulo}|${x.artista}|${x.version}`) === clave);
+  // Una canción ya aprobada (o la misma en otra fila) no se pisa. Si sigue «por revisar», la nueva versión la reemplaza.
+  const reemplaza = previa && previa.revisada === 'false' && (!igual || igual.id === previa.id);
+  if ((previa || igual) && !reemplaza) {
+    await llamarDrive({ accion: 'archivar', id: item.id });
+    return { estado: 'repetida', titulo: fila.titulo };
+  }
+
+  // Se enlaza con el artista y la canción de Keynonia por nombre, no por lo que traiga el zip.
+  const artista = (await artistas()).find((a) => plano(a.nombre) === plano(fila.artista));
+  if (artista) {
+    fila.artista_id = artista.id;
+    const hermanas = await api(`canciones?select=id,titulo&artista_id=eq.${artista.id}`);
+    fila.cancion_id = hermanas.find((x) => plano(x.titulo) === plano(fila.titulo))?.id || null;
+  }
+
+  try {
+    for (const [i, a] of archivos.entries()) {
+      avance(`Subiendo ${i + 1} de ${archivos.length}`);
+      await subirArchivo(a.clave, a.blob);
+    }
+    await api('mt_canciones?on_conflict=id', { cuerpo: fila, headers: { prefer: 'resolution=merge-duplicates' } });
+  } catch (e) {
+    if (!previa) for (const a of archivos) await archivo(a.clave, { method: 'DELETE' }).catch(() => {});   // no dejar archivos sueltos
+    throw e;
+  }
+  await llamarDrive({ accion: 'archivar', id: item.id });
+  return { estado: 'traida', titulo: fila.titulo };
+}
+
+// Quita del catálogo una canción que sigue «por revisar» (nunca una ya aprobada).
+export async function descartar(id) {
+  const [fila] = await api(`mt_canciones?select=datos,portada_key&id=eq.${id}`);
+  if (!fila) return;
+  if (String(fila.datos.revisada) !== 'false') throw new Error('Solo se descartan las canciones por revisar');
+  for (const clave of [fila.portada_key, ...(fila.datos.tracks || []).map((t) => t.clave)]) {
+    await archivo(clave, { method: 'DELETE' }).catch(() => {});
+  }
+  await api(`mt_canciones?id=eq.${id}`, { method: 'DELETE' });
 }
 
 // ---------- Descargar ----------

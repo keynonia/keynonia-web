@@ -490,7 +490,11 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 
 .porRevisar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .porRevisar::before { content: 'Por revisar'; font-size: .75rem; color: #f2b84b; }
-.porRevisar > .tecla { padding: 8px; }
+.porRevisar .revisar { display: flex; gap: 6px; }
+.porRevisar .revisar .tecla { flex: 1; padding: 8px; }
+.recibidas { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+  border-radius: 14px; background: #f2b84b22; border: 1px solid #f2b84b66; }
+.recibidas .tecla { padding: 8px 16px; }
 
 /* La que suena mientras se mira otra */
 .cancion.suena { opacity: 1; }
