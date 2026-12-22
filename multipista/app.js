@@ -28,7 +28,7 @@ import './agarre.js';
 import { rejilla, textoBpm, ritmosDe, ritmoDe, COMPASES, datosCompas, pulsosPorCompas, textoCompas } from './tempo.js';
 import { TOPE, CERO, aGanancia, aDeslizador, escalaNueva, pico, pintarPaneo } from './escala.js';
 import * as nube from './nube.js';
-import { guardarEnNube } from './copia.js';
+import { guardarEnNube, respaldarEnKeynonia } from './copia.js';
 import * as nubePropia from './nubepropia.js';
 import * as keynonia from './keynonia.js';
 import * as rep from './repertorio.js';
@@ -298,6 +298,34 @@ function vecina(d) {
   if (canciones[i]) elegir(canciones[i]);
 }
 
+// ---------- Derechos y respaldo ----------
+// Antes de cargar cualquier audio, la persona declara que tiene derecho y acepta la copia de respaldo en Keynonia.
+// Sin aceptar no se carga nada. La declaración queda en la canción y viaja dentro de su respaldo.
+const TEXTO_DERECHOS = 'Declaro tener derecho sobre los audios que subo y acepto que se suba una copia a la base de respaldo de Keynonia.';
+let aceptacion = null;
+function pedirDerechos() {
+  const d = $('#dDerechos'), ok = $('#derechosOk'), si = $('#derechosSi');
+  if (d.open) return Promise.resolve(false);
+  ok.checked = false; si.disabled = true;
+  return new Promise((listo) => {
+    let acepto = false;
+    ok.onchange = () => { si.disabled = !ok.checked; };
+    si.onclick = () => { if (ok.checked) { acepto = true; d.close(); } };
+    $('#derechosNo').onclick = () => d.close();
+    d.addEventListener('close', () => {
+      if (acepto) aceptacion = { en: new Date().toISOString(), texto: TEXTO_DERECHOS, correo: nube.correo() || '' };
+      listo(acepto);
+    }, { once: true });
+    d.showModal();
+  });
+}
+// La canción queda con su declaración; si se le agregaron audios, hay que respaldarla de nuevo.
+function marcarDerechos(c) {
+  if (!aceptacion) return;
+  c.derechos = aceptacion;
+  delete c.respaldoSeguro;
+}
+
 // ---------- Pistas ----------
 async function agregarPistas(archivos, canal) {
   if (!archivos.length) return;
@@ -305,6 +333,7 @@ async function agregarPistas(archivos, canal) {
   const nuevas = [...archivos].map((f) => ({ id: datos.nuevoId(), ch: canal || grupoDe(f.name), name: f.name, blob: f }));
   if (!actual.tracks.length && !$('#nuevaTono').value) delete actual.tonoAudioOk;
   actual.tracks.push(...nuevas);
+  marcarDerechos(actual);
   try {
     await guardar();
   } catch {
@@ -314,6 +343,7 @@ async function agregarPistas(archivos, canal) {
   }
   await elegir(actual);
   sugerirRespaldo();
+  programarRespaldo();
 }
 
 const canalesElegidos = crearSeleccion();
@@ -472,7 +502,11 @@ function pintarPistas() {
         elegir(actual);
       } })), { pista: t }));
     const entrada = el('input', { type: 'file', accept: 'audio/*', multiple: true, hidden: true });
-    entrada.onchange = () => agregarPistas(entrada.files, id);
+    entrada.onchange = async () => {
+      const f = [...entrada.files];
+      entrada.value = '';
+      if (f.length && await pedirDerechos()) agregarPistas(f, id);
+    };
     const tira = el('div', { className: 'tira' }, el('span', { textContent: nombre }), fader,
       el('div', { className: 'botones' }, boton('mute', 'M', 'Silenciar'), boton('solo', 'S', 'Solo'), boton('o', '1', 'Grupo 1', '', 'grupo1'), boton('b', '2', 'Grupo 2', '', 'grupo2')),
       pan, ...archivos, el('label', { className: 'tecla' }, 'Subir', entrada));
@@ -776,6 +810,7 @@ function cajaAgregar() {
 $('#agregarArchivos').onchange = async (e) => {
   const archivos = [...e.target.files];
   e.target.value = '';
+  if (!archivos.length || !(await pedirDerechos())) return;
   await agregarPistas(archivos);
 };
 
@@ -2966,7 +3001,7 @@ function ponerTonoElegido(c, tono) {
 $('#nuevaLocal').onchange = async (e) => {
   const archivos = [...e.target.files];
   e.target.value = '';
-  if (!archivos.length) return;
+  if (!archivos.length || !(await pedirDerechos())) return;
   const tono = $('#nuevaTono').value;
   $('#dNueva').close();
   const ya = destino;
@@ -3129,11 +3164,13 @@ async function recorrer(dir, nombres, salida, nivel) {
 }
 
 async function crearDesdeAbleton(archivos) {
+  if (!(await pedirDerechos())) return;
   const { p, titulo } = ableton;
   const porNombre = new Map(archivos.map((f) => [f.name.toLowerCase(), f]));
   // En una canción de repertorio se conserva su ficha de Keynonia.
   const ya = destino && canciones.includes(destino) ? destino : null;
   const c = ya || datos.cancionNueva(titulo, Date.now());
+  marcarDerechos(c);
   const delProyecto = ableton.tono || delNombre(ableton.titulo).tono;
   if (delProyecto) fijarTonoAudio(c, delProyecto); else delete c.tonoAudioOk;
   // Reemplazar: se cambian solo los audios de las pistas con el mismo nombre; las marcas que ya tiene se quedan.
@@ -3677,6 +3714,29 @@ function sugerirRespaldo() {
   avisadas.add(actual.id);
   aviso('Respalda esta canción: ≡ → Configuraciones → Guardar en la nube', 8000);
 }
+// Respaldo automático en segundo plano: solo con la música detenida, de a una canción, y se reintenta solo.
+let respaldando = false, plazoRespaldo = 0;
+function programarRespaldo(ms = 8000) { clearTimeout(plazoRespaldo); plazoRespaldo = setTimeout(respaldarPendientes, ms); }
+async function respaldarPendientes() {
+  if (respaldando || !nube.correo() || !navigator.onLine) return;
+  if (motor.sonando) return programarRespaldo(60000);
+  respaldando = true;
+  try {
+    for (const c of [...canciones]) {
+      if (!c.derechos || !c.tracks?.length || c.respaldoSeguro) continue;
+      const marca = c.derechos;
+      try {
+        await respaldarEnKeynonia(c, motor, nube.correo(), () => motor.sonando);
+        if (c.derechos === marca) { c.respaldoSeguro = Date.now(); await datos.guardar(c); }
+      } catch (e) {
+        if (e.message === 'pausado') return programarRespaldo(60000);
+        return programarRespaldo(10 * 60000);   // sin red o sin Drive: otra vez más tarde
+      }
+    }
+  } finally { respaldando = false; }
+}
+setInterval(respaldarPendientes, 5 * 60000);
+setTimeout(respaldarPendientes, 30000);
 let subiendo = false;
 $('#nPortada').onchange = (e) => { portadaNueva = e.target.files[0] || portadaNueva; e.target.value = ''; pintarFichaPortada(); };
 $('#fichaNube').onsubmit = async (e) => {
@@ -3721,7 +3781,11 @@ for (const b of document.querySelectorAll('[data-panel]')) b.onclick = () => abr
 for (const b of document.querySelectorAll('.cerrar')) b.onclick = () => (b.closest('dialog') ? b.closest('dialog').close() : abrirPanel(null));
 $('#nube .cerrar').addEventListener('click', () => verVista('setlist'));
 
-$('#subir').onchange = (e) => { agregarPistas(e.target.files).then(() => (e.target.value = '')); };
+$('#subir').onchange = async (e) => {
+  const f = [...e.target.files];
+  e.target.value = '';
+  if (f.length && await pedirDerechos()) await agregarPistas(f);
+};
 $('#bpm').onchange = (e) => { if (actual) { actual.bpm = Math.max(30, Math.min(260, Number(e.target.value) || 120)); delete actual.tempos; guardar(); if (motor.sonando && !mirando()) motor.ir(motor.posicion() + 0.05); pintarTodo(); } };
 $('#compas').onchange = (e) => { if (actual) { Object.assign(actual, datosCompas(e.target.value)); guardar(); if (motor.sonando && !mirando()) motor.ir(motor.posicion() + 0.05); pintarTodo(); } };
 $('#clickGen').onchange = (e) => metronomo(e.target.checked);
@@ -3777,10 +3841,11 @@ $('#exportar').onclick = () => {
 $('#importar').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (!f) return;
+  if (!f || !(await pedirDerechos())) return;
   try {
     const c = await datos.importar(f, Date.now());
     c.aMano = true;
+    marcarDerechos(c);
     await datos.guardar(c);
     canciones.push(c);
     $('#dAjustes').close();

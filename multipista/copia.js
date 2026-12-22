@@ -57,7 +57,7 @@ async function preparar(c, motor, avance) {
     audios.push(await comprimir(a));
   }
   // Lo que solo importa en este equipo no viaja.
-  const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...limpia } = c;
+  const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, respaldoSeguro, kids, plan, arreglo, ...limpia } = c;
   const { fila, archivos } = ficha(limpia, audios, duracion);
   // Mismo orden que ficha(): primero las pistas, luego la carátula.
   const nombres = c.tracks.map((t, i) => `${String(i + 1).padStart(2, '0')} - ${sinExtension(t.name) || t.ch || 'Pista'}.ogg`);
@@ -66,4 +66,30 @@ async function preparar(c, motor, avance) {
   lista.push({ nombre: 'ficha.json', blob: new Blob([JSON.stringify(fila)], { type: 'application/json' }) });
 
   return { carpeta: `${c.artista.trim()} – ${c.titulo.trim()}`, lista };
+}
+
+// Respaldo automático: se guarda en Keynonia / Multipista / Respaldos una copia de la canción (audios comprimidos,
+// datos del proyecto y la declaración de derechos que aceptó la persona). Va aparte de la bandeja de «Recibidas».
+// Solo se hace con la canción detenida: si empieza a sonar, se corta y se retoma más tarde.
+export async function respaldarEnKeynonia(c, motor, quien, hayQuePausar = () => false) {
+  if (!(await llamarDrive({ accion: 'estado' })).conectado) throw new Error('El respaldo todavía no está disponible');
+  const comprime = puedeComprimir();
+  const lista = [];
+  for (const [i, t] of c.tracks.entries()) {
+    if (hayQuePausar()) throw new Error('pausado');
+    const base = `${String(i + 1).padStart(2, '0')} - ${sinExtension(t.name) || t.ch || 'Pista'}`;
+    if (comprime) {
+      const a = await motor.decodificar(t);      // de a una, para no llenar la memoria
+      lista.push({ nombre: `${base}.ogg`, blob: await comprimir(a) });
+    } else lista.push({ nombre: `${base}${(t.name?.match(/\.[a-z0-9]{2,4}$/i) || [''])[0]}`, blob: t.blob });
+  }
+  if (hayQuePausar()) throw new Error('pausado');
+  const sinBlobs = (k, v) => (v instanceof Blob || typeof v === 'function' ? undefined : v);
+  const { tracks, nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...resto } = c;
+  const proyecto = { ...resto, tracks: tracks.map((t) => ({ ...t })) };
+  lista.push({ nombre: 'proyecto.json', blob: new Blob([JSON.stringify(proyecto, sinBlobs)], { type: 'application/json' }) });
+  lista.push({ nombre: 'derechos.json', blob: new Blob([JSON.stringify({ ...c.derechos, enviadoPor: quien }, null, 1)], { type: 'application/json' }) });
+  const zip = await empaquetar(lista);
+  const nombre = `${(c.artista || 'Sin artista').trim()} – ${(c.titulo || 'Sin título').trim()} [${String(c.id).slice(-6)}]`;
+  await subirArchivo('Respaldos', `${nombre}.zip`, zip);
 }

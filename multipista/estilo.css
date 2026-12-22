@@ -1281,3 +1281,9 @@ input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
 /* Volumen parejo: más baja · cuánto · más fuerte, en una sola fila */
 #ajusteVol:not([hidden]) { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
 #volInfo { min-width: 3.5em; text-align: center; }
+
+/* Declaración de derechos antes de cargar audios */
+.derechos { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 14px; background: #ffffff10; font-size: 17px; line-height: 1.35; cursor: pointer; }
+.derechos input { width: 28px; height: 28px; flex: none; margin: 0; accent-color: var(--acento); }
+#dDerechos .suave { margin: 0; font-size: 14px; color: var(--suave); }
+#dDerechos .tecla[disabled] { opacity: .45; }

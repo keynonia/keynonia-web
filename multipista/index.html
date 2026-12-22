@@ -418,6 +418,17 @@
   </form>
 </dialog>
 
+<dialog id="dDerechos">
+  <button class="cerrar" aria-label="Cancelar">✕</button>
+  <p class="paso">Antes de cargar tus audios</p>
+  <label class="derechos"><input id="derechosOk" type="checkbox"><span>Declaro tener derecho sobre los audios que subo y acepto que se suba una copia a la base de respaldo de Keynonia.</span></label>
+  <p class="suave">Esa copia te ayuda si pierdes tu computador. Si no aceptas, los audios no se cargan.</p>
+  <div class="par">
+    <button id="derechosNo" class="tecla" type="button">Cancelar</button>
+    <button id="derechosSi" class="tecla activo" type="button" disabled>Aceptar y cargar</button>
+  </div>
+</dialog>
+
 <dialog id="dModoAbleton">
   <button class="cerrar" aria-label="Cerrar">✕</button>
   <p class="paso">Escoge la carpeta donde están tus proyectos de Ableton</p>
@@ -648,8 +659,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=204","./alturas.js":"./alturas.js?v=204","./app.js":"./app.js?v=204","./asio.js":"./asio.js?v=204","./autodatos.js":"./autodatos.js?v=204","./automatizacion.js":"./automatizacion.js?v=204","./autovalor.js":"./autovalor.js?v=204","./caja.js":"./caja.js?v=204","./candado.js":"./candado.js?v=204","./colores.js":"./colores.js?v=204","./compases.js":"./compases.js?v=204","./comprimir.js":"./comprimir.js?v=204","./controlador.js":"./controlador.js?v=204","./copia.js":"./copia.js?v=204","./datos.js":"./datos.js?v=204","./daw.js":"./daw.js?v=204","./dawauto.js":"./dawauto.js?v=204","./delegado.js":"./delegado.js?v=204","./difusion.js":"./difusion.js?v=204","./engine.js":"./engine.js?v=204","./envivo.js":"./envivo.js?v=204","./escala.js":"./escala.js?v=204","./estirar-tempo.js":"./estirar-tempo.js?v=204","./estructura.js":"./estructura.js?v=204","./grupos.js":"./grupos.js?v=204","./guia.js":"./guia.js?v=204","./historial.js":"./historial.js?v=204","./iconos-movil.js":"./iconos-movil.js?v=204","./keynonia.js":"./keynonia.js?v=204","./listo.js":"./listo.js?v=204","./mapamidi.js":"./mapamidi.js?v=204","./midi.js":"./midi.js?v=204","./midiarchivos.js":"./midiarchivos.js?v=204","./nube.js":"./nube.js?v=204","./nube/ficha.js":"./nube/ficha.js?v=204","./nube/recibir.js":"./nube/recibir.js?v=204","./nubepropia.js":"./nubepropia.js?v=204","./pad.js":"./pad.js?v=204","./platillo.js":"./platillo.js?v=204","./proyectos.js":"./proyectos.js?v=204","./puente.js":"./puente.js?v=204","./registro.js":"./registro.js?v=204","./repertorio.js":"./repertorio.js?v=204","./salidas.js":"./salidas.js?v=204","./seleccion.js":"./seleccion.js?v=204","./tempo.js":"./tempo.js?v=204","./tempomapa.js":"./tempomapa.js?v=204","./tempoprep.js":"./tempoprep.js?v=204","./tonalidad.js":"./tonalidad.js?v=204","./tono.js":"./tono.js?v=204","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=204","./voz.js":"./voz.js?v=204","./voztempo.js":"./voztempo.js?v=204","./zip.js":"./zip.js?v=204"}}</script>
-<script type="module" src="./app.js?v=204"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=205","./alturas.js":"./alturas.js?v=205","./app.js":"./app.js?v=205","./asio.js":"./asio.js?v=205","./autodatos.js":"./autodatos.js?v=205","./automatizacion.js":"./automatizacion.js?v=205","./autovalor.js":"./autovalor.js?v=205","./caja.js":"./caja.js?v=205","./candado.js":"./candado.js?v=205","./colores.js":"./colores.js?v=205","./compases.js":"./compases.js?v=205","./comprimir.js":"./comprimir.js?v=205","./controlador.js":"./controlador.js?v=205","./copia.js":"./copia.js?v=205","./datos.js":"./datos.js?v=205","./daw.js":"./daw.js?v=205","./dawauto.js":"./dawauto.js?v=205","./delegado.js":"./delegado.js?v=205","./difusion.js":"./difusion.js?v=205","./engine.js":"./engine.js?v=205","./envivo.js":"./envivo.js?v=205","./escala.js":"./escala.js?v=205","./estirar-tempo.js":"./estirar-tempo.js?v=205","./estructura.js":"./estructura.js?v=205","./grupos.js":"./grupos.js?v=205","./guia.js":"./guia.js?v=205","./historial.js":"./historial.js?v=205","./iconos-movil.js":"./iconos-movil.js?v=205","./keynonia.js":"./keynonia.js?v=205","./listo.js":"./listo.js?v=205","./mapamidi.js":"./mapamidi.js?v=205","./midi.js":"./midi.js?v=205","./midiarchivos.js":"./midiarchivos.js?v=205","./nube.js":"./nube.js?v=205","./nube/ficha.js":"./nube/ficha.js?v=205","./nube/recibir.js":"./nube/recibir.js?v=205","./nubepropia.js":"./nubepropia.js?v=205","./pad.js":"./pad.js?v=205","./platillo.js":"./platillo.js?v=205","./proyectos.js":"./proyectos.js?v=205","./puente.js":"./puente.js?v=205","./registro.js":"./registro.js?v=205","./repertorio.js":"./repertorio.js?v=205","./salidas.js":"./salidas.js?v=205","./seleccion.js":"./seleccion.js?v=205","./tempo.js":"./tempo.js?v=205","./tempomapa.js":"./tempomapa.js?v=205","./tempoprep.js":"./tempoprep.js?v=205","./tonalidad.js":"./tonalidad.js?v=205","./tono.js":"./tono.js?v=205","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=205","./voz.js":"./voz.js?v=205","./voztempo.js":"./voztempo.js?v=205","./zip.js":"./zip.js?v=205"}}</script>
+<script type="module" src="./app.js?v=205"></script>
 <!-- VERSION:fin -->
 </body>
 </html>
