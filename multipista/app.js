@@ -3322,6 +3322,9 @@ let enCatalogo = [];
 let recibidas = [];           // zips que otras personas enviaron a tu Drive (solo la cuenta maestra)
 const caratulas = new Map();   // las carátulas del catálogo, pedidas una sola vez
 const descargando = new Set();
+// Quien no tiene organización ni plan: un botón claro hacia los planes de Keynonia (se abre en el navegador).
+const URL_PLANES = 'https://keynonia.com/app.html#planes';
+const botonPlan = () => el('button', { className: 'tecla activo', textContent: 'Suscríbete al plan Pro', onclick: () => window.open(URL_PLANES, '_blank', 'noopener') });
 function mensajeNube(texto, boton) {
   const vacio = el('div', { className: 'vacio-nube' }, el('span', { textContent: texto }), ...(boton ? [boton] : []));
   vacio.insertAdjacentHTML('afterbegin', ICONOS.nube);
@@ -3364,13 +3367,13 @@ async function pintarCatalogo() {
     const rol = await nube.rol();
     conAcceso = !!rol;
     trabajaConCatalogo = rol === 'admin';
-    if (!rol && pestana === 'catalogo') return mensajeNube('Tu cuenta todavía no tiene acceso a Multipista');
+    if (!rol && pestana === 'catalogo') return mensajeNube('Tu cuenta todavía no tiene acceso a Multipista', botonPlan());
     const catalogo = (await nube.catalogo()).filter((x) => rol === 'admin' || x.revisada !== 'false');
     let lista = [];
     if (pestana !== 'catalogo') {
       const orgs = await nube.organizaciones();
       if (turno !== pedido) return;
-      if (!orgs.length) return mensajeNube('Tu cuenta no tiene una organización en Keynonia');
+      if (!orgs.length) return mensajeNube('Tu cuenta no tiene una organización en Keynonia', botonPlan());
       const elegida = orgs.find((o) => o.id === leerOrg()) || orgs[0];
       equipoDe = elegida.id;
       delegacion.cargarDelegado(elegida.id);
@@ -3466,7 +3469,7 @@ async function pintarCuenta(turno) {
     const orgs = await nube.organizaciones();
     if (turno !== pedido) return;
     const elegida = orgs.find((o) => o.id === leerOrg()) || orgs[0];
-    if (!elegida) return pintar(el('p', { textContent: 'Tu cuenta no tiene una organización en Keynonia' }));
+    if (!elegida) return pintar(el('p', { textContent: 'Tu cuenta no tiene una organización en Keynonia' }), botonPlan());
     delegacion.cargarDelegado(elegida.id).then(() => { if (turno === pedido) quien.textContent = delegacion.textoDelegado(); });
     pintar(...orgs.map((o) => el('button', { className: o === elegida ? 'tecla org activo' : 'tecla org', textContent: o.nombre, onclick: () => {
       try { localStorage.setItem('km-org', o.id); } catch { /* sin almacenamiento */ }
