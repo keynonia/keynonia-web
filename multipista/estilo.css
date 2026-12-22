@@ -667,7 +667,9 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 .edicion .paneo { display: flex; align-items: center; gap: 2px; color: var(--suave); }
 .edicion .pan { flex: 1; min-width: 0; margin: 0; touch-action: none; }
 .edicion select { width: 100%; min-width: 0; height: 28px; padding: 0 2px; font-size: 11px; border-radius: 8px; }
-#consola.editando #canalPad, #consola.editando #canalMaster { padding-bottom: 62px; }
+#consola.editando #canalPad { padding-bottom: 62px; }
+#canalMaster .edicion { display: none; }
+#consola.editando #canalMaster .edicion { display: flex; }
 #consola.editando #mezcla.porPista { grid-auto-columns: 86px; }
 
 /* Paneo (Set List, Pistas y DAW): solo se pinta del centro hacia la perilla */
@@ -1360,3 +1362,9 @@ input.fader:disabled, .filaMaster :disabled { cursor: not-allowed; }
 @keyframes cg-gira { to { transform: rotate(360deg); } }
 #velo { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: #1b1c1ee6; opacity: 0; pointer-events: none; transition: opacity .12s; }
 #velo.activo { opacity: 1; pointer-events: auto; transition: opacity .15s .12s; }
+
+/* Preguntas grandes de sí/no (salida para todas las canciones) */
+dialog.grande { width: min(92vw, 460px); height: fit-content; text-align: center; }
+dialog.grande h3 { font-size: 1.25rem; margin-bottom: 6px; }
+dialog.grande p { color: var(--suave); margin: 4px 0 16px; }
+dialog.grande .tecla { display: block; width: 100%; min-height: 54px; margin-top: 10px; font-size: 1rem; }

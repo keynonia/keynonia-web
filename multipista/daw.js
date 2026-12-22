@@ -6,7 +6,7 @@ import { crearDawAuto } from './dawauto.js';
 import { crearAlturas } from './alturas.js';
 import { crearCandado, aplicarCandado } from './candado.js';
 import { colorPista, ordenarPistas, PALETA } from './colores.js';
-import { opcionesSalida } from './salidas.js';
+import { opcionesSalida, opcionesSalidaMaster } from './salidas.js';
 import { nombreVisible } from './grupos.js';
 import { estaApagada, desactivable } from './estructura.js';
 import { TOPE, CERO, aGanancia, aDeslizador, pintarPaneo } from './escala.js';
@@ -67,7 +67,7 @@ const arrastrarNivel = (vol) => {
 };
 
 import { arrastrando } from './midiarchivos.js';
-export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla, colorDe, editarSeccion, nuevaSeccion, mover: alMover, compasDe, bloqueado, midi, soltarMidi, quitarPistas, alApagar }) {
+export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla, colorDe, editarSeccion, nuevaSeccion, mover: alMover, compasDe, bloqueado, midi, soltarMidi, quitarPistas, alApagar, salidaParaTodas }) {
   const caja = document.querySelector('#daw');
   const scroll = document.querySelector('#dawScroll');
   const filas = document.querySelector('#dawFilas');
@@ -465,7 +465,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
       return el('div', { className: 'ladoMaster' }, ...(letra ? [el('small', { textContent: letra })] : []), cajaVol);
     });
     const salida = el('select', { ariaLabel: 'Salida del Master', title: 'Por dónde sale el Master' },
-      ...opcionesSalida(motor.salidas).map(([v, texto]) => el('option', { value: v, textContent: texto })));
+      ...opcionesSalidaMaster(motor.salidas).map(([v, texto]) => el('option', { value: v, textContent: texto })));
     salida.value = [...salida.options].some((o) => o.value === motor.salidaMaster) ? motor.salidaMaster : '';
     salida.onchange = () => {
       motor.lados = { l: 1, r: 1 };
@@ -627,10 +627,13 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     }
     salida.value = t.salida || '';
     salida.onchange = () => {
-      for (const p of seleccion.objetivos(t)) if (p.id) p.salida = salida.value;
+      const objetivos = [...seleccion.objetivos(t)];
+      for (const p of objetivos) if (p.id) p.salida = salida.value;
       motor.aplicarMezcla();
       guardar();
       pintar();
+      // Clic o guía: se pregunta si esa salida vale para todas las canciones.
+      for (const ch of new Set(objetivos.map((p) => p.ch))) if (ch === 'click' || ch === 'guia') salidaParaTodas?.(ch, salida.value);
     };
 
     const lado = (v) => (Math.abs(v) < 0.03 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`);

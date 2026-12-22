@@ -23,7 +23,7 @@ import { crearCandado, aplicarCandado } from './candado.js';
 import { hayAsio, asioGuardada, listarAsio, ponerAsio, quitarAsio, alCaerAsio } from './asio.js';
 import { delNombre } from './tonalidad.js';
 import { colorDe, plano } from './colores.js';
-import { opcionesSalida } from './salidas.js';
+import { opcionesSalida, opcionesSalidaMaster } from './salidas.js';
 import './agarre.js';
 import { rejilla, textoBpm, ritmosDe, ritmoDe, COMPASES, datosCompas, pulsosPorCompas, textoCompas } from './tempo.js';
 import { TOPE, CERO, aGanancia, aDeslizador, escalaNueva, pico, pintarPaneo } from './escala.js';
@@ -753,6 +753,7 @@ function tiraDeGrupo([id, nombre]) {
           if (x === 'guia') actual.salidaGuia = v;
         }
         pintarMezcla();
+        for (const x of canalesElegidos.objetivos(id)) if (x === 'click' || x === 'guia') salidaParaTodas(x, v);
       },
     }));
   }
@@ -822,7 +823,46 @@ function tiraDePista(t, orden) {
   return canal;
 }
 
+// Salida del Master en el Set List (solo al Editar): por dónde sale todo lo que no tiene salida propia.
+function pintarSalidaMaster() {
+  const sale = $('#salidaMaster');
+  sale.replaceChildren(...opcionesSalidaMaster(motor.salidas).map(([v, texto]) => el('option', { value: v, textContent: texto.replace(' estéreo', '').replace('Solo ', '') })));
+  sale.value = [...sale.options].some((o) => o.value === motor.salidaMaster) ? motor.salidaMaster : '';
+}
+$('#salidaMaster').onchange = (e) => {
+  motor.lados = { l: 1, r: 1 };
+  motor.ponerSalidaMaster(e.target.value);
+  motor.aplicarLados();
+  pintarMezcla();
+  daw?.pintar();
+};
+// Clic o guía: si hay más canciones, se pregunta si esa salida vale para todas.
+async function salidaParaTodas(tipo, valor) {
+  const nombre = tipo === 'click' ? 'clics' : 'guías';
+  const todas = await datos.todas().catch(() => []);
+  if (todas.length < 2) return;
+  const texto = (opcionesSalida(motor.salidas).find(([v]) => v === valor) || [valor, valor])[1];
+  const aplicar = async () => {
+    d.close();
+    for (const c of todas) {
+      const viva = canciones.find((x) => x.id === c.id) || (actual?.id === c.id ? actual : c);
+      for (const t of viva.tracks || []) if (t.ch === tipo) t.salida = valor;
+      if (tipo === 'click') viva.salidaClick = valor; else viva.salidaGuia = valor;
+      await datos.guardar(viva);
+    }
+    motor.aplicarMezcla();
+    pintarMezcla();
+    daw?.pintar();
+    aviso(`Los ${nombre} de las ${todas.length} canciones salen por «${texto}»`, 5000);
+  };
+  const d = dialogoRep(`¿Aplicar esta salida a todos los ${nombre}?`,
+    el('p', { textContent: `Los ${nombre} de las ${todas.length} canciones saldrían por «${texto}».` }),
+    el('button', { className: 'tecla activo', type: 'button', textContent: `Sí, todos los ${nombre}`, onclick: aplicar }),
+    el('button', { className: 'tecla', type: 'button', textContent: 'Solo esta canción', onclick: () => d.close() }));
+  d.classList.add('grande');
+}
 function pintarMezcla() {
+  pintarSalidaMaster();
   const caja = $('#mezcla');
   if (mezclaDe !== actual) pistasElegidas.limpiar();
   const corrido = mezclaDe === actual ? caja.scrollLeft : 0;
@@ -4677,7 +4717,7 @@ if (hayAsio()) {
   $('#reconectarAsio').onclick = reconectar;
   if (asioGuardada()) { pintarSonido(); reconectar(); }
 }
-$('#salidaClick').onchange = (e) => { if (actual) { actual.salidaClick = e.target.value; motor.aplicarMezcla(); guardar(); } };
+$('#salidaClick').onchange = (e) => { if (actual) { actual.salidaClick = e.target.value; motor.aplicarMezcla(); guardar(); salidaParaTodas('click', e.target.value); } };
 $('#bTempo').addEventListener('click', () => {
   $('#salidaClick').replaceChildren(...opcionesSalida(motor.salidas, motor.salidaMaster).map(([v, texto]) => el('option', { value: v, textContent: texto })));
   $('#salidaClick').value = actual?.salidaClick || '';
@@ -4874,6 +4914,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- Inicio ----------
 daw = crearDaw({
+  salidaParaTodas,
   alRecortar: async () => {
     await motor.aplicarRecortes();
     if (actual) { picosGuardados.delete(actual.id); picos = await picosDeCancion(actual); }
