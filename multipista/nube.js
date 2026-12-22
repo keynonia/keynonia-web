@@ -151,7 +151,42 @@ async function archivo(clave, opciones = {}) {
   if (!res.ok) throw new Error(res.status === 403 ? 'Tu cuenta no tiene permiso' : `No se pudo transferir un archivo (${res.status})`);
   return res;
 }
-export const bajarArchivo = async (clave) => (await archivo(clave)).blob();
+// Descarga un archivo; si se queda trabado (sin recibir nada por un rato) o falla la red, lo reintenta en vez de quedar esperando para siempre.
+export const SIN_NOVEDAD = 25000;
+export async function bajarArchivo(clave, { sinNovedad = SIN_NOVEDAD, intentos = 4 } = {}) {
+  let ultimo;
+  for (let i = 1; i <= intentos; i++) {
+    const control = new AbortController();
+    let reloj;
+    const vigilar = () => { clearTimeout(reloj); reloj = setTimeout(() => control.abort(), sinNovedad); };
+    try {
+      vigilar();
+      const res = await archivo(clave, { signal: control.signal });
+      const trozos = [], lector = res.body.getReader();
+      for (;;) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        trozos.push(value);
+        vigilar();
+      }
+      return new Blob(trozos, { type: res.headers.get('content-type') || '' });
+    } catch (e) {
+      ultimo = e;
+      if (/permiso|Falta publicar|iniciar sesión/.test(String(e.message))) throw e;   // reintentar no arregla esto
+      await new Promise((ok) => setTimeout(ok, 400 * i));
+    } finally { clearTimeout(reloj); }
+  }
+  throw new Error(`No se pudo bajar un archivo (${ultimo?.name === 'AbortError' ? 'se quedó trabado' : ultimo?.message || 'sin red'})`);
+}
+// A lo más unas pocas descargas a la vez: con 20 o más pistas juntas se pelean entre sí y todas van lentas.
+const SIMULTANEAS = 8;
+let libresBajada = SIMULTANEAS;
+const esperaBajada = [];
+async function conCupo(trabajo) {
+  while (!libresBajada) await new Promise((ok) => esperaBajada.push(ok));
+  libresBajada--;
+  try { return await trabajo(); } finally { libresBajada++; esperaBajada.shift()?.(); }
+}
 
 // ---------- Subir (solo la cuenta maestra) ----------
 export async function subir(c, motor, avance) {
@@ -361,7 +396,7 @@ export async function descargar(id, orden, avance) {
   let hechas = 0;
   avance(`Descargando 0 de ${total}`, 0, total);
   const c = await cancionDe(fila, async (clave) => {
-    const blob = await bajarArchivo(clave);
+    const blob = await conCupo(() => bajarArchivo(clave));
     if (!clave.endsWith('.ogg')) return blob;
     const cerrado = await cerrar(blob);
     avance(`Descargando ${++hechas} de ${total}`, hechas, total);
