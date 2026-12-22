@@ -903,15 +903,26 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
   }
 
   // Acercar o alejar manteniendo quieto el instante que está bajo el mouse (o el centro).
+  let zoomPend = null;
   const acercar = (factor, x = null) => {
     const nuevo = Math.max(1, Math.min(64, zoom * factor));
     if (nuevo === zoom) return;
     const borde = scroll.getBoundingClientRect().left;
     const dentro = x === null ? scroll.clientWidth / 2 : x - borde;
-    const t = ancho ? (scroll.scrollLeft + dentro) / ancho : 0;
+    // Con la rueda llegan muchos pasos por segundo: se repinta una sola vez por cuadro (repintar todas las pistas bloquea la pantalla).
+    if (!zoomPend) {
+      zoomPend = { t: ancho ? (scroll.scrollLeft + dentro) / ancho : 0, dentro };
+      const hacer = () => {
+        if (!zoomPend) return;
+        const { t, dentro: d } = zoomPend;
+        zoomPend = null;
+        pintar();
+        scroll.scrollLeft = t * ancho - d;
+      };
+      requestAnimationFrame(hacer);
+      setTimeout(hacer, 60);   // por si la pestaña está de fondo y el navegador no dibuja cuadros
+    }
     zoom = nuevo;
-    pintar();
-    scroll.scrollLeft = t * ancho - dentro;
   };
   // Ctrl (o Alt) + rueda del mouse: acerca o aleja la vista, sin agrandar la página del navegador.
   // El pellizco del panel táctil llega igual, en pasos chicos: por eso el acercamiento va según cuánto giró.

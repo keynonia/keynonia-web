@@ -23,6 +23,7 @@ export const SIN_TONO = new Set(['bateria', 'loop', 'click', 'guia']);   // loop
 // El click y la guía siguen sonando cuando se baja la música.
 export const SIEMPRE = new Set(['click', 'guia']);
 const SEGUNDOS = 5;
+const ADELANTO_CLIC = 0.45;   // segundos que se agendan por adelantado el clic y la guía (antes 0,15: un tirón de la pantalla los cortaba)
 export const CIMA_FINAL = 2.65;   // en «Platillos Finales», segundo donde el platillo llega a su punto más alto
 // Trozos del comienzo de cada canción que quedan siempre en memoria, para que entre al instante.
 const POCA_MEMORIA = (navigator.deviceMemory || 4) <= 4;
@@ -62,6 +63,7 @@ export class Motor {
     this.voces = {};      // clave → audio de la voz
     this.durVoz = {};     // clave → segundos que dura
     this.vozSonando = []; // lo que está sonando o por sonar de la guía
+    this.clicsAgendados = new Set();   // los golpes de clic ya agendados (para callarlos si se pausa o se salta)
     this.medidorMaster = this.medidor();   // recibe todo lo que sale por los buses
     this.pistas = [];
     this.memoria = new Map();       // canción → versiones preparadas (una por tono)
@@ -891,6 +893,7 @@ export class Motor {
   silenciarFuentes(cuando = 0) {
     for (const f of this.fuentes) { try { f.stop(cuando); } catch { /* ya detenida */ } }
     this.callarGuia(cuando);
+    this.callarClics(cuando);
   }
 
   // Corta las voces de la guía (con una caída mínima para que no suene un golpe).
@@ -938,6 +941,7 @@ export class Motor {
     mando.stop(t + bajada + 0.1);
     this.silenciarMidi();
     this.callarGuia();
+    this.callarClics();
     this.sonando = false;
     this.finEn = null;
     this.soltarEfectos();
@@ -963,6 +967,7 @@ export class Motor {
     this.finEn = null;
     this.silenciarMidi();
     this.callarGuia();
+    this.callarClics();
     this.soltarEfectos();
   }
 
@@ -1409,7 +1414,7 @@ export class Motor {
   programarClick(ahora, limite) {
     const r = rejilla(this.cancion);
     const ritmo = this.cancion.ritmo || 1;   // se lee en cada pulso: cambiarlo suena enseguida
-    while (r.tiempoDe(this.pulso) < Math.min(ahora + 0.15, limite)) {
+    while (r.tiempoDe(this.pulso) < Math.min(ahora + ADELANTO_CLIC, limite)) {
       const cuando = this.aCtx(r.tiempoDe(this.pulso));
       if (cuando >= this.ctx.currentTime) {
         const fuerte = esFuerteEn(this.pulso, r, ritmo);
@@ -1420,6 +1425,7 @@ export class Motor {
           f.connect(this.canal.click.gain);
           const inicio = cuando - sonido.antes;
           f.start(Math.max(inicio, this.ctx.currentTime), Math.max(0, this.ctx.currentTime - inicio));
+          this.agendarClic(f);
         } else {
           const o = this.ctx.createOscillator();
           const g = this.ctx.createGain();
@@ -1429,10 +1435,21 @@ export class Motor {
           o.connect(g).connect(this.canal.click.gain);
           o.start(cuando);
           o.stop(cuando + 0.06);
+          this.agendarClic(o);
         }
       }
       this.pulso = r.siguienteClick(this.pulso);
     }
+  }
+
+  // Con el clic agendado por adelantado, pausar o saltar tiene que callar también los golpes que aún no suenan.
+  agendarClic(f) {
+    this.clicsAgendados.add(f);
+    f.onended = () => this.clicsAgendados.delete(f);
+  }
+  callarClics(cuando = 0) {
+    for (const f of this.clicsAgendados) { try { f.stop(cuando); } catch { /* ya detenido */ } }
+    this.clicsAgendados.clear();
   }
 
   // Programa las voces de la guía que caen en los próximos 150 ms: el nombre de la sección que viene y el conteo.
