@@ -2031,6 +2031,7 @@ async function elegirRepertorio() {
     pintarRepertorios(caja, lista, {
       abrir: (r) => { $('#dVivo').close(); abrirDeKeynonia(org.id, r); },
       crear: () => { $('#dVivo').close(); crearRepertorio(); },
+      menu: (boton, r) => menuRepertorio(boton, r, org.id, elegirRepertorio),
       abierto: repAbierto(elegirRepertorio),
     });
   } catch (e) {
@@ -3687,6 +3688,7 @@ function pintarLista() {
       if (repertorio === r) pintarLista();
     },
     crear: () => crearRepertorio(),
+    menu: (boton, r) => menuRepertorio(boton, r, equipoDe, pintarCatalogo),
     abierto: repAbierto(irEnVivo),
   });
 }
@@ -5145,3 +5147,153 @@ async function avisarBorradoresNuevos() {
 }
 setTimeout(avisarBorradoresNuevos, 8000);
 setInterval(avisarBorradoresNuevos, 180000);
+
+// ---------- Menú ⋯ de un repertorio (como el de Keynonia, menos «Notificar a músicos», que es de Cantacorde) ----------
+const ICONO_ADICIONALES = '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+const ICONO_MENSAJE = '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+const ICONO_DUPLICAR = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const esAdminCache = new Map();
+const esAdmin = (org) => {
+  if (!esAdminCache.has(org)) esAdminCache.set(org, nube.esAdminDe(org).catch(() => { esAdminCache.delete(org); return false; }));
+  return esAdminCache.get(org);
+};
+
+// Un menú flotante junto al botón ⋯; dentro de una ventana abierta va dentro de ella (si no, quedaría detrás).
+function menuFlotante(boton, id, opciones) {
+  const previo = document.querySelector('.menuMia');
+  const mismo = previo && previo.dataset.id === id;
+  previo?.remove();
+  if (mismo) return;
+  const menu = el('div', { className: 'menuMia' });
+  menu.dataset.id = id;
+  for (const [texto, icono, hacer] of opciones) {
+    const fila = el('button', { className: 'itemMia', type: 'button', onclick: (e) => { e.stopPropagation(); menu.remove(); hacer(); } }, el('span', { textContent: texto }));
+    const dibujo = el('i'); dibujo.innerHTML = icono;
+    fila.append(dibujo);
+    menu.append(fila);
+  }
+  (boton.closest('dialog') || document.body).append(menu);
+  const r = boton.getBoundingClientRect();
+  menu.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 8)) + 'px';
+  menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
+  const cerrar = (e) => { if (!menu.contains(e.target)) { menu.remove(); removeEventListener('pointerdown', cerrar, true); } };
+  setTimeout(() => addEventListener('pointerdown', cerrar, true));
+}
+
+function dialogoRep(titulo, ...contenido) {
+  const d = el('dialog');
+  d.append(el('button', { className: 'cerrar', type: 'button', ariaLabel: 'Cerrar', textContent: '✕', onclick: () => d.close() }), el('h3', { textContent: titulo }), ...contenido);
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+const hora24 = (h) => {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(h || '').trim());
+  if (!m) return '';
+  let hh = Number(m[1]) % 12 + (/pm/i.test(m[3] || '') ? 12 : 0);
+  if (!m[3]) hh = Number(m[1]);
+  return `${String(hh).padStart(2, '0')}:${m[2]}`;
+};
+
+async function menuRepertorio(boton, r, org, recargar) {
+  const admin = await esAdmin(org);
+  const opciones = [];
+  if (admin) opciones.push(['Editar', ICONO_EDITAR, () => editarRep(r, recargar)]);
+  opciones.push(['Adicionales', ICONO_ADICIONALES, () => adicionalesRep(r, admin)]);
+  opciones.push(['Ver mensaje del repertorio', ICONO_MENSAJE, () => mensajeRep(r)]);
+  if (admin) {
+    opciones.push(['Duplicar repertorio', ICONO_DUPLICAR, () => duplicarRep(r, recargar)]);
+    opciones.push(['Eliminar repertorio', ICONO_BASURA, () => eliminarRep(r, recargar)]);
+  }
+  menuFlotante(boton, r.id, opciones);
+}
+
+function editarRep(r, recargar) {
+  const titulo = el('input', { value: r.titulo || '', placeholder: 'Nombre del repertorio (ej: Culto Domingo)', autocomplete: 'off', ariaLabel: 'Nombre' });
+  const fecha = el('input', { type: 'date', value: r.fecha || '', ariaLabel: 'Fecha' });
+  const horario = el('input', { type: 'time', value: hora24(r.horario), ariaLabel: 'Horario de servicio (opcional)' });
+  const desc = el('textarea', { rows: 3, value: r.descripcion || '', placeholder: 'Mensaje o descripción (opcional)', ariaLabel: 'Mensaje' });
+  const error = el('p', { textContent: '' });
+  let d;
+  const guardar = el('button', { className: 'tecla activo', type: 'button', textContent: 'Guardar cambios', onclick: async () => {
+    if (!titulo.value.trim()) return (error.textContent = 'Ponle un nombre');
+    guardar.disabled = true;
+    try {
+      const nuevo = { titulo: titulo.value.trim(), fecha: fecha.value, horario: horario.value ? hora12(horario.value) : '', descripcion: desc.value.trim() };
+      await rep.editar(r.id, nuevo);
+      Object.assign(r, { titulo: nuevo.titulo, fecha: nuevo.fecha || null, horario: nuevo.horario || null, descripcion: nuevo.descripcion || null });
+      if (repertorio_?.id === r.id) { Object.assign(repertorio_, { titulo: r.titulo, fecha: r.fecha, horario: r.horario, descripcion: r.descripcion }); await guardarRep(); }
+      d.close();
+      aviso('Repertorio actualizado', 3000);
+      recargar();
+    } catch (e) { error.textContent = e.message; guardar.disabled = false; }
+  } });
+  d = dialogoRep('Editar repertorio', titulo, fecha, horario, desc, error, guardar);
+}
+
+function mensajeRep(r) {
+  if (!String(r.descripcion || '').trim()) return aviso('Este repertorio no tiene mensaje', 3000);
+  dialogoRep(r.titulo || 'Repertorio', el('p', { className: 'repTexto', textContent: r.descripcion }));
+}
+
+function adicionalesRep(r, admin) {
+  let enlaces = Array.isArray(r.enlaces) ? r.enlaces.map((e) => ({ ...e })) : [];
+  let editando = null;
+  const lista = el('div', { className: 'repEnlaces' });
+  lista.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+  const titulo = el('input', { placeholder: 'Título (opcional)', autocomplete: 'off', ariaLabel: 'Título del enlace' });
+  const url = el('input', { placeholder: 'https://…', type: 'url', autocomplete: 'off', ariaLabel: 'Dirección del enlace' });
+  const error = el('p', { textContent: '' });
+  const agregar = el('button', { className: 'tecla activo', type: 'button', textContent: 'Agregar' });
+  const guardar = async () => {
+    try { await rep.guardarEnlaces(r.id, enlaces); r.enlaces = enlaces; } catch (e) { error.textContent = e.message; throw e; }
+  };
+  const pintar = () => {
+    lista.replaceChildren(...(enlaces.length ? enlaces.map((e, i) => {
+      const fila = el('div', { className: 'repEnlace' }, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.titulo || e.url }));
+      if (admin) {
+        fila.append(
+          el('button', { type: 'button', title: 'Editar', textContent: '✎', onclick: () => { editando = i; titulo.value = e.titulo || ''; url.value = e.url || ''; agregar.textContent = 'Guardar'; url.focus(); } }),
+          el('button', { type: 'button', title: 'Eliminar', textContent: '✕', onclick: async () => {
+            if (!confirm('¿Estás seguro de eliminar este ítem?')) return;
+            const antes = enlaces;
+            enlaces = enlaces.filter((_, k) => k !== i);
+            try { await guardar(); } catch { enlaces = antes; }
+            pintar();
+          } }));
+      }
+      return fila;
+    }) : [el('p', { textContent: admin ? 'Todavía no hay enlaces: agrega el primero abajo.' : 'Sin enlaces adicionales.' })]));
+  };
+  agregar.onclick = async () => {
+    const dir = url.value.trim();
+    if (!/^https?:\/\//i.test(dir)) return (error.textContent = 'La dirección debe comenzar con http');
+    error.textContent = '';
+    const antes = enlaces;
+    const nuevo = { titulo: titulo.value.trim() || dir, url: dir };
+    enlaces = editando === null ? [...enlaces, nuevo] : enlaces.map((e, i) => (i === editando ? nuevo : e));
+    try { await guardar(); } catch { enlaces = antes; return; }
+    editando = null; titulo.value = ''; url.value = ''; agregar.textContent = 'Agregar';
+    pintar();
+  };
+  pintar();
+  dialogoRep('Adicionales', lista, ...(admin ? [titulo, url, error, agregar] : []));
+}
+
+async function duplicarRep(r, recargar) {
+  if (!confirm(`¿Duplicar el repertorio «${r.titulo}»?`)) return;
+  try { await rep.duplicar(r.id); } catch (e) { return aviso(`No se pudo duplicar: ${e.message}`, 6000); }
+  aviso('✓ Repertorio duplicado', 4000);
+  recargar();
+}
+
+async function eliminarRep(r, recargar) {
+  if (!confirm(`¿Eliminar el repertorio «${r.titulo}»?\n\nSe elimina también en Keynonia y no se puede deshacer. Las canciones no se borran.`)) return;
+  try {
+    if (repertorio_?.id === r.id) await cerrarRepertorio();   // si está puesto en el Set List, primero se cierra
+    await rep.eliminar(r.id);
+  } catch (e) { return aviso(`No se pudo eliminar: ${e.message}`, 6000); }
+  aviso('✓ Repertorio eliminado', 4000);
+  recargar();
+}

@@ -54,11 +54,20 @@ export function pintarRepertorios(caja, repertorios, opciones) {
             nodo('span', '', dibujo(RELOJ), r.horario || 'Sin hora')),
           r.descripcion ? nodo('div', 'kx-desc', r.descripcion) : null));
       item.onclick = () => abrir(r);
-      if (r.id !== abierto?.id) return item;
+      let fila = item;
+      if (opciones.menu) {
+        const mas = nodo('button', 'kx-mas', '⋯');
+        mas.type = 'button';
+        mas.title = 'Opciones';
+        mas.setAttribute('aria-label', `Opciones de ${r.titulo}`);
+        mas.onclick = (e) => { e.stopPropagation(); opciones.menu(mas, r); };
+        fila = nodo('div', 'kx-fila', item, mas);
+      }
+      if (r.id !== abierto?.id) return fila;
       item.classList.add('puesto');
       const cerrar = nodo('button', 'kx-cerrar', '✕ Cerrar');
       cerrar.onclick = abierto.cerrar;
-      return nodo('div', 'kx-puesto', item, nodo('div', 'kx-estado', nodo('span', '', abierto.estado), cerrar));
+      return nodo('div', 'kx-puesto', fila, nodo('div', 'kx-estado', nodo('span', '', abierto.estado), cerrar));
     }) : [nodo('p', 'kx-vacio', !repertorios.length ? 'No hay repertorios creados' : `No hay repertorios ${vista}`)]),
   );
 }

@@ -91,3 +91,33 @@ export async function tonoDeCantante(filaId, miembro, cancionId, tono, escala) {
 
 // Saca una canción del repertorio (solo su fila: la canción sigue existiendo en Keynonia).
 export const quitar = (repId, cancionId) => escribir(`repertorio_canciones?repertorio_id=eq.${repId}&cancion_id=eq.${cancionId}&select=id`, 'DELETE');
+
+// ---------- Menú ⋯ del repertorio (igual que en Keynonia) ----------
+export const editar = (id, c) => escribir(`repertorios?id=eq.${id}&select=id`, 'PATCH',
+  { titulo: c.titulo, fecha: c.fecha || null, horario: c.horario || null, descripcion: c.descripcion || null });
+export const guardarEnlaces = (id, enlaces) => escribir(`repertorios?id=eq.${id}&select=id`, 'PATCH', { enlaces });
+
+// Crea «<nombre> (copia)» con todo: fecha, hora, mensaje, enlaces y las canciones con su orden, tono y cantante.
+export async function duplicar(id) {
+  const [o] = await api(`repertorios?select=*&id=eq.${id}`);
+  if (!o) throw new Error('No se encontró el repertorio');
+  const { id: nuevo } = await escribir('repertorios?select=id', 'POST', {
+    organizacion_id: o.organizacion_id, titulo: `${o.titulo || ''} (copia)`, fecha: o.fecha, horario: o.horario, descripcion: o.descripcion,
+    modo_control: o.modo_control, enlaces: o.enlaces, creado_por: await usuarioId(),
+  });
+  try {
+    const filas = (await api(`repertorio_canciones?select=*&repertorio_id=eq.${id}&order=orden`))
+      .map(({ id: _id, created_at, ...f }) => ({ ...f, repertorio_id: nuevo }));
+    if (filas.length) await api('repertorio_canciones', { method: 'POST', cuerpo: filas });
+  } catch (e) {
+    await api(`repertorios?id=eq.${nuevo}`, { method: 'DELETE' }).catch(() => {});   // no dejar una copia a medias
+    throw e;
+  }
+  return nuevo;
+}
+
+// Quita el repertorio y sus filas; las canciones siguen existiendo.
+export async function eliminar(id) {
+  await api(`repertorio_canciones?repertorio_id=eq.${id}`, { method: 'DELETE' });
+  await escribir(`repertorios?id=eq.${id}&select=id`, 'DELETE');
+}

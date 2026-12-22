@@ -129,7 +129,7 @@ export const organizaciones = async () => (await api(`miembros?select=organizaci
   .map((x) => x.organizaciones).filter(Boolean).sort((a, b) => a.nombre.localeCompare(b.nombre));
 const CANCION = 'id,titulo,artista_nombre,tono,bpm,portada_url,origen_cancion_id,artistas(nombre)';
 export const misCanciones = (org) => api(`mis_canciones?select=${CANCION}&organizacion_id=eq.${org}&order=titulo`);
-export const repertorios = (org) => api(`repertorios?select=id,titulo,fecha,horario,descripcion,repertorio_canciones(id,orden,tono_override,escala_override,cantante_id,cantante_miembro_id,mis_canciones(${CANCION},escala))&organizacion_id=eq.${org}&order=fecha.desc.nullslast&limit=30`);
+export const repertorios = (org) => api(`repertorios?select=id,titulo,fecha,horario,descripcion,enlaces,repertorio_canciones(id,orden,tono_override,escala_override,cantante_id,cantante_miembro_id,mis_canciones(${CANCION},escala))&organizacion_id=eq.${org}&order=fecha.desc.nullslast&limit=30`);
 export const cancionesDeRep = (id) => api(`repertorio_canciones?select=orden,tono_override,mis_canciones(${CANCION},escala,compas,datos)&repertorio_id=eq.${id}&order=orden`);
 export const miembros = (org) => api(`miembros?select=id,user_id,apodo,tipo,rol,profiles(nombre)&organizacion_id=eq.${org}`);
 // Quitar canciones de «Mis canciones» es cosa de los administradores de la organización, igual que en Keynonia.
