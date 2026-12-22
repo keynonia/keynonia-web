@@ -3133,9 +3133,10 @@ $('#nuevaAbletonArchivo').onchange = (e) => {
 };
 
 async function abrirProyecto(als, tono, raices, handle = null) {
+  if (!(await pedirDerechos())) return;
   esperando('Leyendo el proyecto');
   try {
-    ableton = { p: await leerAls(als), titulo: als.name.replace(/\.als$/i, ''), tono, encontrados: [], faltan: [], handle };
+    ableton = { p: await leerAls(als), titulo: als.name.replace(/\.als$/i, ''), tono, encontrados: [], faltan: [], handle, derechos: true };
   } catch (err) {
     progreso(null);
     return aviso(`No se pudo leer el proyecto: ${err.message}`, 8000);
@@ -3231,7 +3232,7 @@ async function recorrer(dir, nombres, salida, nivel) {
 }
 
 async function crearDesdeAbleton(archivos) {
-  if (!(await pedirDerechos())) return;
+  if (!ableton?.derechos && !(await pedirDerechos())) { progreso(null); return; }
   const donde = dondeGuardar();
   const { p, titulo } = ableton;
   const porNombre = new Map(archivos.map((f) => [f.name.toLowerCase(), f]));
