@@ -440,6 +440,24 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .tono-opt{padding:6px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.78rem;font-weight:600;cursor:pointer;transition:all .15s}
 .tono-opt:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
 
+/* SELECTOR DE TONO DEL CANTANTE, CON ESCUCHA (mezcla "Canción original" de Multipista) */
+.tcp-audio-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.tcp-play{width:36px;height:36px;border-radius:50%;background:var(--accent);border:none;color:#fff;font-size:.85rem;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0}
+.tcp-play[disabled]{opacity:.35;cursor:default}
+.tcp-wave{position:relative;flex:1;height:36px;background:var(--bg3);border-radius:8px;overflow:hidden;cursor:pointer}
+.tcp-wave canvas{width:100%;height:100%;display:block}
+.tcp-prog{position:absolute;top:0;bottom:0;left:0;width:0;background:rgba(29,184,154,.22);border-right:2px solid var(--accent);pointer-events:none}
+.tcp-msg{font-size:.72rem;opacity:.72;margin-bottom:8px;min-height:14px;line-height:1.3}
+.tcp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tcp-opt{padding:8px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.78rem;font-weight:600;cursor:pointer;text-align:center;position:relative;transition:all .15s}
+.tcp-opt:hover{border-color:var(--accent)}
+.tcp-opt.sel{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tcp-opt.cargando{opacity:.75}
+.tcp-opt.no-disp{opacity:.35;cursor:default}
+.tcp-spin{display:inline-block;width:8px;height:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:tcpspin .7s linear infinite;margin-left:3px;vertical-align:middle}
+.tcp-orig-dot{position:absolute;top:3px;right:4px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.55}
+@keyframes tcpspin{to{transform:rotate(360deg)}}
+
 /* ── OVERLAY GENERAL ── */
 .dt-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:900;display:none;align-items:center;justify-content:center}
 .dt-overlay.active{display:flex}
@@ -5233,7 +5251,7 @@ var repMiembrosCache = []
 async function cargarRepSongs(repertorioId) {
   const { data, error } = await supabase
     .from('repertorio_canciones')
-    .select('id, orden, tono_override, escala_override, cantante_id, cantante_miembro_id, datos_override, mis_canciones(id, titulo, tono, escala, portada_url, artista_nombre, artistas(nombre), enlaces)')
+    .select('id, orden, tono_override, escala_override, cantante_id, cantante_miembro_id, datos_override, mis_canciones(id, titulo, tono, escala, portada_url, artista_nombre, origen_cancion_id, artistas(nombre), enlaces)')
     .eq('repertorio_id', repertorioId)
     .order('orden', { ascending: true })
 
@@ -5516,7 +5534,13 @@ async function asignarCantante(rcId, miembroId, userId) {
   verificarTodosTonosCompletos()
 }
 
-// ─── TONO PREFERIDO DEL CANTANTE ───
+// ─── TONO PREFERIDO DEL CANTANTE, CON ESCUCHA ───
+// Ver INFORME-CANTACORDE-SELECTOR-TONALIDAD.md. El cajón deja escuchar la mezcla «Canción
+// original» de Multipista (p_receta:'todo') en cada una de las 12 tonalidades antes de elegir.
+// Tocar una tonalidad solo la deja marcada (pendiente); recién se guarda al tocar «Guardar».
+// Cerrar sin guardar deja todo como estaba (no se escribe nada en la base de datos).
+var tcp = null   // estado del cajón abierto; null cuando está cerrado
+
 window.abrirSelectorTonoCantante = function(e, rcId, cancionId, targetUserId) {
   e.stopPropagation()
   var rc = repSongsCache.find(function(x){ return x.id === rcId })
@@ -5524,38 +5548,229 @@ window.abrirSelectorTonoCantante = function(e, rcId, cancionId, targetUserId) {
 
   // targetUserId: user_id del cantante asignado (puede ser el propio usuario o pasado por el admin)
   var userId = targetUserId || currentUser.id
-
   var esMinor = (rc.escala_override || rc.mis_canciones.escala) === 'minor'
   var tonos = esMinor ? TONOS_MENOR : TONOS_MAYOR
-  var sel = document.getElementById('tono-selector')
-  var rect = e.target.getBoundingClientRect()
+  // mis_canciones.tono ya guarda el sufijo «m» incluido en canciones menores (ver repBaseKey arriba)
+  var original = rc.mis_canciones.tono || tonos[0]
+  var actual = rc.tono_override || original
+  // El id que entiende Multipista es el de Cantacorde: el «origen» (catálogo global) si esta
+  // copia personal viene de ahí, igual que en el modo ensayo (ensAlAbrirCancion).
+  var idMt = rc.mis_canciones.origen_cancion_id || cancionId
 
-  sel.innerHTML = ''
-  var btnNone = document.createElement('div')
-  btnNone.className = 'tono-opt'
-  btnNone.textContent = '—'
-  btnNone.onclick = async function(ev) {
-    ev.stopPropagation()
-    await quitarTonoCantante(rcId, cancionId, userId)
-    cerrarTonoSelector()
+  if (tcp && tcp.audio) { try { tcp.audio.pause() } catch(err) {} }
+  tcp = {
+    rcId: rcId, cancionId: cancionId, userId: userId, idMt: idMt,
+    tonos: tonos, original: original, pend: actual,
+    cache: {}, audio: new Audio(), playing: false, mtDisponible: null
   }
-  sel.appendChild(btnNone)
-  tonos.forEach(function(t) {
-    var btn = document.createElement('div')
-    btn.className = 'tono-opt'
-    btn.textContent = t
-    btn.onclick = async function(ev) {
-      ev.stopPropagation()
-      await guardarTonoCantante(rcId, cancionId, t, rc.mis_canciones.escala || 'major', userId)
-      cerrarTonoSelector()
-    }
-    sel.appendChild(btn)
-  })
+  tcp.audio.addEventListener('timeupdate', tcpActualizarProgreso)
+  tcp.audio.addEventListener('ended', function(){ if(tcp){ tcp.playing = false; tcpRenderAudio() } })
 
-  sel.style.top = (rect.bottom + 4) + 'px'
-  sel.style.left = Math.min(rect.left, window.innerWidth - 230) + 'px'
-  sel.classList.add('active')
+  document.getElementById('tono-cantante-panel').classList.add('active')
+  tcpRender()
+
+  ensMtInfo(idMt).then(function(info){
+    if (!tcp || tcp.rcId !== rcId) return
+    tcp.mtDisponible = !!(info && info.disponible)
+    tcpRenderGrid()
+    if (tcp.mtDisponible) tcpPedirTono(tcp.pend)
+  })
 }
+
+/* Pide a Multipista la mezcla «Canción original» en una tonalidad puntual y la deja lista para
+   reproducir. Cada botón guarda su propio resultado en tcp.cache (no se vuelve a pedir ni a
+   bajar si ya está). «miTcp» evita que una respuesta tardía de una canción ya cerrada pise el
+   cajón de la canción que se abrió después. */
+function tcpPedirTono(label){
+  if (!tcp || label === null) return
+  var miTcp = tcp
+  var existente = miTcp.cache[label]
+  if (existente && (existente.estado === 'lista' || existente.estado === 'cargando')) { tcpRenderGrid(); return }
+  miTcp.cache[label] = { estado: 'cargando' }
+  tcpRenderGrid()
+  var textoApi = repBaseKey(label)   // Multipista espera la nota sin el sufijo «m»
+  async function intentar(){
+    if (tcp !== miTcp) return
+    var r
+    try { r = await supabase.rpc('mt_mezcla_pedir_en', { p_cancion: miTcp.idMt, p_tonalidad: textoApi, p_receta: 'todo' }) }
+    catch(e){ r = { error: e } }
+    if (tcp !== miTcp) return
+    if (r.error || !r.data) { miTcp.cache[label] = { estado: 'error', error: 'No se pudo pedir el audio.' }; tcpRenderGrid(); return }
+    var d = r.data
+    if (d.estado === 'pendiente' || d.estado === 'trabajando') { setTimeout(intentar, 2500); return }
+    if (d.estado !== 'lista' || !d.clave) { miTcp.cache[label] = { estado: d.estado, error: d.error || '' }; tcpRenderGrid(); return }
+    try {
+      var ses = await supabase.auth.getSession()
+      var token = ses && ses.data && ses.data.session && ses.data.session.access_token
+      var resp = await fetch(ENS_MT_WORKER + d.clave, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+      if (!resp.ok) throw new Error('http-' + resp.status)
+      var blob = await resp.blob()
+      if (tcp !== miTcp) return
+      var blobUrl = URL.createObjectURL(blob)
+      var picos = null
+      try { picos = await tcpPicos(blob) } catch(e2) { picos = null }
+      if (tcp !== miTcp) return
+      miTcp.cache[label] = { estado: 'lista', blobUrl: blobUrl, picos: picos }
+      if (miTcp.pend === label) tcpRender(); else tcpRenderGrid()
+    } catch(e){
+      if (tcp !== miTcp) return
+      miTcp.cache[label] = { estado: 'error', error: 'No se pudo descargar el audio.' }
+      tcpRenderGrid()
+    }
+  }
+  intentar()
+}
+
+/* La forma de onda no la entrega Multipista: se calcula una vez por audio descargado,
+   decodificando el blob y sacando ~200 picos de amplitud (misma forma en toda tonalidad). */
+async function tcpPicos(blob){
+  var buf = await blob.arrayBuffer()
+  var Ctx = window.AudioContext || window.webkitAudioContext
+  var ctx = new Ctx()
+  var audioBuf = await ctx.decodeAudioData(buf)
+  var datos = audioBuf.getChannelData(0)
+  var n = 200
+  var bloque = Math.floor(datos.length / n) || 1
+  var picos = []
+  for (var i = 0; i < n; i++) {
+    var ini = i * bloque, fin = Math.min(datos.length, ini + bloque), max = 0
+    for (var j = ini; j < fin; j++) { var v = Math.abs(datos[j]); if (v > max) max = v }
+    picos.push(max)
+  }
+  try { ctx.close() } catch(e) {}
+  return { picos: picos, duracion: audioBuf.duration }
+}
+
+function tcpRender(){ tcpRenderGrid(); tcpRenderAudio() }
+
+function tcpRenderGrid(){
+  if (!tcp) return
+  var grid = document.getElementById('tcp-grid')
+  if (!grid) return
+  var html = '<div class="tcp-opt' + (tcp.pend === null ? ' sel' : '') + '" onclick="tcpElegirTono(null)">—</div>'
+  tcp.tonos.forEach(function(t){
+    var c = tcp.cache[t]
+    var cls = 'tcp-opt'
+    if (tcp.pend === t) cls += ' sel'
+    if (c && c.estado === 'cargando') cls += ' cargando'
+    if (c && (c.estado === 'sin_tonos' || c.estado === 'sin_audios')) cls += ' no-disp'
+    var spin = (c && c.estado === 'cargando') ? '<span class="tcp-spin"></span>' : ''
+    var puntoOriginal = (t === tcp.original) ? '<span class="tcp-orig-dot"></span>' : ''
+    html += '<div class="' + cls + '" onclick="tcpElegirTono(\'' + t.replace(/'/g, "\\'") + '\')" title="' + (t === tcp.original ? 'Tonalidad original' : '') + '">' + esc(t) + spin + puntoOriginal + '</div>'
+  })
+  grid.innerHTML = html
+  var msg = document.getElementById('tcp-msg')
+  var cActual = tcp.pend ? tcp.cache[tcp.pend] : null
+  if (tcp.mtDisponible === false) msg.textContent = 'Esta canción no tiene audio en Multipista todavía.'
+  else if (cActual && cActual.estado === 'error') msg.textContent = cActual.error || 'No se pudo preparar el audio.'
+  else if (cActual && cActual.estado === 'sin_tonos') msg.textContent = 'Esta tonalidad todavía no está preparada.'
+  else if (cActual && cActual.estado === 'sin_audios') msg.textContent = 'Esta canción no tiene audio en Multipista.'
+  else if (cActual && cActual.estado === 'ocupado') msg.textContent = 'Hay varias mezclas en espera; inténtalo de nuevo en un momento.'
+  else if (cActual && cActual.estado === 'tonalidad_invalida') msg.textContent = cActual.error || 'No se reconoció la tonalidad.'
+  else if (cActual && cActual.estado === 'cargando') msg.textContent = 'Preparando el audio…'
+  else msg.textContent = ''
+}
+
+function tcpRenderAudio(){
+  if (!tcp) return
+  var playBtn = document.getElementById('tcp-play-btn')
+  var c = tcp.pend ? tcp.cache[tcp.pend] : null
+  var listo = !!(c && c.estado === 'lista')
+  if (listo) {
+    if (tcp.audio.src !== c.blobUrl) { tcp.audio.pause(); tcp.playing = false; tcp.audio.src = c.blobUrl; tcp.audio.currentTime = 0 }
+    playBtn.disabled = false
+  } else {
+    try { tcp.audio.pause() } catch(e) {}
+    tcp.playing = false
+    playBtn.disabled = true
+  }
+  playBtn.textContent = tcp.playing ? '⏸' : '▶'
+  tcpDibujarOnda(c && c.picos ? c.picos.picos : null)
+  tcpActualizarProgreso()
+}
+
+function tcpDibujarOnda(picos){
+  var cv = document.getElementById('tcp-wave-cv')
+  if (!cv) return
+  var w = cv.clientWidth || 260, h = cv.clientHeight || 36, dpr = window.devicePixelRatio || 1
+  cv.width = w * dpr; cv.height = h * dpr
+  var ctx = cv.getContext('2d')
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  if (!picos || !picos.length) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(0, h/2 - 1, w, 2); return }
+  var n = picos.length, bw = w / n
+  ctx.fillStyle = 'rgba(255,255,255,.55)'
+  for (var i = 0; i < n; i++) {
+    var bh = Math.max(0.04, picos[i]) * h
+    ctx.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 1), bh)
+  }
+}
+
+function tcpActualizarProgreso(){
+  if (!tcp) return
+  var prog = document.getElementById('tcp-prog')
+  if (!prog) return
+  var dur = tcp.audio.duration
+  var frac = (dur && isFinite(dur) && dur > 0) ? (tcp.audio.currentTime / dur) : 0
+  prog.style.width = Math.min(100, Math.max(0, frac * 100)) + '%'
+}
+
+window.tcpElegirTono = function(label){
+  if (!tcp || tcp.pend === label) return
+  var prevPaused = tcp.audio.paused, prevTime = tcp.audio.currentTime
+  tcp.pend = label
+  tcpRender()
+  if (label === null) return
+  var c = tcp.cache[label]
+  if (!c || (c.estado !== 'lista' && c.estado !== 'cargando')) { if (tcp.mtDisponible) tcpPedirTono(label); return }
+  if (c.estado === 'lista') {
+    tcp.audio.currentTime = Math.min(prevTime, tcp.audio.duration || prevTime)
+    if (!prevPaused) { tcp.audio.play().catch(function(){}); tcp.playing = true; tcpRenderAudio() }
+  }
+}
+
+window.tcpTogglePlay = function(){
+  if (!tcp) return
+  var c = tcp.pend ? tcp.cache[tcp.pend] : null
+  if (!c || c.estado !== 'lista') return
+  if (tcp.playing) { tcp.audio.pause(); tcp.playing = false } else { tcp.audio.play().catch(function(){}); tcp.playing = true }
+  document.getElementById('tcp-play-btn').textContent = tcp.playing ? '⏸' : '▶'
+}
+
+window.tcpSeek = function(event){
+  if (!tcp) return
+  var c = tcp.pend ? tcp.cache[tcp.pend] : null
+  if (!c || c.estado !== 'lista' || !tcp.audio.duration) return
+  var rect = document.getElementById('tcp-wave').getBoundingClientRect()
+  var frac = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+  tcp.audio.currentTime = frac * tcp.audio.duration
+  tcpActualizarProgreso()
+}
+
+function tcpCerrarInterno(){
+  if (tcp) { try { tcp.audio.pause() } catch(e) {} }
+  var panel = document.getElementById('tono-cantante-panel')
+  if (panel) panel.classList.remove('active')
+  tcp = null
+}
+window.tcpCerrar = function(){ tcpCerrarInterno() }
+
+window.tcpGuardar = async function(){
+  if (!tcp) return
+  var rcId = tcp.rcId, cancionId = tcp.cancionId, userId = tcp.userId, label = tcp.pend
+  var rc = repSongsCache.find(function(x){ return x.id === rcId })
+  var escala = (rc && (rc.escala_override || (rc.mis_canciones && rc.mis_canciones.escala))) || 'major'
+  tcpCerrarInterno()
+  if (label === null) await quitarTonoCantante(rcId, cancionId, userId)
+  else await guardarTonoCantante(rcId, cancionId, label, escala, userId)
+}
+
+document.addEventListener('click', function(e){
+  var panel = document.getElementById('tono-cantante-panel')
+  if (panel && panel.classList.contains('active') && !e.target.closest('#tono-cantante-panel') && !e.target.closest('.rep-song-tono-cantante')) {
+    tcpCerrarInterno()
+  }
+})
 
 async function quitarTonoCantante(rcId, cancionId, targetUserId) {
   var rc = repSongsCache.find(function(x){ return x.id === rcId })
@@ -12213,6 +12428,15 @@ aplicarNavegacionPendiente()
 
 <!-- SELECTOR DE TONO -->
 <div class="tono-selector" id="tono-selector"></div>
+<div class="rep-floating" id="tono-cantante-panel">
+  <div class="rep-floating-hdr"><span class="rep-floating-lbl">Tonalidad</span><button class="rep-ready-btn" onclick="tcpGuardar()">Guardar</button></div>
+  <div class="tcp-audio-row">
+    <button class="tcp-play" id="tcp-play-btn" onclick="tcpTogglePlay()" disabled>▶</button>
+    <div class="tcp-wave" id="tcp-wave" onclick="tcpSeek(event)"><canvas id="tcp-wave-cv"></canvas><div class="tcp-prog" id="tcp-prog"></div></div>
+  </div>
+  <div class="tcp-msg" id="tcp-msg"></div>
+  <div class="tcp-grid" id="tcp-grid"></div>
+</div>
 
 <!-- CALENDARIO PERSONALIZADO -->
 <div class="dt-overlay" id="cal-overlay">
