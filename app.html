@@ -1044,10 +1044,11 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 .afin-btn{width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#0b0c0e;border:2px solid #2b2f36;color:#9aa0a6;cursor:pointer;padding:0;flex-shrink:0}
 .afin-btn.on{background:rgba(29,184,154,.16);border-color:#1DB89A;color:#1DB89A}
 .afin-btn.on.ok{background:#1DB89A;border-color:#1DB89A;color:#06280f}
-.ens-afinwrap{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:4}
+.ens-afinrow{display:flex;justify-content:center;margin-bottom:7px}
 .ens-instrow{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 .ens-pista{display:inline-flex;align-items:center;gap:6px;background:#16181c;border:1px solid #2b2f36;color:#9aa0a6;border-radius:999px;padding:7px 12px;font-family:inherit;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .ens-pista.on{background:rgba(29,184,154,.16);border-color:#1DB89A;color:#1DB89A}
+.ens-pista.pidiendo{background:rgba(91,157,255,.16);border-color:#5B9DFF;color:#5B9DFF}
 .ens-subpistas{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 9px 14px}
 .ens-subpistas .ens-pista{padding:5px 10px;font-size:.62rem;opacity:.92}
 .ens-focorow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;background:#101216;border:1px solid #1d2026;border-radius:11px;padding:7px 9px}
@@ -1055,6 +1056,7 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 .ens-foco-btn{background:#16181c;border:1px solid #2b2f36;color:#9aa0a6;border-radius:9px;padding:7px 11px;font-family:inherit;font-size:.66rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .ens-foco-btn.sube.on{background:rgba(29,184,154,.16);border-color:#1DB89A;color:#1DB89A}
 .ens-foco-btn.baja.on{background:rgba(231,76,60,.16);border-color:#E74C3C;color:#E74C3C}
+.ens-foco-btn.sube.pidiendo,.ens-foco-btn.baja.pidiendo{background:rgba(91,157,255,.16);border-color:#5B9DFF;color:#5B9DFF}
 .afin-card{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));box-sizing:border-box;bottom:calc(100% + 10px);z-index:60;display:flex;align-items:center;gap:12px;background:#0a0b0d;border:2px solid #2563eb;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.6);color:#e74c3c;transition:border-color .15s,color .15s}
 .afin-card.ok{border-color:#2ecc71;color:#2ecc71}
 .afin-card.mudo{color:#6b7078}
@@ -10024,7 +10026,7 @@ var ens = {
   draft: [], snap: '', confirmando: false, confirmaTipo: '', pendiente: null, catalogo: false, cfgBase: null, override: null, alcance: null, preguntandoAlcance: false,
   dTab: 'archivo', dLink: '', dName: '', dYT: '', dYTName: '', dErr: '',
   secSel: null, guardando: false, canal: null, origenId: null,
-  mtId: null, mtTracks: {}, mtFoco: null, mtAumentado: true, mtGrupoAbierto: null, mtEstado: null, mtError: ''
+  mtId: null, mtTracks: {}, mtFoco: null, mtFocoCargado: null, mtAumentado: true, mtGrupoAbierto: null, mtEstado: null, mtError: ''
 }
 var ENS_NB = 110
 var ensUrlActual = null
@@ -10069,8 +10071,10 @@ function ensMtReceta(){ return ens.mtFoco ? ((ens.mtAumentado ? 'resaltar:' : 's
 function ensMtTocarGrupo(ch){
   var pistas = ens.mtTracks[ch] || []
   if(ens.mtFoco === ch){ ens.mtFoco = null; ens.mtGrupoAbierto = null; ensMtPedir(); ensRender(); return }
-  if(pistas.length > 1){ ens.mtGrupoAbierto = (ens.mtGrupoAbierto === ch) ? null : ch; ensRender(); return }
-  ens.mtFoco = ch; ens.mtAumentado = true; ens.mtGrupoAbierto = null
+  // Pide de inmediato el grupo completo (p.ej. «resaltar:piano»); si tiene varias pistas reales
+  // (AG, EG 1, EG 2…) además las despliega abajo para elegir una puntual sin perder el feedback.
+  ens.mtFoco = ch; ens.mtAumentado = true
+  ens.mtGrupoAbierto = (pistas.length > 1) ? ch : null
   ensMtPedir(); ensRender()
 }
 function ensMtTocarPista(nombre){
@@ -10092,6 +10096,7 @@ async function ensMtPedir(){
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensPausa(); ens.archivoListo = false; ensSrc = null; ens.wave = null
   ens.mtEstado = 'pendiente'; ens.mtError = ''
+  ens.mtFocoCargado = null   // lo pedido (mtFoco) y lo que de verdad está sonando (mtFocoCargado) se separan: así el botón puede marcar «pidiendo» (azul) mientras llega, y recién «aplicado» (verde) cuando el audio nuevo ya está sonando
   ensRender()
   async function intentar(){
     if(miPedido !== ensMtReqId) return
@@ -10117,6 +10122,8 @@ async function ensMtPedir(){
         if(miPedido !== ensMtReqId) return
         ensSrc = ensAud
         ensFuenteLista()
+        ens.mtFocoCargado = ens.mtFoco   // recién aquí el instrumento pedido queda realmente sonando: el botón pasa de azul (pidiendo) a verde (aplicado)
+        ensRender()
       } catch(e){
         if(miPedido !== ensMtReqId) return
         ens.mtEstado = 'error'; ens.mtError = 'No se pudo descargar el audio de la mezcla.'; ensRender()
@@ -10125,26 +10132,35 @@ async function ensMtPedir(){
   }
   intentar()
 }
+/* Un botón marca «pidiendo» (azul) apenas se toca, mientras la mezcla nueva viaja desde Multipista,
+   y recién pasa a «on» (verde) cuando esa mezcla ya está descargada y sonando (mtFocoCargado). Así
+   nunca queda la sensación de que no pasó nada al tocar un instrumento. */
 function ensMtInstrumentosHTML(){
   var grupos = Object.keys(ens.mtTracks)
   if(!grupos.length) return ''
-  var foco = ens.mtFoco
+  var foco = ens.mtFoco, cargado = ens.mtFocoCargado
+  function clase(id, pistas){
+    var esFoco = (foco === id) || (pistas && pistas.length === 1 && pistas[0] === foco) || (pistas && pistas.indexOf(foco) >= 0)
+    if(!esFoco) return ''
+    var esCargado = (cargado === id) || (pistas && pistas.length === 1 && pistas[0] === cargado) || (pistas && pistas.indexOf(cargado) >= 0)
+    return esCargado ? ' on' : ' pidiendo'
+  }
   var pills = grupos.map(function(ch){
     var pistas = ens.mtTracks[ch] || []
-    var activo = (foco === ch) || (pistas.length === 1 && pistas[0] === foco) || pistas.indexOf(foco) >= 0
-    return '<button class="ens-pista' + (activo ? ' on' : '') + '" onclick="ensMtTocarGrupo(\'' + ch + '\')">' + esc(ensMtNombreGrupo(ch)) + '</button>'
+    return '<button class="ens-pista' + clase(ch, pistas) + '" onclick="ensMtTocarGrupo(\'' + ch + '\')">' + esc(ensMtNombreGrupo(ch)) + '</button>'
   }).join('')
   var html = '<div class="ens-instrow">' + pills + '</div>'
   if(ens.mtGrupoAbierto && (ens.mtTracks[ens.mtGrupoAbierto] || []).length > 1){
     var subs = ens.mtTracks[ens.mtGrupoAbierto].map(function(nombre){
-      return '<button class="ens-pista' + (ens.mtFoco === nombre ? ' on' : '') + '" onclick="ensMtTocarPista(\'' + esc(nombre).replace(/'/g, "\\'") + '\')">' + esc(nombre) + '</button>'
+      return '<button class="ens-pista' + clase(nombre, null) + '" onclick="ensMtTocarPista(\'' + esc(nombre).replace(/'/g, "\\'") + '\')">' + esc(nombre) + '</button>'
     }).join('')
     html += '<div class="ens-subpistas">' + subs + '</div>'
   }
   if(ens.mtFoco){
-    html += '<div class="ens-focorow"><span class="ens-foco-nom">' + esc(ens.mtFoco) + '</span>' +
-      '<button class="ens-foco-btn sube' + (ens.mtAumentado ? ' on' : '') + '" onclick="ensMtElegirModo(true)">▲ Aumentado</button>' +
-      '<button class="ens-foco-btn baja' + (!ens.mtAumentado ? ' on' : '') + '" onclick="ensMtElegirModo(false)">▼ Disminuido</button></div>'
+    var listo = ens.mtFocoCargado === ens.mtFoco
+    html += '<div class="ens-focorow"><span class="ens-foco-nom">' + esc(ens.mtFoco) + (listo ? '' : ' · preparando…') + '</span>' +
+      '<button class="ens-foco-btn sube' + (ens.mtAumentado ? (listo ? ' on' : ' pidiendo') : '') + '" onclick="ensMtElegirModo(true)">▲ Aumentado</button>' +
+      '<button class="ens-foco-btn baja' + (!ens.mtAumentado ? (listo ? ' on' : ' pidiendo') : '') + '" onclick="ensMtElegirModo(false)">▼ Disminuido</button></div>'
   }
   return html
 }
@@ -10370,7 +10386,7 @@ async function ensAlAbrirCancion(cancion, esPreview){
   ens.cfg = null; ens.cfgBase = null; ens.override = null; ens.alcance = null; ens.preguntandoAlcance = false; ens.marcas = []; ens.dur = 0; ens.wave = null
   ens.archivoListo = false; ens.ytListo = false; ens.ytErr = ''; ens.paso = 0; ens.errImport = ''
   ens.fuente = 'multipista'
-  ens.mtId = null; ens.mtTracks = {}; ens.mtFoco = null; ens.mtAumentado = true; ens.mtGrupoAbierto = null; ens.mtEstado = null; ens.mtError = ''
+  ens.mtId = null; ens.mtTracks = {}; ens.mtFoco = null; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtGrupoAbierto = null; ens.mtEstado = null; ens.mtError = ''
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensMtReqId++   // invalida cualquier pedido en vuelo de la canción que se acaba de cerrar
 
@@ -10814,8 +10830,8 @@ function ensPlayerHTML(lista, conLoop){
   return '<div class="ens-pl">' +
     (conLoop ? '<button class="ens-ic' + (ens.loop ? ' on' : '') + '" onclick="ensToggleLoop()" title="Repetir esta sección">∞</button>' : '') +
     '<button class="ens-ic" onclick="ensAlInicio()" title="Volver al inicio">⏮</button>' +
-    '<div class="ens-mid">' + ensOndaHTML() + ensSegsHTML(lista, conLoop) +
-      '<div class="ens-afinwrap"><button class="afin-btn' + (window.afinOn ? ' on' : '') + '" onclick="afinToggle()" aria-label="Afinador" title="Afinador">' + AFIN_ICO + '</button></div></div>' +
+    '<div class="ens-mid"><div class="ens-afinrow"><button class="afin-btn' + (window.afinOn ? ' on' : '') + '" onclick="afinToggle()" aria-label="Afinador" title="Afinador">' + AFIN_ICO + '</button></div>' +
+      ensOndaHTML() + ensSegsHTML(lista, conLoop) + '</div>' +
     '<div class="ens-end"><div class="ens-time">' + ensMmss(ens.t) + '</div>' +
       '<button class="ens-vel" onclick="ensCambiarVel()">×' + ens.vel + '</button></div>' +
     '<button class="ens-pp" onclick="ensToggle()">' + (ens.tocando ? '❚❚' : '▶') + '</button>' +
