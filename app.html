@@ -1041,10 +1041,11 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 .ens-msep{height:1px;background:#31353d;margin:4px 6px}
 .ens-selrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 8px;flex-wrap:wrap}
 .ens-segwrap{display:flex;align-items:center;gap:8px}
-.afin-btn{width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#0b0c0e;border:2px solid #2b2f36;color:#9aa0a6;cursor:pointer;padding:0;flex-shrink:0}
+.afin-btn{display:inline-flex;align-items:center;gap:6px;background:#16181c;border:1px solid #2b2f36;color:#9aa0a6;border-radius:999px;padding:7px 14px;font-family:inherit;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.afin-btn svg{width:17px;height:17px;flex-shrink:0}
 .afin-btn.on{background:rgba(29,184,154,.16);border-color:#1DB89A;color:#1DB89A}
 .afin-btn.on.ok{background:#1DB89A;border-color:#1DB89A;color:#06280f}
-.ens-afinrow{display:flex;justify-content:center;margin-bottom:7px}
+.ens-afinrow{display:flex;justify-content:center;margin:2px 0 9px}
 .ens-instrow{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 .ens-pista{display:inline-flex;align-items:center;gap:6px;background:#16181c;border:1px solid #2b2f36;color:#9aa0a6;border-radius:999px;padding:7px 12px;font-family:inherit;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .ens-pista.on{background:rgba(29,184,154,.16);border-color:#1DB89A;color:#1DB89A}
@@ -10390,8 +10391,11 @@ async function ensAlAbrirCancion(cancion, esPreview){
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensMtReqId++   // invalida cualquier pedido en vuelo de la canción que se acaba de cerrar
 
-  var idParaMultipista = ens.catalogo ? id : (cancion.origen_cancion_id || id)
-  var mt = await ensMtBuscarCancion(idParaMultipista)
+  // Primero el id «origen» (el del catálogo global, que es el que usa Multipista); si no aparece
+  // y la canción tiene su propio id distinto, se prueba también con ese por si acaso.
+  var idPrincipal = ens.catalogo ? id : (cancion.origen_cancion_id || id)
+  var mt = await ensMtBuscarCancion(idPrincipal)
+  if(!mt && idPrincipal !== id) mt = await ensMtBuscarCancion(id)
   if(ens.cancionId !== id) return
   if(mt){ ens.mtId = mt.id; ens.mtTracks = ensMtPistas(mt) }
   ensMostrar(true)
@@ -10827,11 +10831,11 @@ function ensSegsHTML(lista, conLoop){
   }).join('') + '</div>'
 }
 function ensPlayerHTML(lista, conLoop){
-  return '<div class="ens-pl">' +
+  return '<div class="ens-afinrow"><button class="afin-btn' + (window.afinOn ? ' on' : '') + '" onclick="afinToggle()" aria-label="Afinador" title="Afinador">' + AFIN_ICO + '<span>Afinador</span></button></div>' +
+    '<div class="ens-pl">' +
     (conLoop ? '<button class="ens-ic' + (ens.loop ? ' on' : '') + '" onclick="ensToggleLoop()" title="Repetir esta sección">∞</button>' : '') +
     '<button class="ens-ic" onclick="ensAlInicio()" title="Volver al inicio">⏮</button>' +
-    '<div class="ens-mid"><div class="ens-afinrow"><button class="afin-btn' + (window.afinOn ? ' on' : '') + '" onclick="afinToggle()" aria-label="Afinador" title="Afinador">' + AFIN_ICO + '</button></div>' +
-      ensOndaHTML() + ensSegsHTML(lista, conLoop) + '</div>' +
+    '<div class="ens-mid">' + ensOndaHTML() + ensSegsHTML(lista, conLoop) + '</div>' +
     '<div class="ens-end"><div class="ens-time">' + ensMmss(ens.t) + '</div>' +
       '<button class="ens-vel" onclick="ensCambiarVel()">×' + ens.vel + '</button></div>' +
     '<button class="ens-pp" onclick="ensToggle()">' + (ens.tocando ? '❚❚' : '▶') + '</button>' +
