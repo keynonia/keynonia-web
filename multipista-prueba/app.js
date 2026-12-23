@@ -115,6 +115,7 @@ const urlPortada = (blob) => {
 };
 
 const motor = new Motor();
+motor.proveedorTonos = (cancion, t, semi) => nube.tonoPreparado(cancion.id, t.id, semi);
 const pad = crearPad(motor.ctx, motor.fondo);
 let canciones = [];
 let actual = null;
@@ -3045,8 +3046,10 @@ async function ponerTono(c, pedido) {
   pintarTodo();
   if (c !== motor.cancion) return;   // las demás se calculan cuando se abren
   aviso('Cambiando el tono…', 0);
+  motor.caminoTono = null;
   await motor.cambiarTono(nuevo);
-  aviso(`Tono ${nuevo > 0 ? '+' : ''}${nuevo}`);
+  const camino = { preparado: ' · tono preparado', dispositivo: ' · calculado con tu dispositivo', mixto: ' · en parte preparado' }[motor.caminoTono] || '';
+  aviso(`Tono ${nuevo > 0 ? '+' : ''}${nuevo}${camino}`);
 }
 const tono = (d) => actual && ponerTono(actual, (actual.tono || 0) + d);
 

@@ -409,7 +409,21 @@ export class Motor {
     return `${cancion.id}|${t.id}|${t.blob.size}|${semi}${semi ? (t.ch === 'voces' ? 'v' : 'rb') : ''}|${this.ctx.sampleRate}|${cancion.arreglo?.length ? JSON.stringify(cancion.arreglo) : ''}`;
   }
 
-  async pistaLista(cancion, t, semitonos, urgente) {
+  // Pide el tono ya preparado (hecho de antemano en el computador de Matías). Si no existe, falla o no se puede leer,
+  // devuelve null y la pista se calcula en este equipo, como siempre.
+  async tonoPreparado(cancion, t, semi) {
+    if (!semi || !this.proveedorTonos) return null;
+    try {
+      const blob = await this.proveedorTonos(cancion, t, semi);
+      if (!blob) return null;
+      return this.compactar(await this.ctx.decodeAudioData(await leer(blob)));
+    } catch (e) {
+      registrar('TONO', `el tono preparado de ${t.name || t.id} no sirvió (${e?.message || e}); se calcula en este equipo`);
+      return null;
+    }
+  }
+
+  async pistaLista(cancion, t, semitonos, urgente, cuenta = { preparado: 0, dispositivo: 0 }) {
     const clave = this.claveDePista(cancion, t, semitonos);
     const hecha = await leerPista(clave);
     if (hecha) return hecha;
@@ -424,16 +438,30 @@ export class Motor {
           (async () => {
             registrar('PISTA', `empieza ${t.name || t.id} (${Math.round((t.blob?.size || 0) / 1e3)} KB) intento ${intento}`);
             const semi = SIN_TONO.has(t.ch) ? 0 : semitonos;
-            this.etapa = `${t.name || t.id}: leyendo`;
-            const bytes = await leer(t.blob);
-            this.etapa = `${t.name || t.id}: decodificando`;
-            let audio = this.armar(this.compactar(await this.ctx.decodeAudioData(bytes)), cancion.arreglo);
-            // El repintado del timbre va solo en las voces: en instrumentos metía un ruido agudo, como parlante roto.
+            let audio = null;
             if (semi) {
+              this.etapa = `${t.name || t.id}: buscando el tono preparado`;
+              const hecho = await this.tonoPreparado(cancion, t, semi);
+              if (hecho) {
+                audio = this.armar(hecho, cancion.arreglo);
+                this.etapa = `${t.name || t.id}: tono preparado`;
+                cuenta.preparado++;
+              }
+            }
+            const preparado = !!audio;
+            if (!audio) {
+              this.etapa = `${t.name || t.id}: leyendo`;
+              const bytes = await leer(t.blob);
+              this.etapa = `${t.name || t.id}: decodificando`;
+              audio = this.armar(this.compactar(await this.ctx.decodeAudioData(bytes)), cancion.arreglo);
+            }
+            // El repintado del timbre va solo en las voces: en instrumentos metía un ruido agudo, como parlante roto.
+            if (semi && !preparado) {
               const nombre = t.name || t.id;
-              this.etapa = `${nombre}: cambiando el tono`;
+              cuenta.dispositivo++;
+              this.etapa = `${nombre}: cambiando el tono con tu dispositivo`;
               const opciones = ES_CELULAR ? (t.ch === 'bajo' ? 0 : VENTANA_CORTA) : undefined;
-              const cambio = this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces', opciones, (f) => { this.etapa = `${nombre}: cambiando el tono ${Math.round(f * 100)} %`; });
+              const cambio = this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces', opciones, (f) => { this.etapa = `${nombre}: cambiando el tono con tu dispositivo ${Math.round(f * 100)} %`; });
               audio = null;   // el original ya no se necesita: se libera su memoria mientras se calcula el nuevo
               audio = await cambio;
             }
@@ -465,17 +493,20 @@ export class Motor {
     let v = e.versiones.get(semitonos);
     if (!v) {
       const tracks = [...cancion.tracks];
-      v = { hechas: 0, total: tracks.length, lista: false, urgente: false, oyentes: new Set(), pistas: null };
+      v = { hechas: 0, total: tracks.length, lista: false, urgente: false, oyentes: new Set(), pistas: null, cuenta: { preparado: 0, dispositivo: 0 }, camino: null };
       e.versiones.set(semitonos, v);
       navigator.storage?.persist?.().catch(() => {});      // que el navegador no borre las canciones para hacer espacio
       navigator.storage?.estimate?.().then((s) => registrar('ESPACIO', `al empezar «${cancion.titulo}»: usado ${Math.round(s.usage / 1e6)} MB de ${Math.round(s.quota / 1e6)} MB`)).catch(() => {});
       v.promesa = Promise.all(tracks.map(async (t) => {
-        const pista = await this.pistaLista(cancion, t, semitonos, () => v.urgente);
+        const pista = await this.pistaLista(cancion, t, semitonos, () => v.urgente, v.cuenta);
         v.hechas++;
         for (const f of v.oyentes) f(v.hechas, v.total);
         return pista;
       })).then(async (pistas) => {
         v.pistas = pistas;
+        // De dónde salió el tono: «preparado» (de antemano), «dispositivo» (calculado aquí) o «mixto». Sin dato si todo estaba ya guardado.
+        v.camino = v.cuenta.preparado && v.cuenta.dispositivo ? 'mixto' : v.cuenta.preparado ? 'preparado' : v.cuenta.dispositivo ? 'dispositivo' : null;
+        if (v.camino) registrar('TONO', `${cancion.titulo || cancion.id} en ${semitonos > 0 ? '+' : ''}${semitonos}: ${v.cuenta.preparado} pistas preparadas, ${v.cuenta.dispositivo} calculadas aquí`);
         v.completos = pistas.map((p) => this.dibujo(p));
         await Promise.all(pistas.flatMap((p, i) => Array.from({ length: Math.min(CABEZA, p.trozos.length) },
           (_, k) => this.trozo(p, tracks[i].clips, k, true).promesa)));
@@ -1543,6 +1574,7 @@ export class Motor {
     const v = await this.version(this.cancion, semitonos, null, true);
     if (turno !== this.turnoTono || pistas !== this.pistas) return;
     pistas.forEach((p, i) => { p.ver = v.pistas[i]; });
+    this.caminoTono = v.camino;
     if (this.sonando) await this.ir(this.posicion() + 0.05);
     else await this.pedir(pistas, this.pos);
   }

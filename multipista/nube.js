@@ -181,6 +181,29 @@ export async function bajarArchivo(clave, { sinNovedad = SIN_NOVEDAD, intentos =
   }
   throw new Error(`No se pudo bajar un archivo (${ultimo?.name === 'AbortError' ? 'se quedó trabado' : ultimo?.message || 'sin red'})`);
 }
+// ---------- Tonos preparados de antemano ----------
+// Una lista por canción (solo los tonos hechos con el audio actual). Si la función no existe aún, falla la red o la canción
+// no es del catálogo, queda vacía y Multipista calcula el tono en el equipo, como siempre. Nunca bloquea nada.
+const tonosDeCancion = new Map();   // id → { hasta, tonos: Map('pista|semitonos' → clave) }
+async function tonosListos(id) {
+  const hay = tonosDeCancion.get(id);
+  if (hay && hay.hasta > Date.now()) return hay.tonos;
+  let tonos = new Map(), vida = 2 * 60000;   // si falló, se vuelve a preguntar pronto
+  try {
+    const filas = await api('rpc/mt_tonos_listos', { cuerpo: { p_cancion: id } });
+    tonos = new Map((filas || []).map((f) => [`${f.pista}|${f.semitonos}`, f.clave]));
+    vida = 10 * 60000;
+  } catch { /* se calcula en el equipo */ }
+  tonosDeCancion.set(id, { hasta: Date.now() + vida, tonos });
+  return tonos;
+}
+export async function tonoPreparado(cancionId, pistaId, semitonos) {
+  if (!cancionId || !pistaId || !semitonos || !navigator.onLine) return null;
+  const clave = (await tonosListos(cancionId)).get(`${pistaId}|${semitonos}`);
+  if (!clave) return null;
+  try { return await conCupo(() => bajarArchivo(clave, { intentos: 2 })); } catch { return null; }
+}
+
 // A lo más unas pocas descargas a la vez: con 20 o más pistas juntas se pelean entre sí y todas van lentas.
 const SIMULTANEAS = 8;
 let libresBajada = SIMULTANEAS;
