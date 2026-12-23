@@ -3095,7 +3095,7 @@ function pintarInfoVersion() {
   const margen = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map((x) => parseInt(x) || 0).join('/');
   sonda.remove();
   const v = (document.querySelector('script[type=importmap]')?.textContent.match(/app\.js\?v=(\d+)/) || [])[1] || '?';
-  $('#infoVersion').textContent = `Versión ${v} · ${innerWidth}×${innerHeight} · cámara ${margen} · ${document.body.classList.contains('movil') ? 'celular' : 'normal'}`;
+  $('#infoVersion').textContent = `Versión ${v} · ${innerWidth}×${innerHeight} de ${screen.width}×${screen.height} · cámara ${margen} · ${document.body.classList.contains('movil') ? 'celular' : 'normal'} · ${document.fullscreenElement ? 'pantalla completa' : 'con barra'} · ${pantallaEncendida ? 'no se apaga' : 'se puede apagar'}`;
 }
 $('#copiarRegistro').parentElement.parentElement.addEventListener('pointerenter', pintarInfoVersion);
 $('#copiarRegistro').addEventListener('pointerdown', pintarInfoVersion);
@@ -5436,3 +5436,28 @@ async function eliminarRep(r, recargar) {
   aviso('✓ Repertorio eliminado', 4000);
   recargar();
 }
+
+// En el celular Android, la barra de arriba (hora y batería) le quita espacio a la app aunque esté escondida:
+// con el primer toque se pide la pantalla completa de verdad. Si se sale (deslizando), el siguiente toque la vuelve a pedir.
+if (/Android/i.test(navigator.userAgent) && document.documentElement.requestFullscreen) {
+  addEventListener('pointerup', () => {
+    if (document.fullscreenElement || !esMovil()) return;
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }, true);
+}
+
+// La pantalla no se apaga mientras la app está abierta (como cuando se ve un video). Si el sistema la suelta
+// (por ejemplo al cambiar de aplicación), se pide de nuevo al volver y con cada toque.
+let pantallaEncendida = null;
+async function mantenerPantalla() {
+  if (!navigator.wakeLock || document.visibilityState !== 'visible' || pantallaEncendida) return;
+  try {
+    const candado = await navigator.wakeLock.request('screen');
+    pantallaEncendida = candado;
+    candado.addEventListener('release', () => { if (pantallaEncendida === candado) pantallaEncendida = null; });
+  } catch { pantallaEncendida = null; }
+}
+mantenerPantalla();
+document.addEventListener('visibilitychange', mantenerPantalla);
+addEventListener('focus', mantenerPantalla);
+addEventListener('pointerdown', mantenerPantalla, true);
