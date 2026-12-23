@@ -10027,7 +10027,7 @@ var ens = {
   draft: [], snap: '', confirmando: false, confirmaTipo: '', pendiente: null, catalogo: false, cfgBase: null, override: null, alcance: null, preguntandoAlcance: false,
   dTab: 'archivo', dLink: '', dName: '', dYT: '', dYTName: '', dErr: '',
   secSel: null, guardando: false, canal: null, origenId: null,
-  mtCancionId: null, mtInfo: null, mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: ''
+  mtCancionId: null, mtInfo: null, mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: '', mtTonoCantante: null
 }
 var ENS_NB = 110
 var ensUrlActual = null
@@ -10054,9 +10054,14 @@ async function ensMtInfo(cancionId){
     return r.data
   } catch(e){ return null }
 }
-/* La tonalidad que el usuario está usando ahora mismo en Cantacorde (texto, p.ej. 'Bb', 'F#'); si no
-   se transpuso nada, null (= que Multipista use la tonalidad original de la canción). */
+/* La tonalidad en la que Multipista debe armar la mezcla. Primero manda la nota que el cantante
+   designó para esta canción en este repertorio (ens.mtTonoCantante, repertorio_canciones.tono_override):
+   «Canción original» es el máster completo pero en ESA nota, no en la que el músico eligió para leer
+   sus acordes (que puede diferir por capo/transporte propio). Si no hay cantante asignado (canción
+   suelta, catálogo, etc.), se usa la tonalidad de lectura actual si se transpuso, y si no, null
+   (= que Multipista use la tonalidad original de la canción). */
 function ensMtTonalidadTexto(){
+  if(ens.mtTonoCantante) return ens.mtTonoCantante
   if(typeof repCurKey !== 'string' || !repCurKey) return null
   if(typeof repOrigKey === 'string' && repCurKey === repOrigKey) return null
   return repCurKey
@@ -10371,8 +10376,22 @@ async function ensAlAbrirCancion(cancion, esPreview){
   ens.archivoListo = false; ens.ytListo = false; ens.ytErr = ''; ens.paso = 0; ens.errImport = ''
   ens.fuente = 'multipista'
   ens.mtCancionId = null; ens.mtInfo = null; ens.mtFoco = ''; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtEstado = null; ens.mtError = ''
+  ens.mtTonoCantante = null
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensMtReqId++   // invalida cualquier pedido en vuelo de la canción que se acaba de cerrar
+
+  // «Canción original» pide el máster completo, pero en la tonalidad que el cantante designó para esta
+  // canción en este repertorio (repertorio_canciones.tono_override) — no en la tonalidad de lectura
+  // personal del músico (que puede diferir por capo/transporte propio). Solo aplica dentro de un
+  // repertorio real (no en catálogo ni demo, ya filtrados arriba).
+  if(!ens.catalogo && repRepertorioOrigenId){
+    try {
+      var rcTono = await supabase.from('repertorio_canciones')
+        .select('tono_override').eq('repertorio_id', repRepertorioOrigenId).eq('cancion_id', id).maybeSingle()
+      if(ens.cancionId !== id) return
+      if(!rcTono.error && rcTono.data && rcTono.data.tono_override) ens.mtTonoCantante = repBaseKey(rcTono.data.tono_override)
+    } catch(e){ console.warn('No se pudo leer el tono del cantante para Multipista:', e) }
+  }
 
   // El id que entiende Multipista es el de Cantacorde (canciones.id): el «origen» (catálogo global) si
   // la canción personal viene de ahí; si mt_mezcla_info no la encuentra, se prueba también con el id propio.
