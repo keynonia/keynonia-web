@@ -31,7 +31,9 @@ const CABEZA = POCA_MEMORIA ? 1 : 2;
 const TOPE_SUELTOS = POCA_MEMORIA ? 200e6 : 500e6;     // lo demás que se ha leído hace poco
 // En el celular cada pista decodificada pesa mucho (una pista larga pasa de 100 MB): se convierte de a una.
 const ES_CELULAR = /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches);
-const PISTAS_A_LA_VEZ = ES_CELULAR ? 1 : 3;
+// En el celular se convierten 2 a la vez si tiene núcleos de sobra (3 a la vez lo dejaba sin memoria); si no, una.
+const PISTAS_A_LA_VEZ = ES_CELULAR ? ((navigator.hardwareConcurrency || 4) >= 6 ? 2 : 1) : 3;
+const VENTANA_CORTA = 0x00100000;   // Rubber Band con ventana corta: ~1,6 veces más rápido (se usa en el celular, menos en el bajo)
 const ESPERA_PISTA = 90000;           // si una pista normal no termina en este tiempo, se corta y se vuelve a intentar
 const ESPERA_TONO = 20 * 60000;       // cambiar el tono de una pista larga tarda más, sobre todo en el celular
 
@@ -427,7 +429,14 @@ export class Motor {
             this.etapa = `${t.name || t.id}: decodificando`;
             let audio = this.armar(this.compactar(await this.ctx.decodeAudioData(bytes)), cancion.arreglo);
             // El repintado del timbre va solo en las voces: en instrumentos metía un ruido agudo, como parlante roto.
-            if (semi) { this.etapa = `${t.name || t.id}: cambiando el tono`; audio = await this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces'); }
+            if (semi) {
+              const nombre = t.name || t.id;
+              this.etapa = `${nombre}: cambiando el tono`;
+              const opciones = ES_CELULAR ? (t.ch === 'bajo' ? 0 : VENTANA_CORTA) : undefined;
+              const cambio = this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces', opciones, (f) => { this.etapa = `${nombre}: cambiando el tono ${Math.round(f * 100)} %`; });
+              audio = null;   // el original ya no se necesita: se libera su memoria mientras se calcula el nuevo
+              audio = await cambio;
+            }
             this.etapa = `${t.name || t.id}: guardando`;
             const pista = await guardarPista(clave, audio, t.blob.type === CERRADO);
             registrar('PISTA', `lista ${t.name || t.id} en ${Math.round((Date.now() - inicio) / 100) / 10} s`);
@@ -1542,20 +1551,27 @@ export class Motor {
   // Detiene los cambios de tono que quedaron andando (para que un intento cortado no siga gastando el procesador).
   cortarTono() { for (const w of this.obreros || []) w.terminate(); this.obreros?.clear(); }
 
-  transponer(buffer, semitonos, envelope = 0, finoRubber = false) {
+  transponer(buffer, semitonos, envelope = 0, finoRubber = false, opciones, alAvance) {
+    const largo = buffer.length, sr = buffer.sampleRate;
+    const canales = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
     return new Promise((listo, falla) => {
       const w = new Worker('./tono-worker.js', { type: 'module' });
       (this.obreros ||= new Set()).add(w);
-      const canales = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
+      // Si el cálculo no avisa nada en 90 segundos, está trabado: se corta para reintentar en vez de esperar de más.
+      let vigilante;
+      let espera = finoRubber ? 90000 : 600000;   // el método propio (voces) no avisa su avance: se le da más margen
+      const vigilar = () => { clearTimeout(vigilante); vigilante = setTimeout(() => { w.terminate(); this.obreros.delete(w); falla(new Error('El cambio de tono se quedó detenido')); }, espera); };
+      const fin = () => { clearTimeout(vigilante); w.terminate(); this.obreros.delete(w); };
+      vigilar();
       w.onmessage = (e) => {
-        const salida = this.ctx.createBuffer(canales.length, buffer.length, buffer.sampleRate);
+        if (!Array.isArray(e.data)) { if (e.data.respaldo) espera = 600000; vigilar(); if (e.data.progreso != null) alAvance?.(e.data.progreso); return; }
+        fin();
+        const salida = this.ctx.createBuffer(e.data.length, largo, sr);
         e.data.forEach((datos, i) => salida.copyToChannel(datos, i));
-        w.terminate();
-        this.obreros.delete(w);
         listo(salida);
       };
-      w.onerror = (e) => { w.terminate(); this.obreros.delete(w); falla(e); };
-      w.postMessage({ canales, sr: buffer.sampleRate, razon: 2 ** (semitonos / 12), envelope, motor: finoRubber ? 'rubberband' : '', rapido: ES_CELULAR }, canales.map((c) => c.buffer));
+      w.onerror = (err) => { fin(); falla(err); };
+      w.postMessage({ canales, sr, razon: 2 ** (semitonos / 12), envelope, motor: finoRubber ? 'rubberband' : '', rapido: ES_CELULAR, opciones }, canales.map((c) => c.buffer));
     });
   }
 }
