@@ -10027,7 +10027,7 @@ var ens = {
   draft: [], snap: '', confirmando: false, confirmaTipo: '', pendiente: null, catalogo: false, cfgBase: null, override: null, alcance: null, preguntandoAlcance: false,
   dTab: 'archivo', dLink: '', dName: '', dYT: '', dYTName: '', dErr: '',
   secSel: null, guardando: false, canal: null, origenId: null,
-  mtId: null, mtTracks: {}, mtFoco: null, mtFocoCargado: null, mtAumentado: true, mtGrupoAbierto: null, mtEstado: null, mtError: ''
+  mtCancionId: null, mtInfo: null, mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: ''
 }
 var ENS_NB = 110
 var ensUrlActual = null
@@ -10035,52 +10035,43 @@ var ensPrevTimer = null
 var ensTickDur = 0
 
 /* ───────── Multipista: una sola mezcla armada por Multipista, con secciones al ritmo del audio ─────────
-   Ver INFORME-CANTACORDE-MEZCLAS.md. Reemplaza por completo el audio/YouTube subido a mano: ahora todo
-   sale de Multipista (misma base de datos), con el instrumento resaltado o silenciado que el músico elija. */
+   Ver INFORME-CANTACORDE-MEZCLAS (192db2cc, reemplaza a los anteriores). Reemplaza por completo el
+   audio/YouTube subido a mano: ahora todo sale de Multipista (misma base de datos), con el instrumento
+   resaltado o silenciado que el músico elija. Los ids que se pasan son los de Cantacorde (canciones.id):
+   Multipista hace la traducción y calcula sola el tono — no hay que calcular semitonos ni buscar el id
+   de Multipista a mano. */
 var ENS_MT_WORKER = 'https://keynonia-multitracks-portero.matias-keynonia.workers.dev/'
 var ensMtPollTimer = null
 var ensMtReqId = 0   // sube con cada pedido nuevo: una respuesta de un pedido viejo que llega tarde se descarta
 var ENS_MT_NOMBRES = { bajo:'Bajo', bateria:'Batería', fondos:'Fondos', guitarra:'Guitarra', metales:'Metales', piano:'Piano', teclas:'Teclas', voces:'Voces', loop:'Percusión', otros:'Otros' }
 function ensMtNombreGrupo(ch){ return ENS_MT_NOMBRES[ch] || ch }
-async function ensMtBuscarCancion(cancionId){
+/* Ficha de la canción en Multipista: disponible, grupos de esa canción puntual, tonos ya preparados. */
+async function ensMtInfo(cancionId){
   if(!cancionId) return null
   try {
-    var r = await supabase.from('mt_canciones').select('id,datos').eq('datos->>cancion_id', cancionId).maybeSingle()
+    var r = await supabase.rpc('mt_mezcla_info', { p_cancion: cancionId })
     if(r.error || !r.data) return null
     return r.data
   } catch(e){ return null }
 }
-/* Agrupa las pistas reales de la canción por instrumento (click y guía quedan afuera: siempre están, no se eligen) */
-function ensMtPistas(mt){
-  var tracks = (mt && mt.datos && Array.isArray(mt.datos.tracks)) ? mt.datos.tracks : []
-  var porGrupo = {}
-  tracks.forEach(function(tr){
-    if(!tr || !tr.ch || tr.ch === 'click' || tr.ch === 'guia' || !tr.name) return
-    if(!porGrupo[tr.ch]) porGrupo[tr.ch] = []
-    porGrupo[tr.ch].push(tr.name)
-  })
-  return porGrupo
-}
-function ensMtTonoActual(){
-  var n = (typeof repTransposePos === 'number' && !isNaN(repTransposePos)) ? Math.round(repTransposePos) : 0
-  return Math.max(-6, Math.min(5, n))
+/* La tonalidad que el usuario está usando ahora mismo en Cantacorde (texto, p.ej. 'Bb', 'F#'); si no
+   se transpuso nada, null (= que Multipista use la tonalidad original de la canción). */
+function ensMtTonalidadTexto(){
+  if(typeof repCurKey !== 'string' || !repCurKey) return null
+  if(typeof repOrigKey === 'string' && repCurKey === repOrigKey) return null
+  return repCurKey
 }
 function ensMtReceta(){ return ens.mtFoco ? ((ens.mtAumentado ? 'resaltar:' : 'sin:') + ens.mtFoco) : 'todo' }
-/* Tocar un grupo (p.ej. «Bajo»): si tiene una sola pista real, la elige directo; si tiene varias
-   (p.ej. «Guitarra»: AG, EG 1, EG 2…), despliega esas pistas reales para elegir cuál. Tocar el mismo
-   grupo/pista que ya está elegido lo apaga y vuelve a la mezcla pareja («todo»). */
+/* Tocar un grupo (p.ej. «Piano»): pide de inmediato esa mezcla resaltada. Tocar el mismo grupo que ya
+   está elegido lo apaga y vuelve a «Canción original» (receta «todo»). */
 function ensMtTocarGrupo(ch){
-  var pistas = ens.mtTracks[ch] || []
-  if(ens.mtFoco === ch){ ens.mtFoco = null; ens.mtGrupoAbierto = null; ensMtPedir(); ensRender(); return }
-  // Pide de inmediato el grupo completo (p.ej. «resaltar:piano»); si tiene varias pistas reales
-  // (AG, EG 1, EG 2…) además las despliega abajo para elegir una puntual sin perder el feedback.
-  ens.mtFoco = ch; ens.mtAumentado = true
-  ens.mtGrupoAbierto = (pistas.length > 1) ? ch : null
+  ens.mtFoco = (ens.mtFoco === ch) ? '' : ch
+  ens.mtAumentado = true
   ensMtPedir(); ensRender()
 }
-function ensMtTocarPista(nombre){
-  ens.mtFoco = (ens.mtFoco === nombre) ? null : nombre
-  ens.mtAumentado = true; ens.mtGrupoAbierto = null
+function ensMtElegirOriginal(){
+  if(!ens.mtFoco) return
+  ens.mtFoco = ''
   ensMtPedir(); ensRender()
 }
 function ensMtElegirModo(aumentado){
@@ -10088,11 +10079,11 @@ function ensMtElegirModo(aumentado){
   ens.mtAumentado = aumentado
   ensMtPedir()
 }
-/* Pide la mezcla a Multipista (RPC mt_mezcla_pedir) y, mientras no esté lista, vuelve a preguntar cada
+/* Pide la mezcla a Multipista (RPC mt_mezcla_pedir_en) y, mientras no esté lista, vuelve a preguntar cada
    2.5s (es idempotente: no arma una mezcla nueva, devuelve la misma). Si el usuario cambia de foco o de
    tono antes de que esto termine, ensMtReqId ya no coincide y la respuesta vieja se descarta sola. */
 async function ensMtPedir(){
-  if(!ens.mtId) return
+  if(!ens.mtCancionId) return
   var miPedido = ++ensMtReqId
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensPausa(); ens.archivoListo = false; ensSrc = null; ens.wave = null
@@ -10102,7 +10093,7 @@ async function ensMtPedir(){
   async function intentar(){
     if(miPedido !== ensMtReqId) return
     var r
-    try { r = await supabase.rpc('mt_mezcla_pedir', { p_cancion: ens.mtId, p_tono: ensMtTonoActual(), p_receta: ensMtReceta() }) }
+    try { r = await supabase.rpc('mt_mezcla_pedir_en', { p_cancion: ens.mtCancionId, p_tonalidad: ensMtTonalidadTexto(), p_receta: ensMtReceta() }) }
     catch(e){ r = { error: e } }
     if(miPedido !== ensMtReqId) return
     if(r.error || !r.data){ ens.mtEstado = 'error'; ens.mtError = 'No se pudo pedir la mezcla.'; ensRender(); return }
@@ -10135,41 +10126,33 @@ async function ensMtPedir(){
 }
 /* Un botón marca «pidiendo» (azul) apenas se toca, mientras la mezcla nueva viaja desde Multipista,
    y recién pasa a «on» (verde) cuando esa mezcla ya está descargada y sonando (mtFocoCargado). Así
-   nunca queda la sensación de que no pasó nada al tocar un instrumento. */
+   nunca queda la sensación de que no pasó nada al tocar un instrumento. «Canción original» es el
+   botón por defecto (foco null = receta «todo»), siempre presente apenas la canción tiene mezcla. */
 function ensMtInstrumentosHTML(){
-  var grupos = Object.keys(ens.mtTracks)
-  if(!grupos.length) return ''
+  var grupos = (ens.mtInfo && Array.isArray(ens.mtInfo.grupos)) ? ens.mtInfo.grupos : []
+  if(!ens.mtInfo || !ens.mtInfo.disponible) return ''
   var foco = ens.mtFoco, cargado = ens.mtFocoCargado
-  function clase(id, pistas){
-    var esFoco = (foco === id) || (pistas && pistas.length === 1 && pistas[0] === foco) || (pistas && pistas.indexOf(foco) >= 0)
-    if(!esFoco) return ''
-    var esCargado = (cargado === id) || (pistas && pistas.length === 1 && pistas[0] === cargado) || (pistas && pistas.indexOf(cargado) >= 0)
-    return esCargado ? ' on' : ' pidiendo'
-  }
+  function clase(esFoco, esCargado){ if(!esFoco) return ''; return esCargado ? ' on' : ' pidiendo' }
+  var original = '<button class="ens-pista' + clase(foco === '', cargado === '') + '" onclick="ensMtElegirOriginal()">Canción original</button>'
   var pills = grupos.map(function(ch){
-    var pistas = ens.mtTracks[ch] || []
-    return '<button class="ens-pista' + clase(ch, pistas) + '" onclick="ensMtTocarGrupo(\'' + ch + '\')">' + esc(ensMtNombreGrupo(ch)) + '</button>'
+    return '<button class="ens-pista' + clase(foco === ch, cargado === ch) + '" onclick="ensMtTocarGrupo(\'' + ch + '\')">' + esc(ensMtNombreGrupo(ch)) + '</button>'
   }).join('')
-  var html = '<div class="ens-instrow">' + pills + '</div>'
-  if(ens.mtGrupoAbierto && (ens.mtTracks[ens.mtGrupoAbierto] || []).length > 1){
-    var subs = ens.mtTracks[ens.mtGrupoAbierto].map(function(nombre){
-      return '<button class="ens-pista' + clase(nombre, null) + '" onclick="ensMtTocarPista(\'' + esc(nombre).replace(/'/g, "\\'") + '\')">' + esc(nombre) + '</button>'
-    }).join('')
-    html += '<div class="ens-subpistas">' + subs + '</div>'
-  }
+  var html = '<div class="ens-instrow">' + original + pills + '</div>'
   if(ens.mtFoco){
     var listo = ens.mtFocoCargado === ens.mtFoco
-    html += '<div class="ens-focorow"><span class="ens-foco-nom">' + esc(ens.mtFoco) + (listo ? '' : ' · preparando…') + '</span>' +
+    html += '<div class="ens-focorow"><span class="ens-foco-nom">' + esc(ensMtNombreGrupo(ens.mtFoco)) + (listo ? '' : ' · preparando…') + '</span>' +
       '<button class="ens-foco-btn sube' + (ens.mtAumentado ? (listo ? ' on' : ' pidiendo') : '') + '" onclick="ensMtElegirModo(true)">▲ Aumentado</button>' +
       '<button class="ens-foco-btn baja' + (!ens.mtAumentado ? (listo ? ' on' : ' pidiendo') : '') + '" onclick="ensMtElegirModo(false)">▼ Disminuido</button></div>'
   }
   return html
 }
 function ensMtMensajeEstado(){
-  if(!ens.mtId) return 'Esta canción aún no tiene una mezcla preparada en Multipista.'
+  if(!ens.mtInfo || !ens.mtInfo.disponible) return 'Esta canción aún no tiene una mezcla preparada en Multipista.'
   if(ens.mtEstado === 'pendiente' || ens.mtEstado === 'trabajando') return 'Preparando la mezcla…'
   if(ens.mtEstado === 'sin_tonos') return 'Esta tonalidad todavía no está preparada en Multipista.'
+  if(ens.mtEstado === 'tonalidad_invalida') return ens.mtError || 'No se reconoció la tonalidad.'
   if(ens.mtEstado === 'ocupado') return 'Ya hay 5 mezclas esperando; espera a que alguna termine e inténtalo de nuevo.'
+  if(ens.mtEstado === 'sin_audios') return 'Esta canción no tiene audios en Multipista.'
   if(ens.mtEstado === 'error') return ens.mtError || 'No se pudo preparar la mezcla.'
   return 'Preparando la mezcla…'
 }
@@ -10387,21 +10370,22 @@ async function ensAlAbrirCancion(cancion, esPreview){
   ens.cfg = null; ens.cfgBase = null; ens.override = null; ens.alcance = null; ens.preguntandoAlcance = false; ens.marcas = []; ens.dur = 0; ens.wave = null
   ens.archivoListo = false; ens.ytListo = false; ens.ytErr = ''; ens.paso = 0; ens.errImport = ''
   ens.fuente = 'multipista'
-  ens.mtId = null; ens.mtTracks = {}; ens.mtFoco = null; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtGrupoAbierto = null; ens.mtEstado = null; ens.mtError = ''
+  ens.mtCancionId = null; ens.mtInfo = null; ens.mtFoco = ''; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtEstado = null; ens.mtError = ''
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensMtReqId++   // invalida cualquier pedido en vuelo de la canción que se acaba de cerrar
 
-  // Primero el id «origen» (el del catálogo global, que es el que usa Multipista); si no aparece
-  // y la canción tiene su propio id distinto, se prueba también con ese por si acaso.
+  // El id que entiende Multipista es el de Cantacorde (canciones.id): el «origen» (catálogo global) si
+  // la canción personal viene de ahí; si mt_mezcla_info no la encuentra, se prueba también con el id propio.
   var idPrincipal = ens.catalogo ? id : (cancion.origen_cancion_id || id)
-  var mt = await ensMtBuscarCancion(idPrincipal)
-  if(!mt && idPrincipal !== id) mt = await ensMtBuscarCancion(id)
+  var idUsado = idPrincipal
+  var info = await ensMtInfo(idPrincipal)
+  if((!info || !info.disponible) && idPrincipal !== id){ idUsado = id; info = await ensMtInfo(id) }
   if(ens.cancionId !== id) return
-  if(mt){ ens.mtId = mt.id; ens.mtTracks = ensMtPistas(mt) }
+  if(info && info.disponible){ ens.mtCancionId = idUsado; ens.mtInfo = info }
   ensMostrar(true)
   ensRender()
   ensGrupoSuscribir()
-  if(ens.mtId) ensMtPedir()
+  if(ens.mtCancionId) ensMtPedir()   // apenas se activa el modo ensayo, ya pide «Canción original» (receta «todo»)
 }
 
 /* Decide qué fuente usar y la prepara */
@@ -10471,7 +10455,7 @@ function ensFuenteLista(){
   if(ens.autoplaySiguiente){ ens.autoplaySiguiente = false; ensPlay() }
   ensRender()
 }
-function ensTieneFuente(){ return !!ens.mtId }
+function ensTieneFuente(){ return !!ens.mtCancionId }
 function ensTieneFuenteActual(){
   var c = ens.cfg
   if(!c) return false
@@ -11821,7 +11805,7 @@ window.addEventListener('beforeunload', function(e){
     ensCqClick: ensCqClick, ensCuadrosOn: ensCuadrosOn, ensElegirAlcance: ensElegirAlcance, ensCancelarAlcance: ensCancelarAlcance, ensConfirmarSalida: ensConfirmarSalida, ensCancelarSalida: ensCancelarSalida, ensAbrirNuevaSec: ensAbrirNuevaSec, ensCerrarNuevaSec: ensCerrarNuevaSec, ensNuevaSecCampo: ensNuevaSecCampo, ensAnadirSec: ensAnadirSec, ensToggleSeguir: ensToggleSeguir, savTogglePref: savTogglePref, savAjustar: savAjustar, ensIrAAcorde: ensIrAAcorde, ensPonerAcorde: ensPonerAcorde, ensAccDeshacer: ensAccDeshacer,
     ensAccEmpezar: ensAccEmpezar, ensAccNudge: ensAccNudge, ensAccQuitar: ensAccQuitar, ensAccSel: ensAccSel,
     ensDragIni: ensDragIni, ensDragMov: ensDragMov, ensDragFin: ensDragFin, ensRefrescarAcordes: ensRefrescarAcordes,
-    ensMtTocarGrupo: ensMtTocarGrupo, ensMtTocarPista: ensMtTocarPista, ensMtElegirModo: ensMtElegirModo }
+    ensMtTocarGrupo: ensMtTocarGrupo, ensMtElegirOriginal: ensMtElegirOriginal, ensMtElegirModo: ensMtElegirModo }
   Object.keys(api).forEach(function(k){ window[k] = api[k] })
 })()
 
