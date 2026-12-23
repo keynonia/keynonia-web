@@ -13,11 +13,12 @@ async function motorRubber() {
 }
 
 const OPCIONES = 0x20000000;   // proceso sin tiempo real + motor «fino» (R3)
+const OPCIONES_RAPIDO = 0x00000000;   // proceso sin tiempo real + motor «rápido» (R2): en el celular el fino tarda minutos por pista
 
-async function conRubberBand(canales, sr, escala) {
+async function conRubberBand(canales, sr, escala, rapido) {
   const api = await motorRubber();
   const C = canales.length, N = canales[0].length, BLOQUE = 8192;
-  const st = api.rubberband_new(sr, C, OPCIONES, 1, escala);
+  const st = api.rubberband_new(sr, C, rapido ? OPCIONES_RAPIDO : OPCIONES, 1, escala);
   api.rubberband_set_expected_input_duration(st, N);
   const arr = api.malloc(C * 4);
   const ptrs = canales.map((_, c) => { const p = api.malloc(BLOQUE * 4); api.memWritePtr(arr + c * 4, p); return p; });
@@ -45,10 +46,10 @@ async function conRubberBand(canales, sr, escala) {
   return salida;
 }
 
-self.onmessage = async ({ data: { canales, sr, razon, envelope, motor } }) => {
+self.onmessage = async ({ data: { canales, sr, razon, envelope, motor, rapido } }) => {
   let salida;
   if (motor === 'rubberband') {
-    try { salida = await conRubberBand(canales, sr, razon); } catch (e) { console.warn('Rubber Band no disponible, se usa el método propio:', e?.message); }
+    try { salida = await conRubberBand(canales, sr, razon, rapido); } catch (e) { console.warn('Rubber Band no disponible, se usa el método propio:', e?.message); }
   }
   salida ||= cambiarTono(canales, sr, razon, envelope);
   self.postMessage(salida, salida.map((s) => s.buffer));

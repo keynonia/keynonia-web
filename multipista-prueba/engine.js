@@ -32,7 +32,8 @@ const TOPE_SUELTOS = POCA_MEMORIA ? 200e6 : 500e6;     // lo demás que se ha le
 // En el celular cada pista decodificada pesa mucho (una pista larga pasa de 100 MB): se convierte de a una.
 const ES_CELULAR = /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches);
 const PISTAS_A_LA_VEZ = ES_CELULAR ? 1 : 3;
-const ESPERA_PISTA = 60000;   // si una pista no termina en este tiempo, se corta y se vuelve a intentar
+const ESPERA_PISTA = 90000;           // si una pista normal no termina en este tiempo, se corta y se vuelve a intentar
+const ESPERA_TONO = 20 * 60000;       // cambiar el tono de una pista larga tarda más, sobre todo en el celular
 
 export const mezclaInicial = () =>
   Object.fromEntries(CANALES.map(([id]) => [id, { vol: 1, mute: false, solo: false, pan: 0 }]));
@@ -73,7 +74,7 @@ export class Motor {
     this.memoria = new Map();       // canción → versiones preparadas (una por tono)
     this.trozos = new Map();        // trozos de audio en memoria
     this.sueltos = 0;
-    this.turnoFila = { libres: PISTAS_A_LA_VEZ, urgentes: [], resto: [] };   // cuántas pistas se convierten a la vez
+    this.turnoFila = { libres: PISTAS_A_LA_VEZ, espera: [] };   // cuántas pistas se convierten a la vez
     // Señal inaudible permanente: así la interfaz de audio no se duerme tras un rato en silencio
     // y el comienzo del play no se pierde mientras despierta.
     this.despierto = this.ctx.createConstantSource();
@@ -384,13 +385,15 @@ export class Motor {
   // Como mucho tres pistas convirtiéndose a la vez; la canción que se está abriendo pasa primero.
   async conTurno(urgente, tarea) {
     const fila = this.turnoFila;
-    if (!fila.libres) await new Promise((ok) => (urgente() ? fila.urgentes : fila.resto).push(ok));
+    if (!fila.libres) await new Promise((ok) => fila.espera.push({ ok, urgente }));
     else fila.libres--;
     try {
       return await tarea();
     } finally {
-      const sigue = fila.urgentes.shift() || fila.resto.shift();
-      if (sigue) sigue(); else fila.libres++;
+      // Pasa primero una pista de la canción que se está abriendo, aunque haya quedado en la fila antes de abrirla.
+      const i = fila.espera.findIndex((x) => x.urgente());
+      const sigue = fila.espera.splice(i >= 0 ? i : 0, 1)[0];
+      if (sigue) sigue.ok(); else fila.libres++;
     }
   }
 
@@ -414,6 +417,7 @@ export class Motor {
     for (let intento = 1; intento <= 3; intento++) {
       const inicio = Date.now();
       try {
+        const plazo = (SIN_TONO.has(t.ch) ? 0 : semitonos) ? ESPERA_TONO : ESPERA_PISTA;
         const hecha = await this.conTurno(urgente, () => Promise.race([
           (async () => {
             registrar('PISTA', `empieza ${t.name || t.id} (${Math.round((t.blob?.size || 0) / 1e3)} KB) intento ${intento}`);
@@ -422,14 +426,14 @@ export class Motor {
             const bytes = await leer(t.blob);
             this.etapa = `${t.name || t.id}: decodificando`;
             let audio = this.armar(this.compactar(await this.ctx.decodeAudioData(bytes)), cancion.arreglo);
-            this.etapa = `${t.name || t.id}: guardando`;
             // El repintado del timbre va solo en las voces: en instrumentos metía un ruido agudo, como parlante roto.
-            if (semi) audio = await this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces');
+            if (semi) { this.etapa = `${t.name || t.id}: cambiando el tono`; audio = await this.transponer(audio, semi, t.ch === 'voces' ? ENVELOPE_VOCES : 0, t.ch !== 'voces'); }
+            this.etapa = `${t.name || t.id}: guardando`;
             const pista = await guardarPista(clave, audio, t.blob.type === CERRADO);
             registrar('PISTA', `lista ${t.name || t.id} en ${Math.round((Date.now() - inicio) / 100) / 10} s`);
             return pista;
           })(),
-          new Promise((_, no) => setTimeout(() => no(new Error('La pista tardó demasiado')), ESPERA_PISTA)),
+          new Promise((_, no) => setTimeout(() => { this.cortarTono(); no(new Error('La pista tardó demasiado')); }, plazo)),
         ]));
         return hecha;
       } catch (e) {
@@ -1535,18 +1539,23 @@ export class Motor {
   }
 
   // envelope: cuánto del timbre original se conserva (voces 128, instrumentos 8, como en Ableton).
+  // Detiene los cambios de tono que quedaron andando (para que un intento cortado no siga gastando el procesador).
+  cortarTono() { for (const w of this.obreros || []) w.terminate(); this.obreros?.clear(); }
+
   transponer(buffer, semitonos, envelope = 0, finoRubber = false) {
     return new Promise((listo, falla) => {
       const w = new Worker('./tono-worker.js', { type: 'module' });
+      (this.obreros ||= new Set()).add(w);
       const canales = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
       w.onmessage = (e) => {
         const salida = this.ctx.createBuffer(canales.length, buffer.length, buffer.sampleRate);
         e.data.forEach((datos, i) => salida.copyToChannel(datos, i));
         w.terminate();
+        this.obreros.delete(w);
         listo(salida);
       };
-      w.onerror = (e) => { w.terminate(); falla(e); };
-      w.postMessage({ canales, sr: buffer.sampleRate, razon: 2 ** (semitonos / 12), envelope, motor: finoRubber ? 'rubberband' : '' }, canales.map((c) => c.buffer));
+      w.onerror = (e) => { w.terminate(); this.obreros.delete(w); falla(e); };
+      w.postMessage({ canales, sr: buffer.sampleRate, razon: 2 ** (semitonos / 12), envelope, motor: finoRubber ? 'rubberband' : '', rapido: ES_CELULAR }, canales.map((c) => c.buffer));
     });
   }
 }
