@@ -966,6 +966,7 @@ aplicarMovil();
 
 // Mueve los faders de la música mientras baja o sube. El volumen guardado de cada uno no cambia.
 let grupoPintado = '';
+document.addEventListener('km-faders', () => { nivelPintado = null; });   // la automatización terminó de mover los faders: volver a dibujarlos
 function pintarNivel() {
   const nivel = motor.nivelMusica();
   const boton = $('#bFade');

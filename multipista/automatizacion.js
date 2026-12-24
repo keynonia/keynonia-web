@@ -348,11 +348,13 @@ export function crearAutomatizacion({ cancion, largo, aqui, motor, guardar, avis
         const id = nodo.id === 'canalMaster' ? 'master' : nodo.dataset.canal;
         const m = c?.mix?.[id];
         const f = nodo.querySelector('.fader');
-        if (f) f.value = id === 'master' ? aDeslizador(motor.volBase ?? 1) : m ? aDeslizador(m.vol) : f.value;
+        // Cada fader vuelve a SU volumen: las tiras por pista (que también llevan data-canal del grupo) a el de la pista, no al del grupo.
+        if (f) f.value = id === 'master' ? aDeslizador(motor.volBase ?? 1) : nodo.pista ? aDeslizador(nodo.pista.vol ?? 1) : m ? aDeslizador(m.vol) : f.value;
         const pa = nodo.querySelector('.pan');
         if (pa && m) { pa.value = m.pan || 0; pintarPaneo(pa); }
       }
       alDb?.();
+      document.dispatchEvent(new Event('km-faders'));   // la pantalla de niveles vuelve a dibujar todos los faders con la música y los grupos
     }
   }, 50);
   // Tocar un fader a mano mientras suena pausa esa línea hasta que pares.
