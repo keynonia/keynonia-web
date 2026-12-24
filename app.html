@@ -1077,9 +1077,10 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 .ens-foco-btn.baja.on{background:rgba(231,76,60,.16);border-color:#E74C3C;color:#E74C3C}
 .ens-foco-btn.sube.pidiendo,.ens-foco-btn.baja.pidiendo{background:rgba(91,157,255,.16);border-color:#5B9DFF;color:#5B9DFF}
 .ens-modorow{display:flex;gap:4px;margin-left:auto}
-.ens-modorow .ens-foco-btn{padding:6px 10px;font-size:.78rem;line-height:1}
-.ens-modorow .ens-foco-btn.sube{color:#1DB89A;border-color:rgba(29,184,154,.45)}
-.ens-modorow .ens-foco-btn.baja{color:#E74C3C;border-color:rgba(231,76,60,.45)}
+.ens-modorow .ens-foco-btn{padding:6px 10px;font-size:.68rem;line-height:1;display:inline-flex;align-items:center;gap:4px;color:#9aa0a6;border-color:#2b2f36}
+.ens-modorow .ens-foco-btn .tri{font-size:.8rem;line-height:1}
+.ens-modorow .ens-foco-btn.sube .tri{color:#1DB89A}
+.ens-modorow .ens-foco-btn.baja .tri{color:#E74C3C}
 .ens-modorow.inactivo .ens-foco-btn{opacity:.55}
 .afin-card{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));box-sizing:border-box;bottom:calc(100% + 10px);z-index:60;display:flex;align-items:center;gap:12px;background:#0a0b0d;border:2px solid #2563eb;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.6);color:#e74c3c;transition:border-color .15s,color .15s}
 .afin-card.ok{border-color:#2ecc71;color:#2ecc71}
@@ -10425,8 +10426,8 @@ function ensMtModoHTML(){
   var subeCls = 'ens-foco-btn sube' + (subeOn ? (listo ? ' on' : ' pidiendo') : '')
   var bajaCls = 'ens-foco-btn baja' + (bajaOn ? (listo ? ' on' : ' pidiendo') : '')
   return '<div class="ens-modorow' + (activo ? '' : ' inactivo') + '">' +
-    '<button class="' + subeCls + '" onclick="ensMtElegirModo(true)" title="Aumentado">▲</button>' +
-    '<button class="' + bajaCls + '" onclick="ensMtElegirModo(false)" title="Disminuido">▼</button></div>'
+    '<button class="' + subeCls + '" onclick="ensMtElegirModo(true)"><span class="tri">▲</span> Aumentado</button>' +
+    '<button class="' + bajaCls + '" onclick="ensMtElegirModo(false)"><span class="tri">▼</span> Disminuido</button></div>'
 }
 function ensMtMensajeEstado(){
   if(!ens.mtInfo || !ens.mtInfo.disponible) return 'Esta canción aún no tiene una mezcla preparada en Multipista.'
