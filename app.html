@@ -5647,7 +5647,7 @@ function tcpRenderGrid(){
   if (!tcp) return
   var grid = document.getElementById('tcp-grid')
   if (!grid) return
-  var html = '<div class="tcp-opt' + (tcp.pend === null ? ' sel' : '') + '" onclick="tcpElegirTono(null)">—</div>'
+  var html = '<div class="tcp-opt' + (tcp.pend === null ? ' sel' : '') + '" onclick="tcpElegirTono(event,null)">—</div>'
   tcp.tonos.forEach(function(t){
     var c = tcp.cache[t]
     var cls = 'tcp-opt'
@@ -5656,7 +5656,7 @@ function tcpRenderGrid(){
     if (c && (c.estado === 'sin_tonos' || c.estado === 'sin_audios')) cls += ' no-disp'
     var spin = (c && c.estado === 'cargando') ? '<span class="tcp-spin"></span>' : ''
     var puntoOriginal = (t === tcp.original) ? '<span class="tcp-orig-dot"></span>' : ''
-    html += '<div class="' + cls + '" onclick="tcpElegirTono(\'' + t.replace(/'/g, "\\'") + '\')" title="' + (t === tcp.original ? 'Tonalidad original' : '') + '">' + esc(t) + spin + puntoOriginal + '</div>'
+    html += '<div class="' + cls + '" onclick="tcpElegirTono(event,\'' + t.replace(/'/g, "\\'") + '\')" title="' + (t === tcp.original ? 'Tonalidad original' : '') + '">' + esc(t) + spin + puntoOriginal + '</div>'
   })
   grid.innerHTML = html
   var msg = document.getElementById('tcp-msg')
@@ -5715,7 +5715,11 @@ function tcpActualizarProgreso(){
   prog.style.width = Math.min(100, Math.max(0, frac * 100)) + '%'
 }
 
-window.tcpElegirTono = function(label){
+window.tcpElegirTono = function(event, label){
+  // El clic reconstruye la grilla (innerHTML) dentro del mismo manejador: si el evento sigue
+  // burbujeando después, el listener global de "clic afuera" ve un e.target ya desconectado del
+  // DOM (closest() falla) y cierra el cajón por error. stopPropagation evita que llegue a pasar.
+  if (event) event.stopPropagation()
   if (!tcp || tcp.pend === label) return
   var prevPaused = tcp.audio.paused, prevTime = tcp.audio.currentTime
   tcp.pend = label
@@ -5729,7 +5733,8 @@ window.tcpElegirTono = function(label){
   }
 }
 
-window.tcpTogglePlay = function(){
+window.tcpTogglePlay = function(event){
+  if (event) event.stopPropagation()
   if (!tcp) return
   var c = tcp.pend ? tcp.cache[tcp.pend] : null
   if (!c || c.estado !== 'lista') return
@@ -5738,6 +5743,7 @@ window.tcpTogglePlay = function(){
 }
 
 window.tcpSeek = function(event){
+  if (event) event.stopPropagation()
   if (!tcp) return
   var c = tcp.pend ? tcp.cache[tcp.pend] : null
   if (!c || c.estado !== 'lista' || !tcp.audio.duration) return
@@ -12431,7 +12437,7 @@ aplicarNavegacionPendiente()
 <div class="rep-floating" id="tono-cantante-panel">
   <div class="rep-floating-hdr"><span class="rep-floating-lbl">Tonalidad</span><button class="rep-ready-btn" onclick="tcpGuardar()">Guardar</button></div>
   <div class="tcp-audio-row">
-    <button class="tcp-play" id="tcp-play-btn" onclick="tcpTogglePlay()" disabled>▶</button>
+    <button class="tcp-play" id="tcp-play-btn" onclick="tcpTogglePlay(event)" disabled>▶</button>
     <div class="tcp-wave" id="tcp-wave" onclick="tcpSeek(event)"><canvas id="tcp-wave-cv"></canvas><div class="tcp-prog" id="tcp-prog"></div></div>
   </div>
   <div class="tcp-msg" id="tcp-msg"></div>
