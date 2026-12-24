@@ -1076,6 +1076,11 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 .ens-foco-btn.sube.on{background:rgba(29,184,154,.16);border-color:#1DB89A;color:#1DB89A}
 .ens-foco-btn.baja.on{background:rgba(231,76,60,.16);border-color:#E74C3C;color:#E74C3C}
 .ens-foco-btn.sube.pidiendo,.ens-foco-btn.baja.pidiendo{background:rgba(91,157,255,.16);border-color:#5B9DFF;color:#5B9DFF}
+.ens-modorow{display:flex;gap:4px;margin-left:auto}
+.ens-modorow .ens-foco-btn{padding:6px 10px;font-size:.78rem;line-height:1}
+.ens-modorow .ens-foco-btn.sube{color:#1DB89A;border-color:rgba(29,184,154,.45)}
+.ens-modorow .ens-foco-btn.baja{color:#E74C3C;border-color:rgba(231,76,60,.45)}
+.ens-modorow.inactivo .ens-foco-btn{opacity:.55}
 .afin-card{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));box-sizing:border-box;bottom:calc(100% + 10px);z-index:60;display:flex;align-items:center;gap:12px;background:#0a0b0d;border:2px solid #2563eb;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.6);color:#e74c3c;transition:border-color .15s,color .15s}
 .afin-card.ok{border-color:#2ecc71;color:#2ecc71}
 .afin-card.mudo{color:#6b7078}
@@ -10248,7 +10253,7 @@ var ens = {
   draft: [], snap: '', confirmando: false, confirmaTipo: '', pendiente: null, catalogo: false, cfgBase: null, override: null, alcance: null, preguntandoAlcance: false,
   dTab: 'archivo', dLink: '', dName: '', dYT: '', dYTName: '', dErr: '',
   secSel: null, guardando: false, canal: null, origenId: null,
-  mtCancionId: null, mtInfo: null, mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: '', mtTonoCantante: null
+  mtCancionId: null, mtInfo: null, mtTracks: {}, mtGrupoAbierto: '', mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: '', mtTonoCantante: null
 }
 var ENS_NB = 110
 var ensUrlActual = null
@@ -10288,16 +10293,45 @@ function ensMtTonalidadTexto(){
   return repCurKey
 }
 function ensMtReceta(){ return ens.mtFoco ? ((ens.mtAumentado ? 'resaltar:' : 'sin:') + ens.mtFoco) : 'todo' }
-/* Tocar un grupo (p.ej. «Piano»): pide de inmediato esa mezcla resaltada. Tocar el mismo grupo que ya
-   está elegido lo apaga y vuelve a «Canción original» (receta «todo»). */
+/* Trae los nombres reales de las pistas de esta canción en Multipista, agrupadas por instrumento
+   (click y guía quedan afuera: siempre están, no se eligen). Solo para mostrar las opciones puntuales
+   de cada grupo (p.ej. «Guitarra» → AG, EG 1, EG 2…); el pedido a Multipista (mt_mezcla_pedir_en)
+   sigue yendo siempre por el id de Cantacorde y el nombre exacto que se resalte. */
+async function ensMtPistasReales(idMt){
+  if(!idMt) return {}
+  try {
+    var r = await supabase.from('mt_canciones').select('datos').eq('cancion_id', idMt).maybeSingle()
+    if(r.error || !r.data) return {}
+    var tracks = (r.data.datos && Array.isArray(r.data.datos.tracks)) ? r.data.datos.tracks : []
+    var porGrupo = {}
+    tracks.forEach(function(tr){
+      if(!tr || !tr.ch || tr.ch === 'click' || tr.ch === 'guia' || !tr.name) return
+      if(!porGrupo[tr.ch]) porGrupo[tr.ch] = []
+      porGrupo[tr.ch].push(tr.name)
+    })
+    return porGrupo
+  } catch(e){ return {} }
+}
+/* Tocar un grupo (p.ej. «Guitarra»): pide de inmediato la mezcla con todo el grupo resaltado, y si
+   tiene más de una pista real (AG, EG 1, EG 2…) despliega esas opciones abajo para elegir una
+   puntual sin perder el feedback del grupo completo mientras se decide. Tocar el mismo grupo que ya
+   está elegido entero lo apaga del todo y cierra las opciones. */
 function ensMtTocarGrupo(ch){
-  ens.mtFoco = (ens.mtFoco === ch) ? '' : ch
+  var pistas = ens.mtTracks[ch] || []
+  if(ens.mtFoco === ch){ ens.mtFoco = ''; ens.mtGrupoAbierto = '' }
+  else { ens.mtFoco = ch; ens.mtAumentado = true; ens.mtGrupoAbierto = (pistas.length > 1) ? ch : '' }
+  ensMtPedir(); ensRender()
+}
+/* Tocar una pista puntual dentro de un grupo abierto (p.ej. «EG 1»): la resalta a ella sola. Tocar
+   la misma pista que ya estaba elegida vuelve al grupo completo (no cierra las opciones). */
+function ensMtTocarPista(nombre, ch){
+  ens.mtFoco = (ens.mtFoco === nombre) ? ch : nombre
   ens.mtAumentado = true
   ensMtPedir(); ensRender()
 }
 function ensMtElegirOriginal(){
   if(!ens.mtFoco) return
-  ens.mtFoco = ''
+  ens.mtFoco = ''; ens.mtGrupoAbierto = ''
   ensMtPedir(); ensRender()
 }
 function ensMtElegirModo(aumentado){
@@ -10361,16 +10395,38 @@ function ensMtInstrumentosHTML(){
   function clase(esFoco, esCargado){ if(!esFoco) return ''; return esCargado ? ' on' : ' pidiendo' }
   var original = '<button class="ens-pista' + clase(foco === '', cargado === '') + '" onclick="ensMtElegirOriginal()">Canción original</button>'
   var pills = grupos.map(function(ch){
-    return '<button class="ens-pista' + clase(foco === ch, cargado === ch) + '" onclick="ensMtTocarGrupo(\'' + ch + '\')">' + esc(ensMtNombreGrupo(ch)) + '</button>'
+    var pistasDelGrupo = ens.mtTracks[ch] || []
+    // El grupo queda marcado también si lo que suena es una pista puntual de adentro (p.ej. «EG 1»
+    // con «Guitarra» abierta), para no perder de vista en qué grupo se está.
+    var esFoco = (foco === ch) || pistasDelGrupo.indexOf(foco) >= 0
+    var esCargado = (cargado === ch) || pistasDelGrupo.indexOf(cargado) >= 0
+    var sufEstado = (esFoco && !esCargado) ? ' · preparando…' : ''
+    return '<button class="ens-pista' + (esFoco ? (esCargado ? ' on' : ' pidiendo') : '') + '" onclick="ensMtTocarGrupo(\'' + ch + '\')">' + esc(ensMtNombreGrupo(ch)) + sufEstado + '</button>'
   }).join('')
   var html = '<div class="ens-instrow">' + original + pills + '</div>'
-  if(ens.mtFoco){
-    var listo = ens.mtFocoCargado === ens.mtFoco
-    html += '<div class="ens-focorow"><span class="ens-foco-nom">' + esc(ensMtNombreGrupo(ens.mtFoco)) + (listo ? '' : ' · preparando…') + '</span>' +
-      '<button class="ens-foco-btn sube' + (ens.mtAumentado ? (listo ? ' on' : ' pidiendo') : '') + '" onclick="ensMtElegirModo(true)">▲ Aumentado</button>' +
-      '<button class="ens-foco-btn baja' + (!ens.mtAumentado ? (listo ? ' on' : ' pidiendo') : '') + '" onclick="ensMtElegirModo(false)">▼ Disminuido</button></div>'
+  if(ens.mtGrupoAbierto && (ens.mtTracks[ens.mtGrupoAbierto] || []).length > 1){
+    var subs = ens.mtTracks[ens.mtGrupoAbierto].map(function(nombre){
+      var esFoco = foco === nombre, esCargado = cargado === nombre
+      var sufEstado = (esFoco && !esCargado) ? ' · preparando…' : ''
+      return '<button class="ens-pista' + (esFoco ? (esCargado ? ' on' : ' pidiendo') : '') + '" onclick="ensMtTocarPista(\'' + esc(nombre).replace(/'/g, "\\'") + '\',\'' + ens.mtGrupoAbierto + '\')">' + esc(nombre) + sufEstado + '</button>'
+    }).join('')
+    html += '<div class="ens-subpistas">' + subs + '</div>'
   }
   return html
+}
+/* Aumentado/Disminuido: ahora van arriba, a la derecha de Individual/Grupal, no junto a los
+   instrumentos. Los triángulos quedan siempre coloreados (verde arriba, rojo abajo) para que se
+   note de inmediato que existen, aunque no haya ningún instrumento elegido todavía. */
+function ensMtModoHTML(){
+  if(!ens.mtInfo || !ens.mtInfo.disponible) return ''
+  var activo = !!ens.mtFoco
+  var listo = activo && ens.mtFocoCargado === ens.mtFoco
+  var subeOn = activo && ens.mtAumentado, bajaOn = activo && !ens.mtAumentado
+  var subeCls = 'ens-foco-btn sube' + (subeOn ? (listo ? ' on' : ' pidiendo') : '')
+  var bajaCls = 'ens-foco-btn baja' + (bajaOn ? (listo ? ' on' : ' pidiendo') : '')
+  return '<div class="ens-modorow' + (activo ? '' : ' inactivo') + '">' +
+    '<button class="' + subeCls + '" onclick="ensMtElegirModo(true)" title="Aumentado">▲</button>' +
+    '<button class="' + bajaCls + '" onclick="ensMtElegirModo(false)" title="Disminuido">▼</button></div>'
 }
 function ensMtMensajeEstado(){
   if(!ens.mtInfo || !ens.mtInfo.disponible) return 'Esta canción aún no tiene una mezcla preparada en Multipista.'
@@ -10596,7 +10652,7 @@ async function ensAlAbrirCancion(cancion, esPreview){
   ens.cfg = null; ens.cfgBase = null; ens.override = null; ens.alcance = null; ens.preguntandoAlcance = false; ens.marcas = []; ens.dur = 0; ens.wave = null
   ens.archivoListo = false; ens.ytListo = false; ens.ytErr = ''; ens.paso = 0; ens.errImport = ''
   ens.fuente = 'multipista'
-  ens.mtCancionId = null; ens.mtInfo = null; ens.mtFoco = ''; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtEstado = null; ens.mtError = ''
+  ens.mtCancionId = null; ens.mtInfo = null; ens.mtTracks = {}; ens.mtGrupoAbierto = ''; ens.mtFoco = ''; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtEstado = null; ens.mtError = ''
   ens.mtTonoCantante = null
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensMtReqId++   // invalida cualquier pedido en vuelo de la canción que se acaba de cerrar
@@ -10621,7 +10677,11 @@ async function ensAlAbrirCancion(cancion, esPreview){
   var info = await ensMtInfo(idPrincipal)
   if((!info || !info.disponible) && idPrincipal !== id){ idUsado = id; info = await ensMtInfo(id) }
   if(ens.cancionId !== id) return
-  if(info && info.disponible){ ens.mtCancionId = idUsado; ens.mtInfo = info }
+  if(info && info.disponible){
+    ens.mtCancionId = idUsado; ens.mtInfo = info
+    ens.mtTracks = await ensMtPistasReales(idUsado)
+    if(ens.cancionId !== id) return
+  }
   ensMostrar(true)
   ensRender()
   ensGrupoSuscribir()
@@ -11121,7 +11181,8 @@ function ensVistaPlay(){
   // debajo del reproductor: Individual | Grupal
   var selrow = '<div class="ens-selrow">' +
     '<div class="ens-sw"><button class="' + (ens.modo === 'individual' ? 'on' : '') + '" onclick="ensSetModo(\'individual\')">Individual</button>' +
-    '<button class="' + (ens.modo === 'grupal' ? 'on' : '') + '" onclick="ensSetModo(\'grupal\')">Grupal</button></div></div>'
+    '<button class="' + (ens.modo === 'grupal' ? 'on' : '') + '" onclick="ensSetModo(\'grupal\')">Grupal</button></div>' +
+    ensMtModoHTML() + '</div>'
   var instr = ensMtInstrumentosHTML()
   var grp = ens.modo === 'grupal'
     ? '<div class="ens-grp"><span class="ens-pulse"></span>' + (ens.esAdmin ? 'Diriges: tu play y pausa llegan a los demás' : 'El administrador controla el play y la pausa · lo demás es tuyo') + '</div>'
@@ -12045,7 +12106,7 @@ window.addEventListener('beforeunload', function(e){
     ensCqClick: ensCqClick, ensCuadrosOn: ensCuadrosOn, ensElegirAlcance: ensElegirAlcance, ensCancelarAlcance: ensCancelarAlcance, ensConfirmarSalida: ensConfirmarSalida, ensCancelarSalida: ensCancelarSalida, ensAbrirNuevaSec: ensAbrirNuevaSec, ensCerrarNuevaSec: ensCerrarNuevaSec, ensNuevaSecCampo: ensNuevaSecCampo, ensAnadirSec: ensAnadirSec, ensToggleSeguir: ensToggleSeguir, savTogglePref: savTogglePref, savAjustar: savAjustar, ensIrAAcorde: ensIrAAcorde, ensPonerAcorde: ensPonerAcorde, ensAccDeshacer: ensAccDeshacer,
     ensAccEmpezar: ensAccEmpezar, ensAccNudge: ensAccNudge, ensAccQuitar: ensAccQuitar, ensAccSel: ensAccSel,
     ensDragIni: ensDragIni, ensDragMov: ensDragMov, ensDragFin: ensDragFin, ensRefrescarAcordes: ensRefrescarAcordes,
-    ensMtTocarGrupo: ensMtTocarGrupo, ensMtElegirOriginal: ensMtElegirOriginal, ensMtElegirModo: ensMtElegirModo }
+    ensMtTocarGrupo: ensMtTocarGrupo, ensMtTocarPista: ensMtTocarPista, ensMtElegirOriginal: ensMtElegirOriginal, ensMtElegirModo: ensMtElegirModo }
   Object.keys(api).forEach(function(k){ window[k] = api[k] })
 })()
 
