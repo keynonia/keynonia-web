@@ -10338,16 +10338,25 @@ function ensMtElegirOriginal(){
 function ensMtElegirModo(aumentado){
   if(!ens.mtFoco || ens.mtAumentado === aumentado) return
   ens.mtAumentado = aumentado
-  ensMtPedir()
+  // true = alternar Aumentado/Disminuido del mismo instrumento: no pausa ni reinicia la reproducción,
+  // retoma exactamente donde iba apenas la nueva mezcla está lista.
+  ensMtPedir(true)
 }
 /* Pide la mezcla a Multipista (RPC mt_mezcla_pedir_en) y, mientras no esté lista, vuelve a preguntar cada
    2.5s (es idempotente: no arma una mezcla nueva, devuelve la misma). Si el usuario cambia de foco o de
-   tono antes de que esto termine, ensMtReqId ya no coincide y la respuesta vieja se descarta sola. */
-async function ensMtPedir(){
+   tono antes de que esto termine, ensMtReqId ya no coincide y la respuesta vieja se descarta sola.
+   preservarReproduccion: solo true al alternar Aumentado/Disminuido (ensMtElegirModo) — en ese caso no
+   se pausa visualmente ni se pierde el segundo actual; al llegar el audio nuevo, retoma desde ahí y
+   sigue sonando si ya estaba sonando. Cambiar de instrumento (grupo/pista/original) sigue reiniciando
+   como antes. */
+async function ensMtPedir(preservarReproduccion){
   if(!ens.mtCancionId) return
   var miPedido = ++ensMtReqId
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
-  ensPausa(); ens.archivoListo = false; ensSrc = null; ens.wave = null
+  var tRetomar = ens.t, estabaSonando = ens.tocando
+  if(preservarReproduccion){ try { if(ensSrc) ensSrc.pause() } catch(e){} }
+  else { ensPausa() }
+  ens.archivoListo = false; ensSrc = null; ens.wave = null
   ens.mtEstado = 'pendiente'; ens.mtError = ''
   ens.mtFocoCargado = null   // lo pedido (mtFoco) y lo que de verdad está sonando (mtFocoCargado) se separan: así el botón puede marcar «pidiendo» (azul) mientras llega, y recién «aplicado» (verde) cuando el audio nuevo ya está sonando
   ensRender()
@@ -10375,6 +10384,16 @@ async function ensMtPedir(){
         if(miPedido !== ensMtReqId) return
         ensSrc = ensAud
         ensFuenteLista()
+        if(preservarReproduccion){
+          var destino = Math.max(0, Math.min(ens.dur || 0, tRetomar))
+          ens.t = destino
+          try { ensAud.currentTime = destino } catch(e){}
+          if(estabaSonando){
+            var pResume = ensAud.play()
+            ens.tocando = true; ensArrancarTimer()
+            if(pResume && pResume.catch) pResume.catch(function(){ ens.tocando = false; ensPararTimer(); ensRender() })
+          }
+        }
         ens.mtFocoCargado = ens.mtFoco   // recién aquí el instrumento pedido queda realmente sonando: el botón pasa de azul (pidiendo) a verde (aplicado)
         ensRender()
       } catch(e){
