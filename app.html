@@ -1154,6 +1154,33 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 @media(max-width:640px){
   .ens-drawer.con-nav{margin-bottom:calc(58px + env(safe-area-inset-bottom,0px))}
   .ens-drawer{max-height:68vh}
+
+  /* ---- Rediseño Modo Ensayo solo en celular (ver INFORME-WEB-REDISENO-CAJON-MODO-ENSAYO) ---- */
+  .rep-mobile-nav.activo.oculto-por-ensayo{display:none!important}
+
+  .ens-afinrow.movil{display:flex;justify-content:center;gap:8px;margin:2px 0 9px}
+  .ens-afinrow.movil .afin-btn.ok{background:#06280F;border-color:#1DB89A;color:#1DB89A}
+
+  .ens-pl.movil{display:flex;align-items:center;gap:8px}
+  .ens-pp.movil{background:none;border:none;color:var(--accent);font-size:30px;line-height:1;padding:0 4px;flex:0 0 auto}
+
+  .ens-navmovil{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #23262c}
+  .ens-navmovil-time{font-size:12px;color:var(--text2);flex:0 0 auto;min-width:86px}
+  .ens-navmovil-mid{display:flex;gap:10px;flex:1;justify-content:center}
+  .ens-navmovil-btn{background:none;border:none;color:var(--text);font-size:19px;padding:4px 8px;opacity:.9}
+  .ens-navmovil-btn:disabled{opacity:.25}
+  .ens-navmovil-end{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .ens-aumdis-circ{width:30px;height:30px;border-radius:50%;border:2px solid #2B2F36;background:#16181C;color:#9AA0A6;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}
+  .ens-aumdis-circ.sube{border-color:#1DB89A;color:#1DB89A}
+  .ens-aumdis-circ.baja{border-color:#E74C3C;color:#E74C3C}
+
+  .instr-panel{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));bottom:calc(100% + 10px);z-index:60;background:#16181C;border:2px solid #2563eb;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .instr-sel{width:100%;background:#1E2128;color:var(--text);border:1px solid #2B2F36;border-radius:10px;padding:9px 10px;font-size:14px}
+  .instr-sel.disabled{opacity:.4}
+  .instr-estado{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text2)}
+  .instr-error{font-size:12.5px;color:#E07A5F}
+  .instr-spin{width:13px;height:13px;border-radius:50%;border:2px solid #2B6EFF;border-top-color:transparent;animation:instr-spin .7s linear infinite;flex:0 0 auto}
+  @keyframes instr-spin{to{transform:rotate(360deg)}}
 }
 </style>
 </head>
@@ -7722,6 +7749,7 @@ function afinLoop(){
 }
 window.afinToggle = async function(){
   if(window.afinOn){ afinStop(); return }
+  if(document.getElementById('ens-instr-panel')) ensInstrCerrar()
   try {
     var st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
     var AC = window.AudioContext || window.webkitAudioContext
@@ -10351,6 +10379,7 @@ function ensMtElegirModo(aumentado){
    como antes. */
 async function ensMtPedir(preservarReproduccion){
   if(!ens.mtCancionId) return
+  preservarReproduccion = preservarReproduccion || ensEsMovil()   // en celular, cambiar de instrumento nunca corta la reproducción
   var miPedido = ++ensMtReqId
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   var tRetomar = ens.t, estabaSonando = ens.tocando
@@ -10358,6 +10387,8 @@ async function ensMtPedir(preservarReproduccion){
   else { ensPausa() }
   ens.archivoListo = false; ensSrc = null; ens.wave = null
   ens.mtEstado = 'pendiente'; ens.mtError = ''
+  ens.mtPedidoTs = Date.now()
+  ensInstrTimerArrancar()
   ens.mtFocoCargado = null   // lo pedido (mtFoco) y lo que de verdad está sonando (mtFocoCargado) se separan: así el botón puede marcar «pidiendo» (azul) mientras llega, y recién «aplicado» (verde) cuando el audio nuevo ya está sonando
   ensRender()
   async function intentar(){
@@ -10457,6 +10488,140 @@ function ensMtMensajeEstado(){
   if(ens.mtEstado === 'sin_audios') return 'Esta canción no tiene audios en Multipista.'
   if(ens.mtEstado === 'error') return ens.mtError || 'No se pudo preparar la mezcla.'
   return 'Preparando la mezcla…'
+}
+
+/* ───────── Modo Ensayo: layout especial solo en ancho de celular (rediseño INFORME-WEB-REDISENO-CAJON-MODO-ENSAYO) ─────────
+   En escritorio nada de esto se activa (ensEsMovil() siempre false): la interfaz queda tal cual estaba. */
+var ENS_MOVIL_BP = 640
+function ensEsMovil(){ return window.innerWidth <= ENS_MOVIL_BP }
+function ensMtModoMovil(){ return ensEsMovil() && ens.fuente === 'multipista' && ens.mtInfo && ens.mtInfo.disponible }
+var ENS_INSTR_ICO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V10M12 20V4M18 20V14"/></svg>'
+
+/* Grupo «dueño» del foco actual (puede ser el grupo mismo o una pista puntual de adentro) */
+function ensMtGrupoDeFoco(){
+  var grupos = (ens.mtInfo && ens.mtInfo.grupos) || []
+  if(!ens.mtFoco) return ''
+  if(grupos.indexOf(ens.mtFoco) >= 0) return ens.mtFoco
+  for(var i=0;i<grupos.length;i++){ if((ens.mtTracks[grupos[i]]||[]).indexOf(ens.mtFoco) >= 0) return grupos[i] }
+  return ''
+}
+/* Primer desplegable del panel flotante «Instrumentos»: Canción original + cada grupo. Elegir el mismo
+   grupo que ya está activo no hace nada (es una lista, no un botón de encender/apagar). */
+window.ensMtMovilGrupo = function(valor){
+  var activo = ensMtGrupoDeFoco()
+  if(valor === activo || (valor === '' && !ens.mtFoco)) return
+  if(!valor) ensMtElegirOriginal()
+  else {
+    var pistas = ens.mtTracks[valor] || []
+    ens.mtFoco = valor; ens.mtAumentado = true; ens.mtGrupoAbierto = (pistas.length > 1) ? valor : ''
+    ensMtPedir(); ensRender()
+  }
+}
+/* Segundo desplegable: «<Grupo> completo» (valor vacío) o una pista puntual del grupo activo. */
+window.ensMtMovilPista = function(valor){
+  var grupo = ensMtGrupoDeFoco(); if(!grupo) return
+  if(!valor){ if(ens.mtFoco === grupo) return; ens.mtFoco = grupo }
+  else { if(ens.mtFoco === valor) return; ens.mtFoco = valor }
+  ens.mtAumentado = true
+  ensMtPedir(); ensRender()
+}
+/* Círculo único Aumentado/Disminuido de la fila de navegación móvil: alterna sin cortar el audio
+   (reusa ensMtElegirModo con preservarReproduccion ya resuelto ahí). */
+window.ensMtMovilToggleModo = function(){
+  if(!ens.mtFoco) return
+  ensMtElegirModo(!ens.mtAumentado)
+}
+/* Panel flotante «Instrumentos»: mismo mecanismo de posicionamiento que #afin-card (hijo directo de
+   #ens-drawer, flota pegado arriba del cajón). Solo uno de los dos paneles (Instrumentos/Afinador)
+   puede estar abierto a la vez. */
+window.ensInstrToggle = function(){
+  var p = document.getElementById('ens-instr-panel')
+  if(p){ ensInstrCerrar(); return }
+  if(window.afinOn) afinStop()
+  ensInstrAbrir()
+}
+function ensInstrAbrir(){
+  var d = ensEl('ens-drawer'); if(!d) return
+  var old = document.getElementById('ens-instr-panel'); if(old) old.remove()
+  var card = document.createElement('div')
+  card.id = 'ens-instr-panel'; card.className = 'instr-panel'
+  card.innerHTML = ensInstrPanelHTML()
+  d.appendChild(card)
+  ensInstrTimerArrancar()
+  ensRender()   // para que el botón «Instrumentos» quede marcado «abierto»
+}
+function ensInstrCerrar(){
+  var c = document.getElementById('ens-instr-panel'); if(c) c.remove()
+  ensInstrTimerParar()
+  ensRender()
+}
+function ensInstrPanelHTML(){
+  if(!ens.mtInfo || !ens.mtInfo.disponible) return '<div class="instr-msg">Esta canción aún no tiene mezcla preparada.</div>'
+  var grupos = Array.isArray(ens.mtInfo.grupos) ? ens.mtInfo.grupos : []
+  var grupoActivo = ensMtGrupoDeFoco()
+  var pistas = grupoActivo ? (ens.mtTracks[grupoActivo] || []) : []
+  var sel1 = '<select class="instr-sel" onchange="ensMtMovilGrupo(this.value)">' +
+    '<option value=""' + (grupoActivo === '' ? ' selected' : '') + '>Canción original</option>' +
+    grupos.map(function(ch){ return '<option value="' + esc(ch) + '"' + (grupoActivo === ch ? ' selected' : '') + '>' + esc(ensMtNombreGrupo(ch)) + '</option>' }).join('') +
+  '</select>'
+  var sel2Deshabilitado = !grupoActivo || pistas.length < 2
+  var sel2 = '<select class="instr-sel' + (sel2Deshabilitado ? ' disabled' : '') + '"' + (sel2Deshabilitado ? ' disabled' : '') + ' onchange="ensMtMovilPista(this.value)">' +
+    (grupoActivo ? '<option value="">' + esc(ensMtNombreGrupo(grupoActivo)) + ' completo</option>' : '<option value="">Canción</option>') +
+    pistas.map(function(nombre){ return '<option value="' + esc(nombre) + '"' + (ens.mtFoco === nombre ? ' selected' : '') + '>' + esc(nombre) + '</option>' }).join('') +
+  '</select>'
+  var estado = ''
+  if(ens.mtEstado === 'pendiente' || ens.mtEstado === 'trabajando'){
+    estado = '<div class="instr-estado"><span class="instr-spin"></span><span id="instr-timer">Preparando mezcla… 0s</span></div>'
+  } else if(ens.mtEstado && ens.mtEstado !== 'lista'){
+    estado = '<div class="instr-error">' + esc(ensMtMensajeEstado()) + '</div>'
+  }
+  return sel1 + sel2 + estado
+}
+var ensInstrTimerIv = null
+function ensInstrTimerArrancar(){
+  ensInstrTimerParar()
+  ensInstrTimerIv = setInterval(function(){
+    var el = document.getElementById('instr-timer')
+    if(!el || (ens.mtEstado !== 'pendiente' && ens.mtEstado !== 'trabajando')){ ensInstrTimerParar(); return }
+    var segs = Math.max(0, Math.round((Date.now() - (ens.mtPedidoTs || Date.now())) / 1000))
+    el.textContent = 'Preparando mezcla… ' + segs + 's'
+  }, 1000)
+}
+function ensInstrTimerParar(){ if(ensInstrTimerIv){ clearInterval(ensInstrTimerIv); ensInstrTimerIv = null } }
+/* ¿Existe una canción adyacente en el repertorio actual? (misma lógica de límites que repIrCancionRelativa) */
+function ensHayAdyacente(direccion){
+  if(!repRepertorioOrigenId) return false
+  var cache = repRepertorioOrigenId === 'demo' ? repDemoSongsCache : repSongsCache
+  if(!cache || !cache.length) return false
+  var idxActual = cache.findIndex(function(rc){ return rc.mis_canciones && rc.mis_canciones.id === repCancionId })
+  if(idxActual === -1) return false
+  var n = idxActual + direccion
+  return n >= 0 && n < cache.length
+}
+/* Fila de navegación propia del Modo Ensayo en celular: tiempo — anterior/siguiente canción — Aumentado/Disminuido + Loop.
+   Reemplaza, mientras el cajón está abierto, a la franja fija «Anterior/Siguiente» de fuera del cajón (ver ensSincronizarNavMovil). */
+function ensNavMovilHTML(conLoop){
+  var subiendo = ens.mtAumentado !== false
+  var aumDis = ens.mtFoco
+    ? '<button class="ens-aumdis-circ' + (subiendo ? ' sube' : ' baja') + '" onclick="ensMtMovilToggleModo()" title="' + (subiendo ? 'Aumentado' : 'Disminuido') + '">' + (subiendo ? '↑' : '↓') + '</button>'
+    : ''
+  return '<div class="ens-navmovil">' +
+    '<div class="ens-navmovil-time">' + ensMmss(ens.t) + ' / ' + ensMmss(ens.dur) + '</div>' +
+    '<div class="ens-navmovil-mid">' +
+      '<button class="ens-navmovil-btn" onclick="repAnteriorCancion()"' + (ensHayAdyacente(-1) ? '' : ' disabled') + ' aria-label="Canción anterior">⏪</button>' +
+      '<button class="ens-navmovil-btn" onclick="repSiguienteCancion()"' + (ensHayAdyacente(1) ? '' : ' disabled') + ' aria-label="Canción siguiente">⏩</button>' +
+    '</div>' +
+    '<div class="ens-navmovil-end">' + aumDis +
+      (conLoop ? '<button class="ens-ic' + (ens.loop ? ' on' : '') + '" onclick="ensToggleLoop()" title="Repetir esta sección">∞</button>' : '') +
+    '</div>' +
+  '</div>'
+}
+/* Mientras el cajón de Modo Ensayo está abierto en celular, la navegación la toma la fila de arriba:
+   la franja fija «Anterior/Siguiente» de fuera del cajón se esconde (nunca ambas a la vez). */
+function ensSincronizarNavMovil(){
+  var nav = document.getElementById('rep-mobile-nav'); if(!nav) return
+  var ocultar = ensEsMovil() && ens.visible && ens.abierto && ensMtModoMovil()
+  nav.classList.toggle('oculto-por-ensayo', ocultar)
 }
 
 /* El modo ensayo se enciende a propósito, cada vez: vive solo mientras la app esté abierta
@@ -10793,7 +10958,8 @@ function ensMostrar(si){
   ens.visible = !!ver
   d.style.display = ver ? '' : 'none'
   d.classList.toggle('con-nav', !!repRepertorioOrigenId)
-  if(!ver){ var w = ensEl('ens-ytwrap'); if(w) w.style.display = 'none' }
+  if(!ver){ var w = ensEl('ens-ytwrap'); if(w) w.style.display = 'none'; ensInstrCerrar() }
+  ensSincronizarNavMovil()
 }
 function ensAlCerrar(){
   ens.catalogo = false
@@ -11135,6 +11301,7 @@ function ensSegsHTML(lista, conLoop){
   }).join('') + '</div>'
 }
 function ensPlayerHTML(lista, conLoop){
+  if(ensMtModoMovil()) return ensPlayerHTMLMovil(lista, conLoop)
   return '<div class="ens-afinrow"><button class="afin-btn' + (window.afinOn ? ' on' : '') + '" onclick="afinToggle()" aria-label="Afinador" title="Afinador">' + AFIN_ICO + '<span>Afinador</span></button></div>' +
     '<div class="ens-pl">' +
     (conLoop ? '<button class="ens-ic' + (ens.loop ? ' on' : '') + '" onclick="ensToggleLoop()" title="Repetir esta sección">∞</button>' : '') +
@@ -11145,6 +11312,21 @@ function ensPlayerHTML(lista, conLoop){
     '<button class="ens-pp" onclick="ensToggle()">' + (ens.tocando ? '❚❚' : '▶') + '</button>' +
   '</div>'
 }
+/* Reproductor en celular (rediseño): fila Instrumentos+Afinador arriba, play sin círculo + onda,
+   fila de navegación (tiempo / anterior-siguiente / Aumentado-Disminuido+Loop) abajo. */
+function ensPlayerHTMLMovil(lista, conLoop){
+  var instrOn = !!document.getElementById('ens-instr-panel')
+  var instrCls = instrOn ? ' on' : (ens.mtFoco ? ' ok' : '')
+  return '<div class="ens-afinrow movil">' +
+      '<button class="afin-btn' + instrCls + '" onclick="ensInstrToggle()" aria-label="Instrumentos" title="Instrumentos">' + ENS_INSTR_ICO + '<span>Instrumentos</span></button>' +
+      '<button class="afin-btn' + (window.afinOn ? ' on' : '') + '" onclick="afinToggle()" aria-label="Afinador" title="Afinador">' + AFIN_ICO + '<span>Afinador</span></button>' +
+    '</div>' +
+    '<div class="ens-pl movil">' +
+      '<button class="ens-pp movil" onclick="ensToggle()">' + (ens.tocando ? '❚❚' : '▶') + '</button>' +
+      '<div class="ens-mid">' + ensOndaHTML() + ensSegsHTML(lista, conLoop) + '</div>' +
+    '</div>' +
+    ensNavMovilHTML(conLoop)
+}
 
 function ensRender(){
   var d = ensEl('ens-drawer'); if(!d || !ens.visible) return
@@ -11154,8 +11336,16 @@ function ensRender(){
   var menu = ensEl('ens-menu')
   if(menu){
     menu.classList.toggle('on', !!ens.menu)
-    menu.innerHTML = ensSwitchHTML('seg ens-mitem-swt', ensSeguirOn(), 'ensToggleSeguir()', ensIcoAcordes(), 'Seguir acordes', 'Muestra un cuadrito por acorde y avanza con la canción')
+    if(ensMtModoMovil()){
+      menu.innerHTML =
+        '<button class="ens-mitem" onclick="ensSetModo(\'individual\');ens.menu=false;ensRender()">' + (ens.modo === 'individual' ? '✓ ' : '') + 'Individual</button>' +
+        '<button class="ens-mitem" onclick="ensSetModo(\'grupal\');ens.menu=false;ensRender()">' + (ens.modo === 'grupal' ? '✓ ' : '') + 'Grupal</button>'
+    } else {
+      menu.innerHTML = ensSwitchHTML('seg ens-mitem-swt', ensSeguirOn(), 'ensToggleSeguir()', ensIcoAcordes(), 'Seguir acordes', 'Muestra un cuadrito por acorde y avanza con la canción')
+    }
   }
+  var ip = document.getElementById('ens-instr-panel'); if(ip) ip.innerHTML = ensInstrPanelHTML()
+  ensSincronizarNavMovil()
   // el video flota siempre en su sitio (si se recarga, se corta): solo se muestra/oculta
   var yw = ensEl('ens-ytwrap')
   if(yw){
@@ -11194,10 +11384,19 @@ function ensSwFuente(){
 }
 
 function ensVistaPlay(){
-  if(!ensListo()){
+  // en celular, una vez que algo ya sonó para esta canción, el reproductor se mantiene visible y usable
+  // mientras se pide otra mezcla (el panel Instrumentos es quien muestra «preparando…», no toda la vista)
+  var ocultarTodo = !ensListo() && !(ensMtModoMovil() && ens.dur > 0)
+  if(ocultarTodo){
     return '<div class="ens-msg">' + esc(ensMtMensajeEstado()) + '</div>' + ensMtInstrumentosHTML()
   }
   var pl = ensPlayerHTML(ens.marcas, true)
+  if(ensMtModoMovil()){
+    var grpMovil = ens.modo === 'grupal'
+      ? '<div class="ens-grp"><span class="ens-pulse"></span>' + (ens.esAdmin ? 'Diriges: tu play y pausa llegan a los demás' : 'El administrador controla el play y la pausa · lo demás es tuyo') + '</div>'
+      : ''
+    return pl + grpMovil
+  }
   // debajo del reproductor: Individual | Grupal
   var selrow = '<div class="ens-selrow">' +
     '<div class="ens-sw"><button class="' + (ens.modo === 'individual' ? 'on' : '') + '" onclick="ensSetModo(\'individual\')">Individual</button>' +
