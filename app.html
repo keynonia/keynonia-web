@@ -1164,8 +1164,8 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
   .ens-pl.movil{display:flex;align-items:center;gap:8px}
 
   .ens-navmovil{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #23262c}
-  .ens-navmovil-time{font-size:12px;color:var(--text2);flex:0 0 auto;min-width:86px}
-  .ens-navmovil-mid{display:flex;align-items:center;gap:14px;flex:1;justify-content:center}
+  .ens-navmovil-time{font-size:12px;color:var(--text2);flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:flex-start}
+  .ens-navmovil-mid{display:flex;align-items:center;gap:14px;flex:1 1 0;justify-content:center}
   .ens-navmovil-btn{background:none;border:none;color:#9AA0A6;padding:4px;display:flex;align-items:center;justify-content:center;transition:color .08s}
   .ens-navmovil-btn svg{width:17px;height:17px}
   .ens-navmovil-btn.flash{color:#fff}
@@ -1173,7 +1173,7 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
   .ens-navmovil-play{background:none;border:none;color:#9AA0A6;padding:4px;display:flex;align-items:center;justify-content:center}
   .ens-navmovil-play svg{width:24px;height:24px}
   .ens-navmovil-play.on{color:#fff}
-  .ens-navmovil-end{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .ens-navmovil-end{display:flex;align-items:center;gap:8px;flex:1 1 0;justify-content:flex-end}
   .ens-aumdis-circ{width:30px;height:30px;border-radius:50%;border:2px solid #2B2F36;background:#16181C;color:#9AA0A6;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}
   .ens-aumdis-circ.sube{border-color:#1DB89A;color:#1DB89A}
   .ens-aumdis-circ.baja{border-color:#E74C3C;color:#E74C3C}
@@ -10286,7 +10286,8 @@ var ens = {
   draft: [], snap: '', confirmando: false, confirmaTipo: '', pendiente: null, catalogo: false, cfgBase: null, override: null, alcance: null, preguntandoAlcance: false,
   dTab: 'archivo', dLink: '', dName: '', dYT: '', dYTName: '', dErr: '',
   secSel: null, guardando: false, canal: null, origenId: null,
-  mtCancionId: null, mtInfo: null, mtTracks: {}, mtGrupoAbierto: '', mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: '', mtTonoCantante: null
+  mtCancionId: null, mtInfo: null, mtTracks: {}, mtGrupoAbierto: '', mtFoco: '', mtFocoCargado: null, mtAumentado: true, mtEstado: null, mtError: '', mtTonoCantante: null,
+  huboPlay: false, mtCargandoVista: false
 }
 var ENS_NB = 110
 var ensUrlActual = null
@@ -10383,6 +10384,8 @@ function ensMtElegirModo(aumentado){
    como antes. */
 async function ensMtPedir(preservarReproduccion){
   if(!ens.mtCancionId) return
+  var preservarVista = !!preservarReproduccion   // intención real del llamador (antes de forzar en celular): solo true en Aumentado/Disminuido explícito
+  ens.mtCargandoVista = !preservarVista   // true = mostrar «Preparando la mezcla…» en vez del reproductor viejo/espectro
   preservarReproduccion = preservarReproduccion || ensEsMovil()   // en celular, cambiar de instrumento nunca corta la reproducción
   var miPedido = ++ensMtReqId
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
@@ -10503,6 +10506,7 @@ var ENS_INSTR_ICO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none"
 /* Íconos exactos de la fila de navegación móvil (ver INFORME-CANTACORDE-NAV-PLAY-ICONOS.md): fill="currentColor" para poder alternar gris/blanco por CSS. */
 var ENS_SVG_PREV = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" transform="translate(154,69)" d="M0 0 C4.74 1.67 7.22 3.83 10 8 C11.73 11.67 12.26 14.57 12.28 18.61 C12.29 19.73 12.3 20.85 12.31 22 C12.31 23.22 12.32 24.43 12.32 25.68 C12.33 26.97 12.34 28.26 12.35 29.59 C12.38 33.11 12.39 36.64 12.4 40.16 C12.42 43.85 12.45 47.53 12.47 51.22 C12.52 58.2 12.56 65.17 12.59 72.15 C12.63 80.09 12.68 88.04 12.73 95.98 C12.83 112.32 12.92 128.66 13 145 C14.3 143.89 14.3 143.89 15.62 142.77 C16.78 141.78 17.94 140.79 19.1 139.81 C19.67 139.33 20.23 138.84 20.82 138.34 C25.63 134.26 30.59 130.4 35.62 126.59 C39.27 123.81 42.86 120.94 46.44 118.06 C53.01 112.78 59.63 107.56 66.27 102.36 C69.77 99.62 73.26 96.87 76.75 94.12 C79.64 91.85 82.53 89.58 85.43 87.32 C91.69 82.42 97.9 77.47 104.06 72.44 C109.9 67.67 115.81 63.03 121.8 58.45 C125.18 55.87 128.53 53.25 131.88 50.62 C132.74 49.94 132.74 49.94 133.63 49.25 C136.68 46.85 139.71 44.43 142.73 41.99 C161.92 26.45 178.07 14.27 204 16 C219.8 18.41 232.67 26.74 242.25 39.45 C252.81 54.85 252.44 71.62 252.39 89.58 C252.39 91.95 252.4 94.31 252.4 96.67 C252.42 103.06 252.41 109.44 252.4 115.83 C252.4 119.82 252.4 123.82 252.4 127.81 C252.4 128.48 252.4 129.14 252.4 129.83 C252.4 131.18 252.4 132.53 252.41 133.89 C252.41 146.54 252.4 159.19 252.39 171.84 C252.37 182.67 252.38 193.49 252.39 204.32 C252.41 216.93 252.41 229.54 252.4 242.15 C252.4 243.49 252.4 244.84 252.4 246.19 C252.4 246.85 252.4 247.51 252.4 248.2 C252.4 252.84 252.4 257.49 252.41 262.13 C252.42 268.39 252.41 274.66 252.39 280.92 C252.39 283.21 252.39 285.5 252.4 287.79 C252.45 308.9 250.86 326.71 235.51 342.71 C223.26 353.88 209.35 358.51 192.98 358.21 C175.86 357.32 163.84 349.09 151.17 338.46 C147.05 335.01 142.79 331.74 138.5 328.5 C132.17 323.7 125.96 318.77 119.81 313.74 C113.84 308.86 107.79 304.09 101.71 299.34 C93.3 292.77 84.93 286.16 76.61 279.48 C70.68 274.73 64.71 270.04 58.73 265.36 C55.23 262.62 51.74 259.87 48.25 257.12 C45.36 254.85 42.47 252.58 39.57 250.32 C33.18 245.32 26.84 240.27 20.55 235.15 C19.82 234.55 19.09 233.96 18.34 233.35 C16.56 231.9 14.78 230.45 13 229 C13 229.67 13 230.35 13 231.04 C12.96 247.43 12.9 263.82 12.82 280.22 C12.78 288.14 12.74 296.07 12.73 304 C12.72 310.91 12.69 317.82 12.65 324.73 C12.62 328.39 12.61 332.05 12.61 335.71 C12.61 339.8 12.58 343.89 12.55 347.97 C12.55 349.78 12.55 349.78 12.56 351.63 C12.48 358.55 11.74 363.12 8 369 C3.12 373.64 -0.97 374.36 -7.5 374.28 C-12.45 373.72 -15.14 370.98 -18.31 367.38 C-20.92 363.7 -21.13 361.76 -21.13 357.27 C-21.14 356.05 -21.14 354.82 -21.15 353.56 C-21.15 352.18 -21.15 350.81 -21.15 349.44 C-21.15 347.99 -21.15 346.54 -21.16 345.09 C-21.17 341.09 -21.17 337.09 -21.17 333.1 C-21.18 328.79 -21.19 324.49 -21.2 320.18 C-21.22 309.78 -21.23 299.37 -21.24 288.97 C-21.24 284.07 -21.25 279.17 -21.25 274.28 C-21.27 258 -21.28 241.73 -21.29 225.46 C-21.29 221.24 -21.29 217.01 -21.3 212.79 C-21.3 211.74 -21.3 210.69 -21.3 209.61 C-21.3 192.59 -21.33 175.57 -21.36 158.56 C-21.4 141.1 -21.41 123.64 -21.42 106.18 C-21.42 96.38 -21.43 86.57 -21.45 76.76 C-21.48 68.41 -21.48 60.06 -21.47 51.71 C-21.47 47.45 -21.47 43.19 -21.49 38.92 C-21.51 35.02 -21.51 31.12 -21.49 27.22 C-21.49 25.81 -21.49 24.4 -21.51 22.99 C-21.61 9.89 -21.61 9.89 -17 5 C-11.3 -0.02 -7.46 -0.63 0 0 Z"/></svg>'
 var ENS_SVG_PLAY = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" transform="translate(177.734375,57.33203125)" d="M0 0 C6.36 3.73 12.75 7.42 19.14 11.11 C20.22 11.73 21.3 12.35 22.41 12.99 C24.6 14.25 26.79 15.52 28.98 16.78 C34.41 19.9 39.84 23.04 45.27 26.17 C47.43 27.42 49.6 28.67 51.77 29.92 C56.1 32.42 60.43 34.92 64.77 37.42 C65.84 38.04 66.91 38.66 68.02 39.29 C70.18 40.54 72.35 41.79 74.51 43.04 C79.95 46.18 85.39 49.32 90.84 52.45 C102.32 59.07 113.79 65.71 125.23 72.4 C135.79 78.57 146.39 84.67 156.98 90.78 C162.41 93.9 167.84 97.04 173.27 100.17 C175.43 101.42 177.6 102.67 179.77 103.92 C184.1 106.42 188.43 108.92 192.77 111.42 C193.84 112.04 194.91 112.66 196.02 113.29 C198.17 114.54 200.33 115.78 202.48 117.03 C207.48 119.91 212.49 122.8 217.5 125.66 C219.25 126.66 221 127.66 222.75 128.66 C224.93 129.91 227.11 131.15 229.29 132.39 C247.11 142.61 261.84 152.79 268.7 173.11 C273.02 189.06 271.57 204.83 264.27 219.67 C257.9 229.99 250.23 237.46 240.02 243.86 C239.14 244.41 238.27 244.97 237.37 245.54 C234.67 247.26 231.97 248.96 229.27 250.67 C227.64 251.7 226.02 252.72 224.4 253.75 C220.48 256.24 216.55 258.71 212.62 261.18 C208.67 263.67 204.72 266.17 200.77 268.67 C199.18 269.67 197.6 270.67 196.02 271.67 C195.23 272.16 194.45 272.66 193.64 273.17 C134.27 310.67 74.89 348.17 15.52 385.67 C14.73 386.16 13.95 386.66 13.14 387.17 C11.56 388.17 9.98 389.17 8.39 390.17 C4.42 392.67 0.45 395.19 -3.52 397.7 C-7.46 400.2 -11.41 402.7 -15.37 405.18 C-16.96 406.18 -18.56 407.19 -20.16 408.2 C-38.13 419.54 -52.97 425.63 -74.62 422.02 C-88.08 418.22 -99.45 409.64 -107.05 397.92 C-112.92 387.1 -114.33 376.6 -114.24 364.44 C-114.25 362.95 -114.25 361.45 -114.26 359.95 C-114.28 355.88 -114.27 351.81 -114.26 347.73 C-114.25 343.32 -114.26 338.91 -114.27 334.51 C-114.29 325.88 -114.29 317.26 -114.28 308.64 C-114.27 301.63 -114.27 294.62 -114.27 287.61 C-114.27 286.61 -114.27 285.61 -114.27 284.58 C-114.27 282.55 -114.27 280.52 -114.28 278.49 C-114.29 259.47 -114.27 240.45 -114.25 221.43 C-114.23 205.13 -114.24 188.83 -114.26 172.52 C-114.28 153.57 -114.29 134.61 -114.27 115.66 C-114.27 113.64 -114.27 111.61 -114.27 109.59 C-114.27 108.6 -114.27 107.6 -114.27 106.57 C-114.26 99.58 -114.27 92.58 -114.28 85.58 C-114.29 77.05 -114.29 68.52 -114.27 59.98 C-114.26 55.63 -114.25 51.28 -114.27 46.93 C-114.28 42.95 -114.27 38.96 -114.25 34.97 C-114.24 33.53 -114.25 32.1 -114.26 30.66 C-114.36 14.66 -109.61 1.38 -98.7 -10.46 C-66.5 -41.19 -31.19 -18.3 0 0 Z"/></svg>'
+var ENS_SVG_PAUSE = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" transform="translate(431.8359375,12.251953125)" d="M0 0 C15.53 11.44 25.87 27.65 29.16 46.75 C30.31 55.17 30.31 63.57 30.3 72.05 C30.3 73.59 30.3 75.13 30.3 76.67 C30.31 80.88 30.31 85.1 30.31 89.31 C30.31 93.86 30.31 98.41 30.32 102.96 C30.33 111.87 30.33 120.78 30.33 129.69 C30.33 136.94 30.33 144.18 30.34 151.43 C30.35 171.99 30.35 192.55 30.35 213.11 C30.35 214.22 30.35 215.33 30.35 216.47 C30.35 217.58 30.35 218.69 30.35 219.83 C30.35 237.79 30.36 255.76 30.37 273.73 C30.39 292.19 30.39 310.66 30.39 329.13 C30.39 339.48 30.4 349.84 30.41 360.2 C30.42 369.03 30.42 377.85 30.41 386.67 C30.41 391.16 30.41 395.66 30.42 400.16 C30.42 404.28 30.42 408.41 30.41 412.53 C30.41 414.01 30.41 415.5 30.42 416.98 C30.5 440.98 26.04 461.72 9.16 479.75 C-5.99 494.59 -24.02 500.29 -44.84 500.17 C-63.44 499.7 -79.93 492.84 -93.11 479.67 C-106.23 465.59 -113.95 449.31 -113.97 429.9 C-113.97 429.24 -113.97 428.59 -113.97 427.91 C-113.98 425.72 -113.98 423.53 -113.98 421.35 C-113.98 419.76 -113.98 418.17 -113.99 416.58 C-113.99 412.22 -114 407.87 -114 403.51 C-114 398.8 -114.01 394.1 -114.01 389.4 C-114.03 379.12 -114.03 368.84 -114.04 358.55 C-114.04 352.13 -114.04 345.71 -114.05 339.29 C-114.06 321.5 -114.07 303.7 -114.07 285.91 C-114.07 284.78 -114.07 283.64 -114.07 282.46 C-114.07 281.32 -114.07 280.18 -114.07 279.01 C-114.08 276.7 -114.08 274.38 -114.08 272.07 C-114.08 270.93 -114.08 269.78 -114.08 268.6 C-114.08 250.02 -114.1 231.45 -114.12 212.87 C-114.15 193.79 -114.16 174.71 -114.16 155.63 C-114.16 144.92 -114.17 134.21 -114.18 123.5 C-114.2 114.38 -114.2 105.26 -114.2 96.14 C-114.19 91.49 -114.19 86.84 -114.21 82.19 C-114.22 77.93 -114.22 73.66 -114.21 69.4 C-114.2 67.86 -114.21 66.33 -114.22 64.79 C-114.33 44.08 -109.42 26.76 -95.84 10.75 C-95.21 10.01 -94.58 9.27 -93.94 8.51 C-70.05 -17.4 -28.18 -19.22 0 0 Z"/><path fill="currentColor" transform="translate(165.67724609375,13.24755859375)" d="M0 0 C15.98 12.81 25.36 29.58 28.32 49.75 C28.72 55.17 28.73 60.57 28.7 66 C28.71 67.59 28.71 69.18 28.72 70.78 C28.73 75.12 28.72 79.46 28.71 83.81 C28.71 88.5 28.72 93.2 28.73 97.9 C28.74 107.09 28.74 116.28 28.73 125.47 C28.72 132.94 28.72 140.41 28.72 147.88 C28.72 148.94 28.73 150.01 28.73 151.11 C28.73 153.27 28.73 155.44 28.73 157.6 C28.74 177.87 28.73 198.15 28.71 218.42 C28.7 235.8 28.7 253.17 28.71 270.55 C28.73 290.75 28.74 310.95 28.73 331.16 C28.73 333.31 28.73 335.47 28.72 337.63 C28.72 338.69 28.72 339.75 28.72 340.84 C28.72 348.3 28.72 355.76 28.73 363.21 C28.74 372.31 28.74 381.4 28.72 390.5 C28.71 395.13 28.71 399.77 28.72 404.41 C28.73 408.66 28.72 412.91 28.71 417.16 C28.71 418.69 28.71 420.22 28.71 421.75 C28.81 442.44 23.9 459.75 10.32 475.75 C9.7 476.49 9.07 477.23 8.42 477.99 C-2.14 489.45 -18.82 497.8 -34.45 498.96 C-57.4 499.71 -76.54 495.57 -93.77 479.67 C-108.11 465.67 -115.2 447.33 -115.77 427.47 C-115.81 423.48 -115.82 419.48 -115.81 415.49 C-115.81 413.94 -115.82 412.39 -115.82 410.84 C-115.82 406.6 -115.82 402.36 -115.82 398.12 C-115.82 393.55 -115.83 388.97 -115.83 384.39 C-115.84 375.42 -115.84 366.46 -115.84 357.49 C-115.84 350.2 -115.85 342.91 -115.85 335.62 C-115.86 314.94 -115.86 294.26 -115.86 273.57 C-115.86 272.46 -115.86 271.35 -115.86 270.2 C-115.86 269.08 -115.86 267.97 -115.86 266.82 C-115.86 248.74 -115.87 230.66 -115.89 212.59 C-115.9 194.01 -115.91 175.44 -115.91 156.86 C-115.91 146.44 -115.91 136.01 -115.92 125.59 C-115.93 116.72 -115.93 107.84 -115.92 98.97 C-115.92 94.44 -115.92 89.92 -115.93 85.39 C-115.94 81.24 -115.94 77.09 -115.93 72.94 C-115.93 71.45 -115.93 69.96 -115.93 68.46 C-116.02 44.71 -111.26 24.46 -94.68 6.75 C-69.54 -17.86 -28.41 -21.13 0 0 Z"/></svg>'
 var ENS_SVG_NEXT = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" transform="translate(368,69)" d="M0 0 C4.99 2.49 8.5 5.99 11 11 C11.1 12.91 11.13 14.82 11.13 16.73 C11.14 17.95 11.14 19.18 11.15 20.44 C11.15 21.82 11.15 23.19 11.15 24.56 C11.15 26.01 11.15 27.46 11.16 28.91 C11.17 32.91 11.17 36.91 11.17 40.9 C11.18 45.21 11.19 49.51 11.2 53.82 C11.22 64.22 11.23 74.63 11.24 85.03 C11.24 89.93 11.25 94.83 11.25 99.72 C11.27 116 11.28 132.27 11.29 148.54 C11.29 152.76 11.29 156.99 11.3 161.21 C11.3 162.26 11.3 163.31 11.3 164.39 C11.3 181.41 11.33 198.43 11.36 215.44 C11.4 232.9 11.41 250.36 11.42 267.82 C11.42 277.62 11.43 287.43 11.45 297.24 C11.48 305.59 11.48 313.94 11.47 322.29 C11.47 326.55 11.47 330.81 11.49 335.08 C11.51 338.98 11.51 342.88 11.49 346.78 C11.49 348.19 11.49 349.6 11.51 351.01 C11.61 364.11 11.61 364.11 7 369 C1.97 373.43 -0.88 374.3 -7.46 374.21 C-12.23 373.81 -15.01 372.04 -18.25 368.62 C-21.18 364.23 -22.25 360.66 -22.28 355.39 C-22.29 354.27 -22.3 353.15 -22.31 352 C-22.31 350.78 -22.32 349.57 -22.32 348.32 C-22.33 346.38 -22.33 346.38 -22.35 344.41 C-22.38 340.89 -22.39 337.36 -22.4 333.84 C-22.42 330.15 -22.45 326.47 -22.47 322.78 C-22.52 315.8 -22.56 308.83 -22.59 301.85 C-22.63 293.91 -22.68 285.96 -22.73 278.02 C-22.83 261.68 -22.92 245.34 -23 229 C-24.3 230.11 -24.3 230.11 -25.62 231.23 C-26.78 232.22 -27.94 233.21 -29.1 234.19 C-29.95 234.92 -29.95 234.92 -30.82 235.66 C-35.63 239.74 -40.59 243.6 -45.62 247.41 C-49.27 250.19 -52.86 253.06 -56.44 255.94 C-64.16 262.14 -71.94 268.25 -79.73 274.35 C-86.35 279.54 -92.94 284.74 -99.5 290 C-106.06 295.26 -112.65 300.46 -119.27 305.64 C-122.18 307.92 -125.09 310.21 -128 312.5 C-131.49 315.24 -134.97 317.98 -138.46 320.71 C-139.62 321.62 -140.78 322.53 -141.94 323.44 C-142.51 323.89 -143.09 324.34 -143.68 324.8 C-146.71 327.18 -149.73 329.58 -152.72 332.01 C-171.94 347.57 -188.05 359.68 -214 358 C-227.59 356.16 -239.84 349.11 -249 339 C-258.48 326.55 -262.33 313.2 -262.26 297.7 C-262.27 296.22 -262.27 296.22 -262.27 294.71 C-262.28 291.43 -262.28 288.15 -262.27 284.87 C-262.28 282.51 -262.28 280.15 -262.29 277.78 C-262.3 271.38 -262.3 264.98 -262.3 258.58 C-262.3 254.58 -262.3 250.57 -262.31 246.57 C-262.31 245.9 -262.31 245.24 -262.31 244.55 C-262.31 243.2 -262.31 241.84 -262.31 240.49 C-262.32 227.81 -262.32 215.13 -262.31 202.46 C-262.31 190.88 -262.32 179.31 -262.34 167.74 C-262.36 155.83 -262.37 143.92 -262.36 132.02 C-262.36 125.34 -262.36 118.67 -262.38 111.99 C-262.39 105.71 -262.39 99.43 -262.38 93.15 C-262.37 90.85 -262.38 88.56 -262.38 86.26 C-262.46 65.04 -260.83 47.33 -245.45 31.22 C-233.2 20.14 -219.1 15.47 -202.84 15.76 C-185.76 16.84 -173.83 24.92 -161.17 35.54 C-157.05 38.99 -152.79 42.26 -148.5 45.5 C-142.17 50.3 -135.96 55.23 -129.81 60.26 C-123.84 65.14 -117.79 69.91 -111.72 74.66 C-108.81 76.93 -105.9 79.22 -103 81.5 C-99.51 84.24 -96.03 86.98 -92.54 89.71 C-85.86 94.94 -79.22 100.21 -72.61 105.52 C-66.68 110.27 -60.71 114.96 -54.73 119.64 C-51.24 122.38 -47.76 125.12 -44.28 127.86 C-41.21 130.26 -38.15 132.67 -35.08 135.07 C-34.44 135.57 -33.8 136.07 -33.14 136.59 C-31.91 137.55 -30.67 138.51 -29.44 139.47 C-27.19 141.24 -25.03 142.97 -23 145 C-23 144.33 -23 143.65 -23 142.96 C-22.96 126.57 -22.9 110.18 -22.82 93.78 C-22.78 85.86 -22.74 77.93 -22.73 70 C-22.72 63.09 -22.69 56.18 -22.65 49.27 C-22.62 45.61 -22.61 41.95 -22.61 38.29 C-22.61 34.2 -22.58 30.11 -22.55 26.03 C-22.55 24.22 -22.55 24.22 -22.56 22.37 C-22.48 15.45 -21.74 10.88 -18 5 C-12.56 -0.18 -7.26 -0.82 0 0 Z"/></svg>'
 
 /* Grupo «dueño» del foco actual (puede ser el grupo mismo o una pista puntual de adentro) */
@@ -10623,7 +10627,7 @@ function ensNavMovilHTML(conLoop){
     '<div class="ens-navmovil-time">' + ensMmss(ens.t) + ' / ' + ensMmss(ens.dur) + '</div>' +
     '<div class="ens-navmovil-mid">' +
       '<button class="ens-navmovil-btn" onclick="ensNavFlash(this);repAnteriorCancion()"' + (ensHayAdyacente(-1) ? '' : ' disabled') + ' aria-label="Canción anterior">' + ENS_SVG_PREV + '</button>' +
-      '<button class="ens-navmovil-play' + (ens.tocando ? ' on' : '') + '" onclick="ensToggle()" aria-label="' + (ens.tocando ? 'Pausar' : 'Reproducir') + '">' + ENS_SVG_PLAY + '</button>' +
+      '<button class="ens-navmovil-play' + (ens.huboPlay ? ' on' : '') + '" onclick="ensToggle()" aria-label="' + (ens.tocando ? 'Pausar' : 'Reproducir') + '">' + (ens.tocando ? ENS_SVG_PAUSE : ENS_SVG_PLAY) + '</button>' +
       '<button class="ens-navmovil-btn" onclick="ensNavFlash(this);repSiguienteCancion()"' + (ensHayAdyacente(1) ? '' : ' disabled') + ' aria-label="Canción siguiente">' + ENS_SVG_NEXT + '</button>' +
     '</div>' +
     '<div class="ens-navmovil-end">' + aumDis +
@@ -10760,6 +10764,7 @@ function ensCargarBlob(blob){
     ensAud.onloadedmetadata = function(){
       ens.dur = ensAud.duration || 0
       ens.archivoListo = true
+      ens.mtCargandoVista = false
       ensAud.playbackRate = ens.vel
       ensAud.onended = function(){ if(ens.tocando) ensFinDeCancion() }
       blob.arrayBuffer().then(ensCalcularOnda).then(function(){ ok() }, function(){ ok() })
@@ -10830,6 +10835,7 @@ async function ensSincronizarCatalogoSiCorresponde(filaGuardada){
 async function ensAlAbrirCancion(cancion, esPreview){
   ensDetener()
   ens.cancionId = null
+  ens.huboPlay = false
   ens.cuadros = false   // la canción nueva se dibuja sin cuadritos: ensRender los vuelve a poner si «Seguir acordes» sigue activo
   ensMostrar(false)
   ens.catalogo = false
@@ -10854,6 +10860,7 @@ async function ensAlAbrirCancion(cancion, esPreview){
   ens.fuente = 'multipista'
   ens.mtCancionId = null; ens.mtInfo = null; ens.mtTracks = {}; ens.mtGrupoAbierto = ''; ens.mtFoco = ''; ens.mtFocoCargado = null; ens.mtAumentado = true; ens.mtEstado = null; ens.mtError = ''
   ens.mtTonoCantante = null
+  ens.mtCargandoVista = true   // canción recién abierta: nunca mostrar el reproductor/espectro de la anterior mientras se prepara esta
   if(ensMtPollTimer){ clearTimeout(ensMtPollTimer); ensMtPollTimer = null }
   ensMtReqId++   // invalida cualquier pedido en vuelo de la canción que se acaba de cerrar
 
@@ -10978,6 +10985,7 @@ function ensMostrar(si){
 }
 function ensAlCerrar(){
   ens.catalogo = false
+  ens.huboPlay = false
   ensDetener(); ens.cancionId = null; ensMostrar(false); ensGrupoDesuscribir()
   if(ens.cuadros){ ens.cuadros = false; try { repUpdateDisplay() } catch(e){} }
 }
@@ -11022,7 +11030,7 @@ function ensPlay(){
   if(ens.tocando || !ensListo()) return
   kxLog('modo_ensayo', (typeof repCancionId !== 'undefined' ? repCancionId : null), {})
   var p = ensSrc.play()
-  ens.tocando = true; ensArrancarTimer()
+  ens.tocando = true; ens.huboPlay = true; ensArrancarTimer()
   if(p && p.catch) p.catch(function(){ ens.tocando = false; ensPararTimer(); ensRender() })
   ensRender()
 }
@@ -11400,7 +11408,7 @@ function ensSwFuente(){
 function ensVistaPlay(){
   // en celular, una vez que algo ya sonó para esta canción, el reproductor se mantiene visible y usable
   // mientras se pide otra mezcla (el panel Instrumentos es quien muestra «preparando…», no toda la vista)
-  var ocultarTodo = !ensListo() && !(ensMtModoMovil() && ens.dur > 0)
+  var ocultarTodo = !ensListo() && !(ensMtModoMovil() && ens.dur > 0 && !ens.mtCargandoVista)
   if(ocultarTodo){
     return '<div class="ens-msg">' + esc(ensMtMensajeEstado()) + '</div>' + ensMtInstrumentosHTML()
   }
@@ -12131,6 +12139,7 @@ function ensTogglePref(){
   if(on){
     if(savOn()){ try { localStorage.setItem(SAV_LS, '0') } catch(e){} savLimpiar(); savSyncPrefBtn(); try { repUpdateDisplay() } catch(e){} showToast('Seguir acordes en vivo se desactivó (es excluyente con el Modo ensayo)', '#e67e22') }
     if(repCancion) ensAlAbrirCancion(repCancion, repModoPreview)
+    try { document.getElementById('rep-pref-panel').classList.remove('active') } catch(e){}
     showToast('Modo ensayo activado', '#27ae60')
   } else {
     ensAlCerrar()
