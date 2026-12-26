@@ -638,9 +638,14 @@
 <dialog id="dAjustes">
   <button class="cerrar" aria-label="Cerrar">✕</button>
   <h3 class="ajTitulo">Configuraciones</h3>
-  <details id="secAudio" class="ajDet" open>
-    <summary><span>Dispositivo de audio</span><i class="ajFlecha" aria-hidden="true"></i></summary>
-    <div class="ajCuerpo">
+  <div class="ajDos">
+    <nav class="ajLado" role="tablist" aria-label="Secciones">
+      <button class="ajPest activo" type="button" role="tab" data-pest="audio" aria-selected="true">Audio</button>
+      <button class="ajPest" type="button" role="tab" data-pest="midi" aria-selected="false">MIDI</button>
+      <button class="ajPest" type="button" role="tab" data-pest="otras" aria-selected="false">Otras</button>
+    </nav>
+    <section class="ajPanel" data-pest="audio" role="tabpanel">
+      <h4>Dispositivo de audio</h4>
       <label class="ajCampo"><span>Tipo de controlador</span>
         <select id="modoSonido"><option value="">MME/DirectX</option><option value="asio" hidden>ASIO</option></select>
       </label>
@@ -652,11 +657,9 @@
       <span id="sinGuias" class="mini" hidden>Clic y guía callados</span>
       <button id="reconectarAsio" class="tecla" hidden>Reconectar</button>
       <span id="errorAsio" class="mini" role="alert" hidden></span>
-    </div>
-  </details>
-  <details id="secMidi" class="ajDet">
-    <summary><span>MIDI</span><i class="ajFlecha" aria-hidden="true"></i></summary>
-    <div class="ajCuerpo">
+      <div class="ajFila"><span class="ajTexto">Volumen parejo entre canciones</span><button id="parejo" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Volumen parejo entre canciones"></button></div>
+    </section>
+    <section class="ajPanel" data-pest="midi" role="tabpanel" id="panMidi" hidden>
       <p id="midiError" class="mini" role="alert" hidden></p>
       <h2 class="rotulo entrada">⬇ ENTRADAS</h2>
       <div id="midiEntradas" class="puertos"></div>
@@ -669,14 +672,15 @@
         <summary class="tecla">Controlar con tu teclado</summary>
         <div id="midi"></div>
       </details>
-    </div>
-  </details>
-  <div class="ajFila"><span class="ajTexto">Volumen parejo entre canciones</span><button id="parejo" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Volumen parejo entre canciones"></button></div>
-  <div class="ajFila"><span class="ajTexto">Pantalla completa</span><button id="pantalla" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Pantalla completa"></button></div>
-  <div class="ajFila"><span class="ajTexto">Registro de errores</span><button id="registroSw" class="kx-sw active" type="button" role="switch" aria-checked="true" aria-label="Registro de errores"></button></div>
-  <p id="avisoRegistro" class="mini ajAviso" role="alert" hidden>Si lo desactivas, el creador no tendrá cómo ver tu problema ni gestionar ayuda.</p>
-  <button id="copiarRegistro" class="ajEnlace" type="button">Copiar registro</button>
-  <p id="infoVersion" class="mini" style="margin:6px 0 0;opacity:.7"></p>
+    </section>
+    <section class="ajPanel" data-pest="otras" role="tabpanel" hidden>
+      <div class="ajFila"><span class="ajTexto">Pantalla completa</span><button id="pantalla" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Pantalla completa"></button></div>
+      <div class="ajFila"><span class="ajTexto">Registro de errores</span><button id="registroSw" class="kx-sw active" type="button" role="switch" aria-checked="true" aria-label="Registro de errores"></button></div>
+      <p id="avisoRegistro" class="mini ajAviso" role="alert" hidden>Si lo desactivas, el creador no tendrá cómo ver tu problema ni gestionar ayuda.</p>
+      <button id="copiarRegistro" class="ajEnlace" type="button">Copiar registro</button>
+      <p id="infoVersion" class="mini" style="margin:6px 0 0;opacity:.7"></p>
+    </section>
+  </div>
 </dialog>
 <input id="importar" type="file" accept=".kmt" hidden>
 
@@ -687,8 +691,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=250","./alturas.js":"./alturas.js?v=250","./app.js":"./app.js?v=250","./asio.js":"./asio.js?v=250","./autodatos.js":"./autodatos.js?v=250","./automatizacion.js":"./automatizacion.js?v=250","./autovalor.js":"./autovalor.js?v=250","./caja.js":"./caja.js?v=250","./candado.js":"./candado.js?v=250","./colores.js":"./colores.js?v=250","./compases.js":"./compases.js?v=250","./comprimir.js":"./comprimir.js?v=250","./controlador.js":"./controlador.js?v=250","./copia.js":"./copia.js?v=250","./datos.js":"./datos.js?v=250","./daw.js":"./daw.js?v=250","./dawauto.js":"./dawauto.js?v=250","./delegado.js":"./delegado.js?v=250","./difusion.js":"./difusion.js?v=250","./engine.js":"./engine.js?v=250","./envivo.js":"./envivo.js?v=250","./escala.js":"./escala.js?v=250","./estirar-tempo.js":"./estirar-tempo.js?v=250","./estructura.js":"./estructura.js?v=250","./grupos.js":"./grupos.js?v=250","./guia.js":"./guia.js?v=250","./historial.js":"./historial.js?v=250","./iconos-movil.js":"./iconos-movil.js?v=250","./keynonia.js":"./keynonia.js?v=250","./listo.js":"./listo.js?v=250","./mapamidi.js":"./mapamidi.js?v=250","./midi.js":"./midi.js?v=250","./midiarchivos.js":"./midiarchivos.js?v=250","./nube.js":"./nube.js?v=250","./nube/ficha.js":"./nube/ficha.js?v=250","./nube/recibir.js":"./nube/recibir.js?v=250","./nubepropia.js":"./nubepropia.js?v=250","./pad.js":"./pad.js?v=250","./platillo.js":"./platillo.js?v=250","./proyectos.js":"./proyectos.js?v=250","./prueba.js":"./prueba.js?v=250","./puente.js":"./puente.js?v=250","./registro.js":"./registro.js?v=250","./repertorio.js":"./repertorio.js?v=250","./salidas.js":"./salidas.js?v=250","./seleccion.js":"./seleccion.js?v=250","./tempo.js":"./tempo.js?v=250","./tempomapa.js":"./tempomapa.js?v=250","./tempoprep.js":"./tempoprep.js?v=250","./tonalidad.js":"./tonalidad.js?v=250","./tono.js":"./tono.js?v=250","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=250","./voz.js":"./voz.js?v=250","./voztempo.js":"./voztempo.js?v=250","./zip.js":"./zip.js?v=250"}}</script>
-<script type="module" src="./app.js?v=250"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=251","./alturas.js":"./alturas.js?v=251","./app.js":"./app.js?v=251","./asio.js":"./asio.js?v=251","./autodatos.js":"./autodatos.js?v=251","./automatizacion.js":"./automatizacion.js?v=251","./autovalor.js":"./autovalor.js?v=251","./caja.js":"./caja.js?v=251","./candado.js":"./candado.js?v=251","./colores.js":"./colores.js?v=251","./compases.js":"./compases.js?v=251","./comprimir.js":"./comprimir.js?v=251","./controlador.js":"./controlador.js?v=251","./copia.js":"./copia.js?v=251","./datos.js":"./datos.js?v=251","./daw.js":"./daw.js?v=251","./dawauto.js":"./dawauto.js?v=251","./delegado.js":"./delegado.js?v=251","./difusion.js":"./difusion.js?v=251","./engine.js":"./engine.js?v=251","./envivo.js":"./envivo.js?v=251","./escala.js":"./escala.js?v=251","./estirar-tempo.js":"./estirar-tempo.js?v=251","./estructura.js":"./estructura.js?v=251","./grupos.js":"./grupos.js?v=251","./guia.js":"./guia.js?v=251","./historial.js":"./historial.js?v=251","./iconos-movil.js":"./iconos-movil.js?v=251","./keynonia.js":"./keynonia.js?v=251","./listo.js":"./listo.js?v=251","./mapamidi.js":"./mapamidi.js?v=251","./midi.js":"./midi.js?v=251","./midiarchivos.js":"./midiarchivos.js?v=251","./nube.js":"./nube.js?v=251","./nube/ficha.js":"./nube/ficha.js?v=251","./nube/recibir.js":"./nube/recibir.js?v=251","./nubepropia.js":"./nubepropia.js?v=251","./pad.js":"./pad.js?v=251","./platillo.js":"./platillo.js?v=251","./proyectos.js":"./proyectos.js?v=251","./prueba.js":"./prueba.js?v=251","./puente.js":"./puente.js?v=251","./registro.js":"./registro.js?v=251","./repertorio.js":"./repertorio.js?v=251","./salidas.js":"./salidas.js?v=251","./seleccion.js":"./seleccion.js?v=251","./tempo.js":"./tempo.js?v=251","./tempomapa.js":"./tempomapa.js?v=251","./tempoprep.js":"./tempoprep.js?v=251","./tonalidad.js":"./tonalidad.js?v=251","./tono.js":"./tono.js?v=251","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=251","./voz.js":"./voz.js?v=251","./voztempo.js":"./voztempo.js?v=251","./zip.js":"./zip.js?v=251"}}</script>
+<script type="module" src="./app.js?v=251"></script>
 <!-- VERSION:fin -->
 </body>
 </html>

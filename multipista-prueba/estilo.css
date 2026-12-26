@@ -248,7 +248,7 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 #dSeccion { width: min(560px, 94vw); text-align: center; }
 #tiposSeccion { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
-#secMidi h2 { margin: 4px 0 0; font-size: 15px; color: var(--suave); }
+#panMidi h2 { margin: 4px 0 0; font-size: 15px; color: var(--suave); }
 .puertos { display: flex; flex-direction: column; gap: 8px; }
 .puerto { justify-content: space-between; text-align: left; }
 .puerto b { font-size: 13px; color: var(--suave); }
@@ -282,7 +282,7 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 .canal, .tira { cursor: pointer; }
 
 /* Rótulos de la pantalla MIDI */
-#secMidi .rotulo { margin: 8px 0 0; padding: 10px 14px; border-radius: 10px; font-size: 19px; letter-spacing: .08em; color: #101116; }
+#panMidi .rotulo { margin: 8px 0 0; padding: 10px 14px; border-radius: 10px; font-size: 19px; letter-spacing: .08em; color: #101116; }
 .rotulo.entrada { background: var(--verde); }
 .rotulo.salida { background: var(--alerta); }
 
@@ -1387,22 +1387,26 @@ body { padding-top: max(8px, env(safe-area-inset-top)); padding-right: max(clamp
 body.movil { padding: 0; gap: 4px; }   /* de esquina a esquina: los botones llegan hasta el borde, también donde está la cámara */
 .panel { inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
 
-/* Configuraciones: apartados que se despliegan y interruptores (los mismos de Keynonia) */
-#dAjustes { width: min(560px, 94vw); overflow-y: auto; gap: 10px; }
-.ajTitulo { margin: -44px 0 2px; font-size: 18px; }
-.ajDet { background: #1d1e21; border: 1px solid var(--borde); border-radius: 14px; }
-.ajDet > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; cursor: pointer; list-style: none; font-weight: 700; }
-.ajDet > summary::-webkit-details-marker { display: none; }
-.ajFlecha { width: 10px; height: 10px; border-right: 2.5px solid var(--suave); border-bottom: 2.5px solid var(--suave); transform: rotate(45deg); transition: transform .15s; margin-right: 4px; }
-.ajDet[open] > summary .ajFlecha { transform: rotate(-135deg); margin-top: 6px; }
-.ajCuerpo { display: flex; flex-direction: column; gap: 10px; padding: 2px 16px 16px; }
+/* Configuraciones: secciones a la izquierda y su contenido a la derecha (como el panel del compás) */
+#dAjustes { width: min(760px, 96vw); height: min(500px, 90vh); padding: 0; overflow: hidden; background: #1f2023; border-radius: 16px; }
+#dAjustes[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0; }
+.ajTitulo { margin: 0; padding: 16px 70px 14px 20px; font-size: 17px; border-bottom: 1px solid #2e3035; }
+.ajDos { display: grid; grid-template-columns: 170px minmax(0, 1fr); min-height: 0; }
+.ajLado { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-right: 1px solid #2e3035; }
+.ajPest { min-height: 50px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--texto); font-weight: 700; text-align: left; cursor: pointer; }
+.ajPest:hover { background: #ffffff0d; }
+.ajPest.activo { background: #3b8bff29; color: #7ab0ff; }
+.ajPanel { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; overflow-y: auto; min-height: 0; }
+.ajPanel[hidden] { display: none; }
+.ajPanel h4 { margin: 0; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--suave); }
 .ajCampo { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--suave); font-weight: 600; }
-.ajCampo select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--cara); color: var(--texto); font-weight: 600; }
-.ajFila { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; background: #1d1e21; border: 1px solid var(--borde); border-radius: 14px; }
+.ajCampo select { min-height: 46px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--cara); color: var(--texto); font-weight: 600; }
+.ajFila { display: flex; align-items: center; gap: 12px; min-height: 54px; border-bottom: 1px solid #2e3035; }
 .ajTexto { flex: 1; min-width: 0; font-weight: 700; text-align: left; }
-.ajAviso { margin: -4px 4px 0; color: var(--alerta); }
-.ajEnlace { align-self: flex-start; background: none; border: 0; padding: 6px 4px; color: var(--suave); text-decoration: underline; cursor: pointer; font-size: 13px; }
+.ajAviso { margin: -4px 0 0; color: var(--alerta); }
+.ajEnlace { align-self: flex-start; background: none; border: 0; padding: 6px 0; color: var(--suave); text-decoration: underline; cursor: pointer; font-size: 13px; }
 .kx-sw { position: relative; width: 46px; height: 26px; border-radius: 13px; border: 0; box-shadow: inset 0 0 0 1.5px #b9bcc4; background: #2b2d31; cursor: pointer; flex: none; padding: 0; transition: background .15s; }
 .kx-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 3px #0008; }
 .kx-sw.active { background: var(--acento); box-shadow: none; }
 .kx-sw.active::after { transform: translateX(20px); }
+@media (max-width: 560px) { .ajDos { grid-template-columns: 120px minmax(0, 1fr); } .ajPest { padding: 0 10px; } }

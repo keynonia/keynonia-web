@@ -3108,6 +3108,7 @@ function pintarSw(boton, activo) {
   boton.setAttribute('aria-checked', String(!!activo));
 }
 const abrirConfiguraciones = () => {
+  irAPestana('audio');
   pintarParejo();
   pintarSw($('#pantalla'), !!document.fullscreenElement);
   pintarSw($('#registroSw'), registroActivo());
@@ -4947,9 +4948,8 @@ function pintarMidi() {
   $('#midiPedidas').textContent = pedidas.length ? `Esta canción usa: ${pedidas.join(', ')}` : '';
 }
 
-// MIDI: un apartado de Configuraciones que se despliega; al abrirlo se pide el acceso y se listan los puertos.
-$('#secMidi').addEventListener('toggle', async (e) => {
-  if (!e.target.open) return;
+// MIDI: una sección de Configuraciones; al abrirla se pide el acceso y se listan los puertos.
+async function abrirPanelMidi() {
   const error = $('#midiError');
   error.hidden = true;
   if (!(await midi.activar())) {
@@ -4958,7 +4958,18 @@ $('#secMidi').addEventListener('toggle', async (e) => {
     return;
   }
   pintarMidi();
-});
+}
+// Secciones de Configuraciones: Audio, MIDI y Otras.
+function irAPestana(nombre) {
+  for (const b of document.querySelectorAll('.ajPest')) {
+    const es = b.dataset.pest === nombre;
+    b.classList.toggle('activo', es);
+    b.setAttribute('aria-selected', String(es));
+  }
+  for (const p of document.querySelectorAll('.ajPanel')) p.hidden = p.dataset.pest !== nombre;
+  if (nombre === 'midi') abrirPanelMidi();
+}
+for (const b of document.querySelectorAll('.ajPest')) b.onclick = () => irAPestana(b.dataset.pest);
 $('#midi').append(...Object.entries(ACCIONES).map(([k, [nombre]]) => el('button', { textContent: nombre, className: 'tecla', onclick: () => {
   aprendiendo = k;
   aviso(`Aprieta un botón del controlador para: ${nombre}`, 6000);
