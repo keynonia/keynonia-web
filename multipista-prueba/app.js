@@ -33,7 +33,7 @@ import * as nubePropia from './nubepropia.js';
 import * as keynonia from './keynonia.js';
 import * as rep from './repertorio.js';
 import { pintarRepertorios, pintarRepertorio } from './envivo.js';
-import { registrar, registroEnTexto } from './registro.js';
+import { registrar, registroEnTexto, registroActivo, ponerRegistro } from './registro.js';
 import { crearControlador } from './controlador.js';
 import { esPrueba, puedeProbar, marcarPrueba, bloquearPrueba } from './prueba.js';
 import { planear, pistasMidi, estaApagada, puertoKeynonia, esConteo, cubiertasPorNombre, indicesPorNombre } from './estructura.js';
@@ -2824,8 +2824,6 @@ function pintarTodo() {
   $('#bpm').value = textoBpm(actual?.bpm);
   ponerCompas('#compas', actual);
   $('#clickGen').checked = !!actual?.clickGen;
-  $('#aTitulo').value = actual?.titulo || '';
-  $('#aArtista').value = actual?.artista || '';
   pintarCanciones();
   pintarPistas();
   pintarMezcla();
@@ -3063,8 +3061,6 @@ $('#master').oninput = (e) => motor.volumenGeneral(aGanancia(Number(e.target.val
 $('#master').ondblclick = (e) => { e.target.value = CERO; motor.volumenGeneral(1); };
 $('#bBajar').onclick = () => motor.empujar(-1);
 $('#bSubir').onclick = () => motor.empujar(1);
-$('#tonoMenos').onclick = () => tono(-1);
-$('#tonoMas').onclick = () => tono(1);
 // Repetir una sola vez: al llegar al final de esa sección vuelve a su comienzo y después sigue la canción.
 function repetirUnaVez(s) {
   if (mirando()) return aviso('Esa canción no está sonando');
@@ -3090,7 +3086,6 @@ $('#grupoB').onclick = () => motor.alternarGrupo('b');
 $('#platillo').onclick = () => motor.armarBajada();
 $('#bloqueo').onclick = () => { bloqueado = !bloqueado; pintarSecciones(); };
 // Las canciones de la nube no se pueden sacar como archivo.
-$('#silencioTotal').onclick = () => { motor.silencioTotal(); pintarTodo(); aviso('Todo el audio cortado', 3000); };
 // Datos para saber qué versión corre y cómo se ve la pantalla (útil en el celular).
 function pintarInfoVersion() {
   const sonda = el('div', { style: 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' });
@@ -3101,51 +3096,53 @@ function pintarInfoVersion() {
   const v = (document.querySelector('script[type=importmap]')?.textContent.match(/app\.js\?v=(\d+)/) || [])[1] || '?';
   $('#infoVersion').textContent = `Versión ${v} · ${innerWidth}×${innerHeight} de ${screen.width}×${screen.height} · cámara ${margen} · ${document.body.classList.contains('movil') ? 'celular' : 'normal'} · ${document.fullscreenElement ? 'pantalla completa' : 'con barra'} · ${pantallaEncendida ? 'no se apaga' : 'se puede apagar'}`;
 }
-$('#copiarRegistro').parentElement.parentElement.addEventListener('pointerenter', pintarInfoVersion);
-$('#copiarRegistro').addEventListener('pointerdown', pintarInfoVersion);
+$('#dAjustes').addEventListener('toggle', pintarInfoVersion);
 setTimeout(pintarInfoVersion, 1500);
 setInterval(pintarInfoVersion, 3000);
 $('#copiarRegistro').onclick = async () => {
   try { await navigator.clipboard.writeText(registroEnTexto()); aviso('Registro copiado', 3000); } catch { aviso('No se pudo copiar', 3000); }
 };
 document.body.append($('#menuAjustes'));   // fuera del encabezado, para que nada lo recorte
-const abrirConfiguraciones = () => {
-  $('#exportar').hidden = !!actual?.nube;
-  $('#guardarNube').hidden = true;                       // publicar en el catálogo: solo la cuenta maestra
-  esMaestra().then((es) => { $('#guardarNube').hidden = !es; });
-  pintarRespaldo();
-  pintarParejo();
-  $('#dAjustes').showModal();
-};
-// Volumen parejo: el programa iguala las canciones; aquí se prende y se retoca la que está elegida.
-function pintarParejo() {
-  const db = actual?.ajusteVol || 0;
-  $('#parejo').checked = motor.parejo;
-  $('#ajusteVol').hidden = !motor.parejo || !actual;
-  $('#volInfo').textContent = `${db > 0 ? '+' : ''}${db} dB`;
+function pintarSw(boton, activo) {
+  boton.classList.toggle('active', !!activo);
+  boton.setAttribute('aria-checked', String(!!activo));
 }
-$('#parejo').onchange = (e) => {
-  motor.parejo = e.target.checked;
+const abrirConfiguraciones = () => {
+  pintarParejo();
+  pintarSw($('#pantalla'), !!document.fullscreenElement);
+  pintarSw($('#registroSw'), registroActivo());
+  $('#avisoRegistro').hidden = registroActivo();
+  $('#dAjustes').showModal();
+  detectarSalidas();
+};
+// Volumen parejo: el programa iguala las canciones.
+function pintarParejo() { pintarSw($('#parejo'), motor.parejo); }
+$('#parejo').onclick = () => {
+  motor.parejo = !motor.parejo;
   try { localStorage.setItem('km-parejo', motor.parejo ? '1' : '0'); } catch { /* sin almacenamiento */ }
   motor.aplicarMezcla();
   pintarParejo();
 };
-const retocarVolumen = (paso) => {
-  if (!actual) return;
-  actual.ajusteVol = Math.max(-12, Math.min(12, (actual.ajusteVol || 0) + paso));
-  motor.aplicarMezcla();
-  guardar();
-  pintarParejo();
+// Registro de errores: encendido de fábrica. Apagado, el creador no tiene cómo ver qué falló.
+$('#registroSw').onclick = () => {
+  const si = !registroActivo();
+  ponerRegistro(si);
+  pintarSw($('#registroSw'), si);
+  $('#avisoRegistro').hidden = si;
 };
-$('#volMenos').onclick = () => retocarVolumen(-1);
-$('#volMas').onclick = () => retocarVolumen(1);
 $('#bAjustes').onclick = () => {
   const m = $('#menuAjustes'); m.hidden = !m.hidden;   // en el celular: un menú con Configuraciones y MIDI controlador
   const b = $('#bAjustes').getBoundingClientRect();
   m.style.top = (b.bottom + 6) + 'px'; m.style.right = '8px';
+  pintarRespaldo();
+  $('#maCatalogo').hidden = true;                          // publicar en el catálogo: solo la cuenta maestra
+  esMaestra().then((es) => { $('#maCatalogo').hidden = !es; });
 };
 $('#maConfig').onclick = () => { $('#menuAjustes').hidden = true; abrirConfiguraciones(); };
 $('#maMidi').onclick = () => { $('#menuAjustes').hidden = true; controlador.alternar(); };
+$('#maNube').onclick = () => { $('#menuAjustes').hidden = true; abrirFichaNube('nube'); };
+$('#maCatalogo').onclick = () => { $('#menuAjustes').hidden = true; abrirFichaNube('catalogo'); };
+$('#maCargar').onclick = () => { $('#menuAjustes').hidden = true; $('#importar').click(); };
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#menuAjustes, #bAjustes')) $('#menuAjustes').hidden = true; });
 $('#bTempo').onclick = () => $('#dTempo').showModal();
 $('#ritmoMas').onclick = (e) => { e.stopPropagation(); abrirRitmo($('#bTempo')); };
@@ -3877,7 +3874,9 @@ function pintarFichaPortada() {
 // La misma ficha sirve para publicar en el catálogo (solo la cuenta maestra) y para guardar en la nube de cada usuario.
 function abrirFichaNube(modo) {
   if (!actual) return aviso('Primero crea una canción');
-  if (!actual.tracks.length) return aviso('Esta canción no tiene audios');
+  const edicion = modo === 'editar';
+  if (!edicion && !actual.tracks.length) return aviso('Esta canción no tiene audios');
+  for (const id of ['#nArtista', '#nTonalidad', '#nBpm']) $(id).required = !edicion;
   portadaNueva = actual.portada || null;
   $('#nTitulo').value = actual.titulo || '';
   $('#nArtista').value = actual.artista || '';
@@ -3960,13 +3959,11 @@ function repintarSugerencias() {
     : '';
 }
 for (const id of ['#nTitulo', '#nArtista', '#nVersion']) $(id).addEventListener('input', () => { if (!$('#dGuardarNube').open) return; repintarSugerencias(); });
-$('#guardarNube').onclick = () => abrirFichaNube('catalogo');
-$('#abrirNubes').onclick = () => abrirFichaNube('nube');
 // Pasa lo escrito en la ficha a la canción y lo guarda en este equipo.
 async function aplicarFicha() {
   Object.assign(actual, {
     portada: portadaNueva, titulo: $('#nTitulo').value.trim(), artista: $('#nArtista').value.trim(),
-    tonalidad: $('#nTonalidad').value, bpm: Number($('#nBpm').value), ...datosCompas($('#nCompas').value),
+    tonalidad: $('#nTonalidad').value || actual.tonalidad || '', bpm: Number($('#nBpm').value) || actual.bpm, ...datosCompas($('#nCompas').value),
     tonalidadManual: true, version: $('#nVersion').value.trim(),
     etiquetas: $('#nEtiquetas').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
   });
@@ -4003,13 +4000,13 @@ $('#nubeDrive').onclick = async () => {
   }
 };
 // Un punto naranja en «Guardar en la nube» avisa que esta canción aún no tiene respaldo.
-const pintarRespaldo = () => $('#abrirNubes').classList.toggle('sin-respaldo', !!actual?.tracks?.length && !actual.respaldoKeynonia);
+const pintarRespaldo = () => $('#maNube').classList.toggle('sin-respaldo', !!actual?.tracks?.length && !actual.respaldoKeynonia);
 // Al terminar de agregar audios, se sugiere una vez por canción (y por sesión) respaldarla.
 const avisadas = new Set();
 function sugerirRespaldo() {
   if (!actual?.tracks?.length || actual.respaldoKeynonia || avisadas.has(actual.id)) return;
   avisadas.add(actual.id);
-  aviso('Respalda esta canción: ≡ → Configuraciones → Guardar en la nube', 8000);
+  aviso('Respalda esta canción: ≡ → Guardar en mi nube', 8000);
 }
 // Respaldo automático en segundo plano: solo con la música detenida, de a una canción, y se reintenta solo.
 let respaldando = false, plazoRespaldo = 0;
@@ -4038,6 +4035,12 @@ let subiendo = false;
 $('#nPortada').onchange = (e) => { portadaNueva = e.target.files[0] || portadaNueva; e.target.value = ''; pintarFichaPortada(); };
 $('#fichaNube').onsubmit = async (e) => {
   e.preventDefault();
+  if ($('#dGuardarNube').dataset.modo === 'editar') {
+    await aplicarFicha();
+    $('#dGuardarNube').close();
+    pintarTodo();
+    return aviso('Cambios guardados', 3000);
+  }
   if ($('#dGuardarNube').dataset.modo !== 'catalogo') return;   // Enter en «guardar en la nube» no publica en el catálogo
   if (!portadaNueva) return aviso('Falta la carátula');
   await aplicarFicha();
@@ -4131,17 +4134,16 @@ $('#marcarLetra').onclick = () => {
 };
 
 // Ajustes
-$('#aTitulo').onchange = (e) => { if (actual) { actual.titulo = e.target.value.trim() || actual.titulo; guardar(); pintarTodo(); } };
-$('#aArtista').onchange = (e) => { if (actual) { actual.artista = e.target.value.trim(); guardar(); pintarCanciones(); } };
 function bajarKmt(c) {
   const a = el('a', { href: URL.createObjectURL(datos.exportar(c)), download: `${c.titulo}.kmt` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   aviso(`Se guardó «${c.titulo}.kmt» en tu carpeta de descargas`, 8000);
 }
-$('#exportar').onclick = () => {
-  if (!actual || actual.nube) return;
-  bajarKmt(actual);
+$('#menuDescargar').onclick = () => {
+  const c = enMenu;
+  $('#menuCancion').hidePopover();
+  if (c && !c.nube) bajarKmt(c);
 };
 // Eliminar de este equipo borra de verdad: si la canción solo existe aquí, se avisa en grande lo que se pierde.
 function preguntarEliminar(c) {
@@ -4190,8 +4192,15 @@ async function mover(c, d) {
   await Promise.all([datos.guardar(c), datos.guardar(otra)]);
   pintarCanciones();
 }
-$('#moverAntes').onclick = () => mover(actual, -1);
-$('#moverDespues').onclick = () => mover(actual, 1);
+$('#menuMoverAntes').onclick = () => { const c = enMenu; $('#menuCancion').hidePopover(); mover(c, -1); };
+$('#menuMoverDespues').onclick = () => { const c = enMenu; $('#menuCancion').hidePopover(); mover(c, 1); };
+$('#menuEditar').onclick = async () => {
+  const c = enMenu;
+  $('#menuCancion').hidePopover();
+  if (!c) return;
+  if (c !== actual) await elegir(c);
+  abrirFichaNube('editar');
+};
 
 async function eliminar(c, todo = false) {   // todo: también la copia descargada, no solo sacarla del Set List
   if (c.nube && !todo) { delete c.aMano; await datos.guardar(c); }   // sigue descargada, en «Mis canciones»
@@ -4210,13 +4219,6 @@ async function eliminar(c, todo = false) {   // todo: también la copia descarga
   progreso(null);
   if (canciones[0]) await elegir(canciones[0]); else pintarTodo();
 }
-$('#eliminar').onclick = async () => {
-  if (!actual) return;
-  const c = actual;
-  $('#dAjustes').close();
-  if (!(await preguntarEliminar(c))) return;
-  await eliminar(c, !c.nube);
-};
 
 // Arrastrar una canción desde ⠿ (mouse o dedo). Una copia flota siguiendo al puntero,
 // en la fila queda su hueco y las demás se corren para abrirle espacio.
@@ -4464,6 +4466,7 @@ function opcionesCancion(c, ancla) {
   const menu = $('#menuCancion');
   $('#menuEliminar').textContent = repertorio_?.id ? 'Quitar del Set List y Repertorio' : enMenu.nube ? 'Quitar del Set List' : 'Eliminar canción';
   $('#menuEliminar').classList.remove('seguro');
+  $('#menuDescargar').hidden = !!c.nube;
   $('#menuKeynonia').textContent = c.cancion_id ? '✓ De Keynonia · cambiar' : 'Buscar en Keynonia';
   $('#menuSeguir').classList.toggle('activo', !!(c.seguir || c.cruce));
   pintarOpcionesPad(c);
@@ -4678,19 +4681,32 @@ $('#menuEliminar').onclick = async () => {
   aviso(guardada ? 'Quitada del Set List: sigue en Mis canciones con tus audios y secciones' : 'Canción eliminada', 7000);
 };
 $('#pantalla').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
-$('#detectar').onclick = async () => {
-  if (!motor.ctx.setSinkId) return aviso('Este navegador no permite elegir la salida');
-  try {
-    // El navegador solo muestra los nombres de las salidas después de pedir permiso de audio.
-    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
-  } catch { /* sin permiso se listan sin nombre */ }
-  const salidas = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
+document.addEventListener('fullscreenchange', () => pintarSw($('#pantalla'), !!document.fullscreenElement));
+// Las salidas de audio se buscan solas al abrir Configuraciones.
+async function detectarSalidas() {
+  const nota = $('#sinSalidas');
+  nota.hidden = true;
+  if (motor.asio) return;   // con ASIO, la lista es la de la interfaz
+  if (!motor.ctx.setSinkId || !navigator.mediaDevices?.enumerateDevices) {
+    nota.textContent = 'Este equipo usa la salida de audio del sistema (se cambia en los ajustes del celular, la tablet o el computador).';
+    nota.hidden = false;
+    return;
+  }
+  const leer = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
+  let salidas = await leer().catch(() => []);
+  if (salidas.length && salidas.every((d) => !d.label) && !localStorage.getItem('km-pidio-audio')) {
+    try { localStorage.setItem('km-pidio-audio', '1'); } catch { /* sin almacenamiento */ }   // el permiso se pide una sola vez
+    try {
+      // El navegador solo muestra los nombres de las salidas después de pedir permiso de audio.
+      (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((x) => x.stop());
+      salidas = await leer().catch(() => salidas);
+    } catch { /* sin permiso se listan sin nombre */ }
+  }
   $('#salida').replaceChildren(el('option', { value: '', textContent: 'Predeterminada' }),
     ...salidas.map((d, i) => el('option', { value: d.deviceId, textContent: d.label || `Salida ${i + 1}` })));
   const elegida = localStorage.getItem('km-salida');
   if (salidas.some((d) => d.deviceId === elegida)) $('#salida').value = elegida;   // que no vuelva a «Predeterminada»
-  aviso(`${salidas.length} salidas encontradas`);
-};
+}
 $('#salida').onchange = async (e) => {
   try {
     await motor.usarDispositivo(e.target.value);
@@ -4710,7 +4726,7 @@ function pintarSonido(equipos) {
   $('#sinGuias').hidden = $('#reconectarAsio').hidden = !motor.guiasCalladas();
   $('#modoSonido').value = activa || equipos || asioGuardada() ? 'asio' : '';
   $('#equipoAsio').hidden = !activa && !equipos;
-  $('#detectar').hidden = $('#salida').hidden = activa;     // con ASIO, la salida de Windows no se usa
+  $('#salida').hidden = activa;     // con ASIO, la salida de Windows no se usa
   if (equipos) $('#equipoAsio').replaceChildren(el('option', { value: '', textContent: 'Elige la interfaz' }),
     ...equipos.map((d) => el('option', { value: d.nombre, textContent: `${d.nombre} (${d.salidas} salidas)` })));
   if (activa) $('#equipoAsio').value = asioGuardada();
@@ -4732,7 +4748,7 @@ async function usarInterfaz(nombre) {
   pintarSonido(await listarAsio().catch(() => null));   // si falló, la lista sigue a la vista
 }
 if (hayAsio()) {
-  $('#sonidoAsio').hidden = false;
+  $('#modoSonido').querySelector('[value=asio]').hidden = false;
   $('#modoSonido').onchange = async (e) => {
     if (!e.target.value) {
       $('#errorAsio').hidden = true;
@@ -4931,12 +4947,18 @@ function pintarMidi() {
   $('#midiPedidas').textContent = pedidas.length ? `Esta canción usa: ${pedidas.join(', ')}` : '';
 }
 
-$('#abrirMidi').onclick = async () => {
-  $('#dAjustes').close();
-  if (!(await midi.activar())) return aviso('No se pudo usar MIDI en este navegador (usa Chrome y permite el acceso)', 6000);
+// MIDI: un apartado de Configuraciones que se despliega; al abrirlo se pide el acceso y se listan los puertos.
+$('#secMidi').addEventListener('toggle', async (e) => {
+  if (!e.target.open) return;
+  const error = $('#midiError');
+  error.hidden = true;
+  if (!(await midi.activar())) {
+    error.textContent = 'No se pudo usar MIDI en este navegador (usa Chrome y permite el acceso)';
+    error.hidden = false;
+    return;
+  }
   pintarMidi();
-  $('#dMidi').showModal();
-};
+});
 $('#midi').append(...Object.entries(ACCIONES).map(([k, [nombre]]) => el('button', { textContent: nombre, className: 'tecla', onclick: () => {
   aprendiendo = k;
   aviso(`Aprieta un botón del controlador para: ${nombre}`, 6000);

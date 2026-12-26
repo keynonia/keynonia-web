@@ -37,6 +37,9 @@
     <div id="menuAjustes" role="menu" hidden>
       <button id="maConfig" class="mpFila" role="menuitem">Configuraciones</button>
       <button id="maMidi" class="mpFila" role="menuitem"><span>MIDI controlador</span></button>
+      <button id="maNube" class="mpFila" role="menuitem"><span>Guardar en mi nube</span></button>
+      <button id="maCatalogo" class="mpFila" role="menuitem" hidden><span>Publicar en el catálogo</span></button>
+      <button id="maCargar" class="mpFila" role="menuitem"><span>Cargar canción</span></button>
     </div>
     <button id="bAjustes" class="tecla" title="Ajustes" aria-label="Ajustes" data-icono="ajustes"></button>
   </div>
@@ -187,6 +190,7 @@
 
 <div id="menuCancion" popover>
   <p id="menuEstado"></p>
+  <button id="menuEditar" class="tecla" type="button">Editar</button>
   <button id="menuTonoBtn" class="tecla" type="button"><span>Tonalidad</span><b id="menuTonoValor"></b></button>
   <select id="menuTono" hidden></select>
   <div id="menuTonoSub" hidden><div id="ruedaTono" class="rueda" tabindex="0" role="listbox" aria-label="Tonalidad"></div><div class="ruedaBanda" aria-hidden="true"></div>
@@ -218,6 +222,9 @@
   </div>
   <button id="menuKeynonia" class="tecla">Buscar en Keynonia</button>
   <button id="menuEnviar" class="tecla">Enviar a Keynonia</button>
+  <button id="menuDescargar" class="tecla">Descargar canción</button>
+  <button id="menuMoverAntes" class="tecla">◀ Mover antes</button>
+  <button id="menuMoverDespues" class="tecla">Mover después ▶</button>
   <button id="menuEliminar" class="tecla peligro">Eliminar canción</button>
 </div>
 
@@ -313,20 +320,6 @@
   </details>
 </dialog>
 
-<dialog id="dMidi">
-  <button class="cerrar" aria-label="Cerrar">✕</button>
-  <h2 class="rotulo entrada">⬇ ENTRADAS</h2>
-  <div id="midiEntradas" class="puertos"></div>
-  <h2 class="rotulo salida">⬆ SALIDAS</h2>
-  <div id="midiSalidas" class="puertos"></div>
-  <p id="midiPedidas" class="nota"></p>
-  <button id="midiPruebaKey" class="tecla">▶ Mandar nota de prueba a Keynonia</button>
-  <p id="midiPruebaTxt" class="nota"></p>
-  <details>
-    <summary class="tecla">Controlar con tu teclado</summary>
-    <div id="midi"></div>
-  </details>
-</dialog>
 
 <input id="agregarArchivos" type="file" accept="audio/*" multiple hidden>
 
@@ -520,6 +513,9 @@
       </div>
       <label class="mini">♩ <input id="nBpm" type="number" min="30" max="260" step="0.01" required aria-label="Tempo"> BPM</label>
     </div>
+    <div id="pieEditar" class="pieficha">
+      <button id="guardarEdicion" class="tecla activo grande-ancho" type="submit">Guardar</button>
+    </div>
     <div id="pieCatalogo" class="pieficha">
       <button id="subirNube" class="tecla grande-ancho"><span data-icono="nube"></span>Publicar en el catálogo</button>
     </div>
@@ -641,46 +637,48 @@
 
 <dialog id="dAjustes">
   <button class="cerrar" aria-label="Cerrar">✕</button>
-  <button id="guardarNube" class="tecla" hidden><span data-icono="nube"></span>Publicar en el catálogo</button>
-  <button id="abrirNubes" class="tecla"><span data-icono="nube"></span>Guardar en la nube</button>
-  <input id="aTitulo" placeholder="Título" aria-label="Título">
-  <input id="aArtista" placeholder="Artista" aria-label="Artista">
-  <div class="par">
-    <button id="tonoMenos" class="tecla">Tono −½</button>
-    <button id="tonoMas" class="tecla">Tono +½</button>
-  </div>
-  <label class="mini"><input id="parejo" type="checkbox"> Volumen parejo entre canciones</label>
-  <div id="ajusteVol" class="par">
-    <button id="volMenos" class="tecla">Canción más baja</button>
-    <output id="volInfo" class="mini"></output>
-    <button id="volMas" class="tecla">Canción más fuerte</button>
-  </div>
-  <div class="par">
-    <button id="silencioTotal" class="tecla peligro">Silencio total</button>
-    <button id="copiarRegistro" class="tecla">Copiar registro</button>
-  </div>
+  <h3 class="ajTitulo">Configuraciones</h3>
+  <details id="secAudio" class="ajDet" open>
+    <summary><span>Dispositivo de audio</span><i class="ajFlecha" aria-hidden="true"></i></summary>
+    <div class="ajCuerpo">
+      <label class="ajCampo"><span>Tipo de controlador</span>
+        <select id="modoSonido"><option value="">MME/DirectX</option><option value="asio" hidden>ASIO</option></select>
+      </label>
+      <label class="ajCampo"><span>Dispositivo de salida de audio</span>
+        <select id="salida" aria-label="Dispositivo de salida de audio"><option value="">Salida predeterminada</option></select>
+        <select id="equipoAsio" aria-label="Interfaz ASIO" hidden></select>
+      </label>
+      <p id="sinSalidas" class="mini" hidden></p>
+      <span id="sinGuias" class="mini" hidden>Clic y guía callados</span>
+      <button id="reconectarAsio" class="tecla" hidden>Reconectar</button>
+      <span id="errorAsio" class="mini" role="alert" hidden></span>
+    </div>
+  </details>
+  <details id="secMidi" class="ajDet">
+    <summary><span>MIDI</span><i class="ajFlecha" aria-hidden="true"></i></summary>
+    <div class="ajCuerpo">
+      <p id="midiError" class="mini" role="alert" hidden></p>
+      <h2 class="rotulo entrada">⬇ ENTRADAS</h2>
+      <div id="midiEntradas" class="puertos"></div>
+      <h2 class="rotulo salida">⬆ SALIDAS</h2>
+      <div id="midiSalidas" class="puertos"></div>
+      <p id="midiPedidas" class="nota"></p>
+      <button id="midiPruebaKey" class="tecla">▶ Mandar nota de prueba a Keynonia</button>
+      <p id="midiPruebaTxt" class="nota"></p>
+      <details>
+        <summary class="tecla">Controlar con tu teclado</summary>
+        <div id="midi"></div>
+      </details>
+    </div>
+  </details>
+  <div class="ajFila"><span class="ajTexto">Volumen parejo entre canciones</span><button id="parejo" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Volumen parejo entre canciones"></button></div>
+  <div class="ajFila"><span class="ajTexto">Pantalla completa</span><button id="pantalla" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Pantalla completa"></button></div>
+  <div class="ajFila"><span class="ajTexto">Registro de errores</span><button id="registroSw" class="kx-sw active" type="button" role="switch" aria-checked="true" aria-label="Registro de errores"></button></div>
+  <p id="avisoRegistro" class="mini ajAviso" role="alert" hidden>Si lo desactivas, el creador no tendrá cómo ver tu problema ni gestionar ayuda.</p>
+  <button id="copiarRegistro" class="ajEnlace" type="button">Copiar registro</button>
   <p id="infoVersion" class="mini" style="margin:6px 0 0;opacity:.7"></p>
-  <div id="sonidoAsio" class="par" hidden>
-    <label class="mini">Sonido <select id="modoSonido"><option value="">Windows (normal)</option><option value="asio">ASIO</option></select></label>
-    <select id="equipoAsio" aria-label="Interfaz ASIO" hidden></select>
-    <span id="sinGuias" class="mini" hidden>Clic y guía callados</span>
-    <button id="reconectarAsio" class="tecla" hidden>Reconectar</button>
-    <span id="errorAsio" class="mini" role="alert" hidden></span>
-  </div>
-  <button id="detectar" class="tecla">Detectar salidas de audio</button>
-  <select id="salida" aria-label="Salida de audio"><option value="">Salida predeterminada</option></select>
-  <button id="pantalla" class="tecla">Pantalla completa</button>
-  <button id="abrirMidi" class="tecla">MIDI</button>
-  <div class="par">
-    <button id="exportar" class="tecla">Descargar canción</button>
-    <label class="tecla">Cargar canción<input id="importar" type="file" accept=".kmt" hidden></label>
-  </div>
-  <div class="par">
-    <button id="moverAntes" class="tecla">◀ Mover</button>
-    <button id="moverDespues" class="tecla">Mover ▶</button>
-  </div>
-  <button id="eliminar" class="tecla peligro">Eliminar canción</button>
 </dialog>
+<input id="importar" type="file" accept=".kmt" hidden>
 
 <dialog id="dEntrada" aria-label="Iniciar sesión">
   <h2>Multipista</h2>
@@ -689,8 +687,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=249","./alturas.js":"./alturas.js?v=249","./app.js":"./app.js?v=249","./asio.js":"./asio.js?v=249","./autodatos.js":"./autodatos.js?v=249","./automatizacion.js":"./automatizacion.js?v=249","./autovalor.js":"./autovalor.js?v=249","./caja.js":"./caja.js?v=249","./candado.js":"./candado.js?v=249","./colores.js":"./colores.js?v=249","./compases.js":"./compases.js?v=249","./comprimir.js":"./comprimir.js?v=249","./controlador.js":"./controlador.js?v=249","./copia.js":"./copia.js?v=249","./datos.js":"./datos.js?v=249","./daw.js":"./daw.js?v=249","./dawauto.js":"./dawauto.js?v=249","./delegado.js":"./delegado.js?v=249","./difusion.js":"./difusion.js?v=249","./engine.js":"./engine.js?v=249","./envivo.js":"./envivo.js?v=249","./escala.js":"./escala.js?v=249","./estirar-tempo.js":"./estirar-tempo.js?v=249","./estructura.js":"./estructura.js?v=249","./grupos.js":"./grupos.js?v=249","./guia.js":"./guia.js?v=249","./historial.js":"./historial.js?v=249","./iconos-movil.js":"./iconos-movil.js?v=249","./keynonia.js":"./keynonia.js?v=249","./listo.js":"./listo.js?v=249","./mapamidi.js":"./mapamidi.js?v=249","./midi.js":"./midi.js?v=249","./midiarchivos.js":"./midiarchivos.js?v=249","./nube.js":"./nube.js?v=249","./nube/ficha.js":"./nube/ficha.js?v=249","./nube/recibir.js":"./nube/recibir.js?v=249","./nubepropia.js":"./nubepropia.js?v=249","./pad.js":"./pad.js?v=249","./platillo.js":"./platillo.js?v=249","./proyectos.js":"./proyectos.js?v=249","./prueba.js":"./prueba.js?v=249","./puente.js":"./puente.js?v=249","./registro.js":"./registro.js?v=249","./repertorio.js":"./repertorio.js?v=249","./salidas.js":"./salidas.js?v=249","./seleccion.js":"./seleccion.js?v=249","./tempo.js":"./tempo.js?v=249","./tempomapa.js":"./tempomapa.js?v=249","./tempoprep.js":"./tempoprep.js?v=249","./tonalidad.js":"./tonalidad.js?v=249","./tono.js":"./tono.js?v=249","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=249","./voz.js":"./voz.js?v=249","./voztempo.js":"./voztempo.js?v=249","./zip.js":"./zip.js?v=249"}}</script>
-<script type="module" src="./app.js?v=249"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=250","./alturas.js":"./alturas.js?v=250","./app.js":"./app.js?v=250","./asio.js":"./asio.js?v=250","./autodatos.js":"./autodatos.js?v=250","./automatizacion.js":"./automatizacion.js?v=250","./autovalor.js":"./autovalor.js?v=250","./caja.js":"./caja.js?v=250","./candado.js":"./candado.js?v=250","./colores.js":"./colores.js?v=250","./compases.js":"./compases.js?v=250","./comprimir.js":"./comprimir.js?v=250","./controlador.js":"./controlador.js?v=250","./copia.js":"./copia.js?v=250","./datos.js":"./datos.js?v=250","./daw.js":"./daw.js?v=250","./dawauto.js":"./dawauto.js?v=250","./delegado.js":"./delegado.js?v=250","./difusion.js":"./difusion.js?v=250","./engine.js":"./engine.js?v=250","./envivo.js":"./envivo.js?v=250","./escala.js":"./escala.js?v=250","./estirar-tempo.js":"./estirar-tempo.js?v=250","./estructura.js":"./estructura.js?v=250","./grupos.js":"./grupos.js?v=250","./guia.js":"./guia.js?v=250","./historial.js":"./historial.js?v=250","./iconos-movil.js":"./iconos-movil.js?v=250","./keynonia.js":"./keynonia.js?v=250","./listo.js":"./listo.js?v=250","./mapamidi.js":"./mapamidi.js?v=250","./midi.js":"./midi.js?v=250","./midiarchivos.js":"./midiarchivos.js?v=250","./nube.js":"./nube.js?v=250","./nube/ficha.js":"./nube/ficha.js?v=250","./nube/recibir.js":"./nube/recibir.js?v=250","./nubepropia.js":"./nubepropia.js?v=250","./pad.js":"./pad.js?v=250","./platillo.js":"./platillo.js?v=250","./proyectos.js":"./proyectos.js?v=250","./prueba.js":"./prueba.js?v=250","./puente.js":"./puente.js?v=250","./registro.js":"./registro.js?v=250","./repertorio.js":"./repertorio.js?v=250","./salidas.js":"./salidas.js?v=250","./seleccion.js":"./seleccion.js?v=250","./tempo.js":"./tempo.js?v=250","./tempomapa.js":"./tempomapa.js?v=250","./tempoprep.js":"./tempoprep.js?v=250","./tonalidad.js":"./tonalidad.js?v=250","./tono.js":"./tono.js?v=250","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=250","./voz.js":"./voz.js?v=250","./voztempo.js":"./voztempo.js?v=250","./zip.js":"./zip.js?v=250"}}</script>
+<script type="module" src="./app.js?v=250"></script>
 <!-- VERSION:fin -->
 </body>
 </html>
