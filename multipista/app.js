@@ -20,10 +20,10 @@ import { crearSeleccion } from './seleccion.js';
 import { grupoDe, nombreVisible } from './grupos.js';
 import { COLOR_CANAL, colorPista, ordenarPistas } from './colores.js';
 import { crearCandado, aplicarCandado } from './candado.js';
-import { hayAsio, asioGuardada, listarAsio, ponerAsio, quitarAsio, alCaerAsio } from './asio.js';
+import { hayAsio, asioGuardada, listarAsio, ponerAsio, quitarAsio, alCaerAsio, salidasElegidas, guardarSalidas, activasEn } from './asio.js';
 import { delNombre } from './tonalidad.js';
 import { colorDe, plano } from './colores.js';
-import { opcionesSalida, opcionesSalidaMaster } from './salidas.js';
+import { opcionesSalida, opcionesSalidaMaster, ponerActivas } from './salidas.js';
 import './agarre.js';
 import { rejilla, textoBpm, ritmosDe, ritmoDe, COMPASES, datosCompas, pulsosPorCompas, textoCompas } from './tempo.js';
 import { TOPE, CERO, aGanancia, aDeslizador, escalaNueva, pico, pintarPaneo } from './escala.js';
@@ -4693,7 +4693,7 @@ async function detectarSalidas() {
     nota.hidden = false;
     return;
   }
-  const leer = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
+  const leer = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
   let salidas = await leer().catch(() => []);
   if (salidas.length && salidas.every((d) => !d.label) && !localStorage.getItem('km-pidio-audio')) {
     try { localStorage.setItem('km-pidio-audio', '1'); } catch { /* sin almacenamiento */ }   // el permiso se pide una sola vez
@@ -4715,6 +4715,7 @@ $('#salida').onchange = async (e) => {
     return aviso('No se pudo usar esa salida');
   }
   try { localStorage.setItem('km-salida', e.target.value); } catch { /* sin almacenamiento */ }
+  aplicarSalidasWin();   // las salidas activas de ese dispositivo (todas si nunca eligió)
   pintarMezcla();
   daw?.pintar();
   aviso(`Salida lista: ${motor.salidas} canales`);
@@ -4722,22 +4723,32 @@ $('#salida').onchange = async (e) => {
 // ASIO: la opción aparece solo en el programa de Windows.
 // Con ASIO elegido pero sin funcionar, se suena por Windows con el clic y la guía callados.
 motor.guiasCalladas = () => hayAsio() && !!asioGuardada() && !motor.asio;
+let pidioAsio = false;   // eligió «ASIO» en Tipo de controlador (aunque todavía no haya interfaz)
 function pintarSonido(equipos) {
-  const activa = !!motor.asio;
+  const activa = !!motor.asio, modoAsio = activa || !!equipos || pidioAsio || !!asioGuardada();
   $('#sinGuias').hidden = $('#reconectarAsio').hidden = !motor.guiasCalladas();
-  $('#modoSonido').value = activa || equipos || asioGuardada() ? 'asio' : '';
-  $('#equipoAsio').hidden = !activa && !equipos;
-  $('#salida').hidden = activa;     // con ASIO, la salida de Windows no se usa
-  if (equipos) $('#equipoAsio').replaceChildren(el('option', { value: '', textContent: 'Elige la interfaz' }),
+  $('#modoSonido').value = modoAsio ? 'asio' : '';
+  $('#equipoAsio').hidden = !modoAsio;
+  $('#salida').hidden = modoAsio;     // con ASIO, la lista de Windows no se muestra
+  $('#elegirSalidas').hidden = false;   // todas las salidas se eligen igual: con ASIO por interfaz, sin ASIO por dispositivo
+  if (equipos) $('#equipoAsio').replaceChildren(el('option', { value: '', textContent: equipos.length ? 'Elige la interfaz' : 'No hay interfaces ASIO' }),
     ...equipos.map((d) => el('option', { value: d.nombre, textContent: `${d.nombre} (${d.salidas} salidas)` })));
   if (activa) $('#equipoAsio').value = asioGuardada();
 }
-function salidasNuevas() { motor.aplicarMezcla(); pintarMezcla(); daw?.pintar(); }
+// Fuera de ASIO (MME/DirectX, navegador, tablet, celular) las salidas activas se guardan por dispositivo de Windows.
+const claveWin = () => `win:${localStorage.getItem('km-salida') || ''}`;
+function aplicarSalidasWin() {
+  if (motor.asio) return;
+  const a = activasEn(motor, claveWin());
+  ponerActivas(a?.claves);
+  motor.ponerActivasWin(a?.numeros);
+}
+function salidasNuevas() { aplicarSalidasWin(); motor.aplicarMezcla(); pintarMezcla(); daw?.pintar(); }
 async function usarInterfaz(nombre) {
   $('#errorAsio').hidden = true;
   try {
     const info = await ponerAsio(motor, nombre);
-    aviso(`ASIO listo: ${info.salidas} salidas`);
+    aviso(info.activas && info.activas.length < info.salidas ? `ASIO listo: ${info.activas.length} de ${info.salidas} salidas activas` : `ASIO listo: ${info.salidas} salidas`);
   } catch (e) {
     const callados = motor.guiasCalladas() ? '. Clic y guía callados' : '';
     const motivo = `ASIO no se pudo usar: ${e.message.replace(/^.*?Error: /, '')}${callados}`;
@@ -4748,22 +4759,82 @@ async function usarInterfaz(nombre) {
   salidasNuevas();
   pintarSonido(await listarAsio().catch(() => null));   // si falló, la lista sigue a la vista
 }
+// Elegir salidas (ASIO): como en un DAW, solo las activas aparecen en las listas y se mandan a la interfaz.
+function abrirSalidas() {
+  const nombre = motor.asio ? asioGuardada() : claveWin(), total = motor.salidas, master = motor.nombreSalida('');
+  const usadas = new Set();
+  for (const c of new Set([...canciones, actual])) {
+    for (const v of [...(c?.tracks || []).map((t) => t.salida), c?.salidaClick, c?.salidaGuia]) if (v) usadas.add(v);
+  }
+  const todas = [];
+  for (let i = 1; i <= total; i++) { todas.push(`m${i}`); if (i % 2 && i < total) todas.push(`p${i}`); }
+  // La primera vez: en una interfaz chica parten todas; en una mesa, solo las que ya se usan.
+  const elegidas = salidasElegidas(nombre)?.claves || (total <= 8 ? todas : [...usadas]);
+  const marcadas = new Set([...elegidas.filter((v) => todas.includes(v)), master]);
+  const pintar = () => {
+    const boton = (v) => {
+      const n = Number(v.slice(1)), puesta = marcadas.has(v);
+      const nota = v === master ? 'Master' : usadas.has(v) ? 'En uso' : '';
+      const b = el('button', { className: puesta ? 'tecla activo' : 'tecla', type: 'button', disabled: v === master,
+        ariaPressed: String(puesta), ariaLabel: v[0] === 'm' ? `Salida ${n} mono` : `Salidas ${n} y ${n + 1} estéreo`,
+        textContent: v[0] === 'm' ? String(n) : `${n}-${n + 1}` });
+      if (nota) b.append(el('small', { textContent: nota }));
+      b.onclick = () => { if (!marcadas.delete(v)) marcadas.add(v); pintar(); $(`#salLista [data-v=${v}]`)?.focus(); };
+      b.dataset.v = v;
+      return b;
+    };
+    const filas = [];
+    for (let i = 1; i <= total; i += 2) filas.push(el('div', { className: 'salFila' }, ...[`m${i}`, `m${i + 1}`, `p${i}`].filter((v) => todas.includes(v)).map(boton)));
+    $('#salLista').replaceChildren(...filas);
+    const apagadas = [...usadas].filter((v) => todas.includes(v) && !marcadas.has(v)).length;
+    $('#salNota').textContent = apagadas ? `${apagadas} en uso sin activar: podrían no sonar` : `${marcadas.size} activas`;
+  };
+  $('#salTodas').onclick = () => { for (const v of todas) marcadas.add(v); pintar(); };
+  $('#salNinguna').onclick = () => { marcadas.clear(); marcadas.add(master); pintar(); };
+  $('#salAplicar').onclick = async () => {
+    if (motor.sonando) return ($('#salNota').textContent = 'Detén la canción para aplicar');
+    guardarSalidas(nombre, total, todas.filter((v) => marcadas.has(v)));
+    $('#dSalidas').close();
+    if (motor.asio) return usarInterfaz(nombre);
+    salidasNuevas();
+    aviso("Salidas aplicadas");
+  };
+  pintar();
+  if (!$('#dSalidas').open) $('#dSalidas').showModal();
+}
+$('#elegirSalidas').onclick = abrirSalidas;
+// Al conectar por primera vez una mesa con muchas salidas, se ofrece elegirlas.
+async function elegirInterfaz(nombre) {
+  await usarInterfaz(nombre);
+  if (motor.asio && motor.salidas > 8 && !salidasElegidas(nombre)) abrirSalidas();
+}
 if (hayAsio()) {
   $('#modoSonido').querySelector('[value=asio]').hidden = false;
   $('#modoSonido').onchange = async (e) => {
     if (!e.target.value) {
+      pidioAsio = false;
       $('#errorAsio').hidden = true;
       await quitarAsio(motor);
       salidasNuevas();
       pintarSonido();
       return aviso('Sonido normal de Windows');
     }
-    const equipos = await listarAsio().catch(() => Array.of());
-    if (!equipos.length) { pintarSonido(); return aviso('No se encontró ninguna interfaz ASIO conectada', 6000); }
+    pidioAsio = true;
+    let fallo = '';
+    const equipos = await listarAsio().catch((err) => { fallo = String(err?.message || err).replace(/^.*?Error: /, ''); return Array.of(); });
+    if (!equipos.length) {
+      const motivo = `No se encontró ninguna interfaz ASIO${fallo ? `: ${fallo}` : '. Revisa que la interfaz esté conectada y su controlador ASIO instalado'}`;
+      registrar('ASIO', motivo);
+      $('#errorAsio').textContent = motivo;   // a la vista dentro de Configuraciones, no solo un aviso que queda tapado
+      $('#errorAsio').hidden = false;
+      pintarSonido([]);
+      return aviso(motivo, 6000);
+    }
+    $('#errorAsio').hidden = true;
     pintarSonido(equipos);
-    if (equipos.length === 1) await usarInterfaz(equipos.at(0).nombre);
+    if (equipos.length === 1) await elegirInterfaz(equipos.at(0).nombre);
   };
-  $('#equipoAsio').onchange = (e) => { if (e.target.value) usarInterfaz(e.target.value); };
+  $('#equipoAsio').onchange = (e) => { if (e.target.value) elegirInterfaz(e.target.value); };
   alCaerAsio(async (motivo) => {
     await quitarAsio(motor, false);   // la próxima vez que se abra, se intenta de nuevo
     salidasNuevas();
@@ -4772,7 +4843,18 @@ if (hayAsio()) {
   });
   const reconectar = async () => {
     const equipos = await listarAsio().catch(() => Array.of());
-    if (!equipos.some((d) => d.nombre === asioGuardada())) return aviso('La interfaz ASIO no está conectada: clic y guía callados', 8000);
+    if (!equipos.some((d) => d.nombre === asioGuardada())) {
+      pintarSonido(equipos);   // la lista muestra las interfaces que sí están conectadas
+      if (equipos.length === 1) {   // la guardada no está, pero hay otra sola: se usa esa y se avisa
+        const antes = asioGuardada(), ahora = equipos[0].nombre;
+        await elegirInterfaz(ahora);
+        registrar('ASIO', `Cambió de interfaz: «${antes}» → «${ahora}»`);
+        return aviso(`Cambió de interfaz: ahora «${ahora}». Revisa las salidas del clic y la guía`, 10000);
+      }
+      $('#errorAsio').textContent = `La interfaz ASIO «${asioGuardada()}» no está conectada${equipos.length ? '. Elige otra en la lista' : ''}`;
+      $('#errorAsio').hidden = false;
+      return aviso('La interfaz ASIO no está conectada: clic y guía callados', 8000);
+    }
     pintarSonido(equipos);
     await usarInterfaz(asioGuardada());
   };
@@ -5220,6 +5302,7 @@ try {
   if (guardada && motor.ctx.setSinkId) await motor.usarDispositivo(guardada);
   daw?.pintar();
 } catch { /* ya no está conectada: queda la predeterminada */ }
+aplicarSalidasWin();
 // Si el permiso ya está dado, el MIDI queda listo sin abrir la pantalla.
 navigator.permissions?.query({ name: 'midi' }).then((p) => p.state === 'granted' && midi.activar()).catch(() => {});
 setInterval(() => enviarLetra(false), 100);

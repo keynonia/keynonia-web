@@ -655,6 +655,7 @@
       </label>
       <p id="sinSalidas" class="mini" hidden></p>
       <span id="sinGuias" class="mini" hidden>Clic y guía callados</span>
+      <button id="elegirSalidas" class="tecla" type="button">Elegir salidas</button>
       <button id="reconectarAsio" class="tecla" hidden>Reconectar</button>
       <span id="errorAsio" class="mini" role="alert" hidden></span>
       <div class="ajFila"><span class="ajTexto">Volumen parejo entre canciones</span><button id="parejo" class="kx-sw" type="button" role="switch" aria-checked="false" aria-label="Volumen parejo entre canciones"></button></div>
@@ -682,6 +683,21 @@
     </section>
   </div>
 </dialog>
+<dialog id="dSalidas" aria-labelledby="salTitulo">
+  <button class="cerrar" aria-label="Cerrar">✕</button>
+  <h3 id="salTitulo" class="ajTitulo">Elegir salidas</h3>
+  <div class="salCuerpo">
+    <p class="mini">Toca las que vas a usar. Solo esas aparecen en las listas de salida.</p>
+    <div class="salFila salCabeza" aria-hidden="true"><span>Mono</span><span>Estéreo</span></div>
+    <div id="salLista"></div>
+  </div>
+  <div class="salPie">
+    <span id="salNota" class="mini" role="status"></span>
+    <button id="salTodas" class="tecla" type="button">Todas</button>
+    <button id="salNinguna" class="tecla" type="button">Ninguna</button>
+    <button id="salAplicar" class="tecla activo" type="button">Aplicar</button>
+  </div>
+</dialog>
 <input id="importar" type="file" accept=".kmt" hidden>
 
 <dialog id="dEntrada" aria-label="Iniciar sesión">
@@ -691,8 +707,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=251","./alturas.js":"./alturas.js?v=251","./app.js":"./app.js?v=251","./asio.js":"./asio.js?v=251","./autodatos.js":"./autodatos.js?v=251","./automatizacion.js":"./automatizacion.js?v=251","./autovalor.js":"./autovalor.js?v=251","./caja.js":"./caja.js?v=251","./candado.js":"./candado.js?v=251","./colores.js":"./colores.js?v=251","./compases.js":"./compases.js?v=251","./comprimir.js":"./comprimir.js?v=251","./controlador.js":"./controlador.js?v=251","./copia.js":"./copia.js?v=251","./datos.js":"./datos.js?v=251","./daw.js":"./daw.js?v=251","./dawauto.js":"./dawauto.js?v=251","./delegado.js":"./delegado.js?v=251","./difusion.js":"./difusion.js?v=251","./engine.js":"./engine.js?v=251","./envivo.js":"./envivo.js?v=251","./escala.js":"./escala.js?v=251","./estirar-tempo.js":"./estirar-tempo.js?v=251","./estructura.js":"./estructura.js?v=251","./grupos.js":"./grupos.js?v=251","./guia.js":"./guia.js?v=251","./historial.js":"./historial.js?v=251","./iconos-movil.js":"./iconos-movil.js?v=251","./keynonia.js":"./keynonia.js?v=251","./listo.js":"./listo.js?v=251","./mapamidi.js":"./mapamidi.js?v=251","./midi.js":"./midi.js?v=251","./midiarchivos.js":"./midiarchivos.js?v=251","./nube.js":"./nube.js?v=251","./nube/ficha.js":"./nube/ficha.js?v=251","./nube/recibir.js":"./nube/recibir.js?v=251","./nubepropia.js":"./nubepropia.js?v=251","./pad.js":"./pad.js?v=251","./platillo.js":"./platillo.js?v=251","./proyectos.js":"./proyectos.js?v=251","./prueba.js":"./prueba.js?v=251","./puente.js":"./puente.js?v=251","./registro.js":"./registro.js?v=251","./repertorio.js":"./repertorio.js?v=251","./salidas.js":"./salidas.js?v=251","./seleccion.js":"./seleccion.js?v=251","./tempo.js":"./tempo.js?v=251","./tempomapa.js":"./tempomapa.js?v=251","./tempoprep.js":"./tempoprep.js?v=251","./tonalidad.js":"./tonalidad.js?v=251","./tono.js":"./tono.js?v=251","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=251","./voz.js":"./voz.js?v=251","./voztempo.js":"./voztempo.js?v=251","./zip.js":"./zip.js?v=251"}}</script>
-<script type="module" src="./app.js?v=251"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=256","./alturas.js":"./alturas.js?v=256","./app.js":"./app.js?v=256","./asio.js":"./asio.js?v=256","./autodatos.js":"./autodatos.js?v=256","./automatizacion.js":"./automatizacion.js?v=256","./autovalor.js":"./autovalor.js?v=256","./caja.js":"./caja.js?v=256","./candado.js":"./candado.js?v=256","./colores.js":"./colores.js?v=256","./compases.js":"./compases.js?v=256","./comprimir.js":"./comprimir.js?v=256","./controlador.js":"./controlador.js?v=256","./copia.js":"./copia.js?v=256","./datos.js":"./datos.js?v=256","./daw.js":"./daw.js?v=256","./dawauto.js":"./dawauto.js?v=256","./delegado.js":"./delegado.js?v=256","./difusion.js":"./difusion.js?v=256","./engine.js":"./engine.js?v=256","./envivo.js":"./envivo.js?v=256","./escala.js":"./escala.js?v=256","./estirar-tempo.js":"./estirar-tempo.js?v=256","./estructura.js":"./estructura.js?v=256","./grupos.js":"./grupos.js?v=256","./guia.js":"./guia.js?v=256","./historial.js":"./historial.js?v=256","./iconos-movil.js":"./iconos-movil.js?v=256","./keynonia.js":"./keynonia.js?v=256","./listo.js":"./listo.js?v=256","./mapamidi.js":"./mapamidi.js?v=256","./midi.js":"./midi.js?v=256","./midiarchivos.js":"./midiarchivos.js?v=256","./nube.js":"./nube.js?v=256","./nube/ficha.js":"./nube/ficha.js?v=256","./nube/recibir.js":"./nube/recibir.js?v=256","./nubepropia.js":"./nubepropia.js?v=256","./pad.js":"./pad.js?v=256","./platillo.js":"./platillo.js?v=256","./proyectos.js":"./proyectos.js?v=256","./prueba.js":"./prueba.js?v=256","./puente.js":"./puente.js?v=256","./registro.js":"./registro.js?v=256","./repertorio.js":"./repertorio.js?v=256","./salidas.js":"./salidas.js?v=256","./seleccion.js":"./seleccion.js?v=256","./tempo.js":"./tempo.js?v=256","./tempomapa.js":"./tempomapa.js?v=256","./tempoprep.js":"./tempoprep.js?v=256","./tonalidad.js":"./tonalidad.js?v=256","./tono.js":"./tono.js?v=256","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=256","./voz.js":"./voz.js?v=256","./voztempo.js":"./voztempo.js?v=256","./zip.js":"./zip.js?v=256"}}</script>
+<script type="module" src="./app.js?v=256"></script>
 <!-- VERSION:fin -->
 </body>
 </html>

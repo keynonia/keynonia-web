@@ -167,7 +167,7 @@ export class Motor {
     }
     this.union?.disconnect();
     for (const par of this.buses || []) { par[1].disconnect(); if (!par[0].endsWith('*')) this.mandoMaster.disconnect(par[1].gain); }
-    this.union = this.ctx.createChannelMerger(this.salidas);
+    this.union = this.ctx.createChannelMerger(this.asio ? this.asio.mapa.length : this.salidas);
     this.union.connect(destino);
     this.buses = new Map();
     this.porLado = new Map();   // salida estéreo → sus volúmenes L y R
@@ -219,6 +219,13 @@ export class Motor {
     p.panner.connect(this.salidaA(p.salida, libre));
   }
 
+  // Conecta a la salida física n. Con ASIO solo viajan las activas: lo que va a una apagada no suena
+  // (no se manda al Master, para que un clic no termine en los parlantes).
+  unir(nodo, n) {
+    const i = this.asio ? this.asio.mapa.indexOf(n) : (this.activasWin && !this.activasWin.has(n) ? -1 : n - 1);
+    if (i >= 0) nodo.connect(this.union, 0, i);
+  }
+
   salidaA(clave, libre = false) {
     const fisica = this.nombreSalida(clave);
     const nombre = libre ? `${fisica}*` : fisica;
@@ -228,15 +235,15 @@ export class Motor {
       bus.channelCount = tipo === 'm' ? 1 : 2;
       bus.channelCountMode = 'explicit';
       if (tipo === 'm') {
-        bus.connect(this.union, 0, n - 1);
+        this.unir(bus, n);
       } else {
         const partes = this.ctx.createChannelSplitter(2);
         bus.connect(partes);
         const l = this.ctx.createGain(), r = this.ctx.createGain();
         partes.connect(l, 0);
         partes.connect(r, 1);
-        l.connect(this.union, 0, n - 1);
-        r.connect(this.union, 0, n);
+        this.unir(l, n);
+        this.unir(r, n + 1);
         this.porLado.set(nombre, { l, r });
       }
       if (!libre) bus.connect(this.medidorMaster);
@@ -273,18 +280,28 @@ export class Motor {
   async usarDispositivo(id) {
     if (this.asio) return;   // con ASIO, la salida de Windows no se usa
     await this.ctx.setSinkId(id);
+    this.activasWin = null;   // cada dispositivo tiene sus propias salidas activas: la app pone las suyas enseguida
+    this.prepararSalidas();
+  }
+
+  // Salidas activas fuera de ASIO (MME/DirectX, navegador, tablet, celular): lo que va a una apagada queda mudo.
+  // numeros = números de salida (1, 2, 3…) · sin lista, todas.
+  ponerActivasWin(numeros) {
+    this.activasWin = numeros?.length ? new Set(numeros) : null;
     this.prepararSalidas();
   }
 
   // ASIO (programa de Windows): el audio va al proceso de la interfaz y Windows queda sin usarse.
-  async usarAsio(canales, puerto) {
+  // canales = cuántas salidas tiene la interfaz · activas = cuáles están en uso (sin lista, todas).
+  async usarAsio(canales, puerto, activas) {
+    const mapa = activas?.length ? activas : Array.from({ length: canales }, (_, i) => i + 1);
     await this.ctx.audioWorklet.addModule(new URL('./asio-worklet.js', import.meta.url));
     const nodo = new AudioWorkletNode(this.ctx, 'asio-envio', { numberOfInputs: 1, numberOfOutputs: 0,
-      channelCount: canales, channelCountMode: 'explicit', channelInterpretation: 'discrete', processorOptions: { canales } });
+      channelCount: mapa.length, channelCountMode: 'explicit', channelInterpretation: 'discrete', processorOptions: { canales: mapa.length } });
     nodo.port.postMessage({ puerto }, Array.of(puerto));
     await this.ctx.setSinkId({ type: 'none' });
     this.asio?.nodo.port.postMessage({ fin: true });
-    this.asio = { nodo, canales };
+    this.asio = { nodo, canales, mapa };
     this.prepararSalidas();
   }
 
