@@ -68,6 +68,8 @@ async function token() {
 }
 
 export function salir() { recordar(null); }
+// Para la conexión en vivo entre los equipos de una misma cuenta (remoto-red.js).
+export const enVivo = () => ({ url: SUPABASE.replace(/^http/, 'ws'), clave: CLAVE, ficha: token });
 
 // ---------- Datos ----------
 export async function api(ruta, { cuerpo, headers, method = cuerpo ? 'POST' : 'GET' } = {}) {

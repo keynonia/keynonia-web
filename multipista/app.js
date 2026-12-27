@@ -35,6 +35,7 @@ import * as rep from './repertorio.js';
 import { pintarRepertorios, pintarRepertorio } from './envivo.js';
 import { registrar, registroEnTexto, registroActivo, ponerRegistro } from './registro.js';
 import { crearControlador } from './controlador.js';
+import { crearRemoto } from './remoto.js';
 import { esPrueba, puedeProbar, marcarPrueba, bloquearPrueba } from './prueba.js';
 import { planear, pistasMidi, estaApagada, puertoKeynonia, esConteo, cubiertasPorNombre, indicesPorNombre } from './estructura.js';
 
@@ -3023,7 +3024,9 @@ function revisarSalidaKeynonia() {
   if (p.mute) return aviso('La pista KEYNONIA está silenciada (botón M en el DAW): no avisa a Keynonia', 7000);
   if (!midi.salidaActiva(p.salida)) aviso(`La salida MIDI «${p.salida}» está apagada: actívala para avisar a Keynonia`, 7000);
 }
+let remoto = null;   // manejar otro equipo desde este (se crea al final)
 const alternar = async () => {
+  if (remoto?.controlando()) return;   // manejando otro equipo, este no suena
   if (mirando()) await volver();
   if (!motor.sonando) revisarSalidaKeynonia();
   return motor.sonando ? motor.pausar() : motor.reproducir();
@@ -5581,3 +5584,143 @@ mantenerPantalla();
 document.addEventListener('visibilitychange', mantenerPantalla);
 addEventListener('focus', mantenerPantalla);
 addEventListener('pointerdown', mantenerPantalla, true);
+
+// ---------- Manejar este equipo desde otro (celular → computador), con la misma cuenta ----------
+// Aquí está lo que se le cuenta al otro equipo y lo que puede pedir. Cada orden usa los mismos caminos que los botones de esta pantalla.
+{
+  const foco = () => (motor.sonando && motor.cancion) || actual;
+  const buscar = (id) => canciones.find((c) => c.id === id);
+  const limpio = (t) => nombreVisible(t).replace(/^\d+\s*-\s*/, '').replace(/\.(wav|mp3|m4a|ogg|flac|aiff?)$/i, '');
+  const duracion = (c) => (motor.cancion === c && motor.duracion) || picosGuardados.get(c.id)?.dur || 0;
+  const des = (g) => Math.round(aDeslizador(g ?? 1) * 10) / 10;
+  // Un navegador recién abierto no deja sonar hasta que alguien lo toca. Sin esta revisión la orden quedaría esperando
+  // y la canción partiría sola mucho después, al primer toque.
+  const puedeSonar = async () => {
+    if (motor.ctx.state === 'running') return true;
+    await Promise.race([motor.ctx.resume(), new Promise((r) => setTimeout(r, 800))]);
+    if (motor.ctx.state === 'running') return true;
+    throw new Error('toca una vez la pantalla de ese equipo para activar el sonido');
+  };
+  const enSuCancion = async () => { if (mirando()) await volver(); };
+  const seccion = (id) => motor.secciones().some((s) => s.id === id);
+  const listaMezcla = () => { pintarMezcla(); pintarPistas(); daw?.pintar(); };
+  const nivel = (v) => aGanancia(Math.max(0, Math.min(TOPE, Number(v) || 0)));
+  let guardarLuego = 0, repintarLuego = 0;
+  function cambiarMezcla(c, objetos, k, v) {
+    if (!['vol', 'mute', 'solo'].includes(k)) return;
+    for (const o of objetos) o[k] = k === 'vol' ? nivel(v) : !!v;
+    motor.aplicarMezcla();
+    clearTimeout(guardarLuego);
+    guardarLuego = setTimeout(() => datos.guardar(c), 400);
+    clearTimeout(repintarLuego);
+    repintarLuego = setTimeout(listaMezcla, k === 'vol' ? 150 : 0);
+  }
+
+  const sede = {
+    estado() {
+      const c = foco(), suya = !!c && motor.cancion === c;
+      const carga = document.querySelector('.carga:not([hidden]) span');
+      return {
+        id: c?.id || null, suena: motor.sonando, pos: suya ? Math.round(motor.posicion() * 100) / 100 : 0,
+        dur: c ? Math.round(duracion(c) * 100) / 100 : 0, fin: (suya && Math.round(motor.fin * 100) / 100) || c?.fin || 0,
+        cola: motor.enCola || null, rep: motor.repetir || null, una: motor.repetirUna || null, baj: !!motor.bajada, abajo: !!motor.musicaAbajo,
+        gr: [...motor.grupos], pad: pad.activa() !== null, padVol: Number($('#faderPad').value), master: Number($('#master').value),
+        bpm: c ? textoBpm(c === actual ? bpmVivo() : c.bpm) : '', compas: c ? (c === actual ? compasAqui() : textoCompas(c)) : '',
+        carga: carga?.textContent || '', aviso: $('#aviso').textContent.includes('está manejando este equipo') ? '' : $('#aviso').textContent,
+      };
+    },
+    lista: () => canciones.map((c) => ({
+      id: c.id, t: tituloVisible(c), tono: tonalidadSonando(c), semi: c.tono || 0, dur: Math.round(duracion(c) * 100) / 100,
+      url: c.portada ? '' : c.portadaUrl || '', foto: !!c.portada,
+      secs: [...c.sections].sort((a, b) => a.t - b.t).map((s) => ({ id: s.id, n: s.name, t: Math.round(s.t * 100) / 100 })),
+    })),
+    mezcla() {
+      const c = foco();
+      if (!c) return null;
+      const una = (o) => ({ vol: des(o.vol), mute: !!o.mute, solo: !!o.solo });
+      const hay = (id) => c.tracks.some((t) => t.ch === id) || (id === 'click' && c.clickGen) || (id === 'guia' && c.guiaGen);
+      return {
+        id: c.id, clic: !!c.clickGen, guia: !!c.guiaGen,
+        gr: CANALES.filter(([id]) => hay(id) && c.mix[id]).map(([id, n]) => ({ id, n: nombreVisible({ ch: id, name: n }), c: COLOR_CANAL[id], ...una(c.mix[id]) })),
+        tr: ordenarPistas(c.tracks).map((t) => ({ id: t.id, n: limpio(t), c: colorPista(t), ...una(t), mute: !!(t.mute || c.mix[t.ch]?.mute) })),
+      };
+    },
+    // La forma de onda, resumida: 4 barras por segundo.
+    onda() {
+      const c = foco(), g = c && picosGuardados.get(c.id);
+      if (!g?.lista?.length || !g.dur) return null;
+      const n = Math.min(3000, Math.ceil(g.dur * 4)), paso = g.lista.length / n;
+      let v = '';
+      for (let i = 0; i < n; i++) {
+        let max = 0;
+        for (let j = Math.floor(i * paso); j < Math.min(g.lista.length, Math.floor((i + 1) * paso) + 1); j++) max = Math.max(max, g.lista[j].pico);
+        v += Math.min(35, Math.round(max * 35)).toString(36);
+      }
+      return { id: c.id, v };
+    },
+    async foto(id) {
+      const c = buscar(id);
+      if (!c?.portada) return null;
+      const img = await createImageBitmap(c.portada);
+      const k = 220 / Math.max(img.width, img.height), lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.width * k); lienzo.height = Math.round(img.height * k);
+      lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      return lienzo.toDataURL('image/jpeg', 0.7);
+    },
+    ordenes: {
+      async play() { if (motor.sonando) return; if (!foco()?.tracks.length) return 'Esa canción no tiene audios en ese equipo'; await puedeSonar(); await alternar(); },
+      async pausa() { if (motor.sonando) await alternar(); },
+      inicio: () => detener(),
+      async fade({ abajo }) { await puedeSonar(); if (!!motor.musicaAbajo !== !!abajo) await motor.alternarMusica(); },
+      empujar({ n }) { if (motor.cancion && Math.abs(n) === 1) motor.empujar(n); },
+      async cancion({ id, tocar }) {
+        const c = buscar(id);
+        if (!c || c.temporal) return 'Esa canción ya no está en el Set List';
+        if (!tocar) { if (!motor.sonando) await elegir(c); return; }
+        if (!c.tracks.length) return 'Esa canción no tiene audios en ese equipo';
+        if (motor.sonando && motor.cancion === c) return;
+        await puedeSonar();
+        await elegir(c, { cargar: true });
+        if (motor.cancion === c) await motor.reproducir();
+      },
+      async seccion({ cancion, id, si }) {
+        if (motor.cancion?.id !== cancion || !seccion(id)) return 'Esa canción todavía no está lista';
+        if (!motor.sonando || (motor.enCola === id) !== !!si) await motor.pedirSeccion(id);
+      },
+      async repetir({ id }) { await enSuCancion(); if (id && !seccion(id)) return; motor.repetir = id || null; pintarSecciones(); },
+      async una({ id }) { await enSuCancion(); if (id && !seccion(id)) return; motor.repetirUna = id || null; pintarSecciones(); },
+      platillo({ si }) { if (!motor.sonando) return 'Funciona con la canción sonando'; if (!!motor.bajada !== !!si) motor.armarBajada(); },
+      grupo({ g, si }) { if (!motor.sonando) return 'Funciona con la canción sonando'; if (['o', 'b'].includes(g) && motor.grupos.has(g) !== !!si) motor.alternarGrupo(g); },
+      async pad({ si }) {
+        if ((pad.activa() !== null) === !!si) return;
+        if (si && notaDePad(cancionDelPad()) === null) return 'Elige la nota del pad en ese equipo';
+        if (si) await puedeSonar();
+        await $('#bPad').onclick();
+      },
+      padVol({ v }) { $('#faderPad').value = Math.max(0, Math.min(TOPE, Number(v) || 0)); $('#faderPad').oninput({ target: $('#faderPad') }); ponerLecturasDb(); },
+      master({ v }) { $('#master').value = Math.max(0, Math.min(TOPE, Number(v) || 0)); motor.volumenGeneral(aGanancia(Number($('#master').value))); ponerLecturasDb(); },
+      mezcla({ cancion, ch, k, v }) { const c = buscar(cancion); if (c?.mix[ch]) cambiarMezcla(c, [c.mix[ch]], k, v); },
+      pista({ cancion, id, k, v }) {
+        const c = buscar(cancion), t = c?.tracks.find((x) => x.id === id);
+        if (!t) return;
+        const grupo = c.mix[t.ch];
+        if (k === 'mute' && !v && grupo?.mute) {   // estaba callada por su grupo: se abre solo esta
+          for (const x of c.tracks) if (x.ch === t.ch) x.mute = true;
+          grupo.mute = false;
+        }
+        cambiarMezcla(c, [t], k, v);
+      },
+      async clic({ si }) { await enSuCancion(); metronomo(!!si); },
+      async guia({ si }) { await enSuCancion(); metronomo(!!si, 'guiaGen'); },
+      async tono({ id, v }) { const c = buscar(id); if (c && Number.isInteger(v)) await ponerTono(c, v); },
+    },
+  };
+  crearRemoto({
+    nube, sede, el, sigla, reloj, aviso, iconos: { ...ICONOS, faders: FADERS, espectro: ESPECTRO },
+    // Mientras se maneja otro equipo, este queda en silencio.
+    alControlar: (si) => { if (si) { if (motor.sonando) motor.pausar(); if (pad.activa() !== null) { pad.parar(); pintarPad(); } } },
+  }).then((r) => {
+    remoto = r;
+    $('#maEquipos').onclick = () => { $('#menuAjustes').hidden = true; r.abrir(); };
+  }).catch((e) => registrar('REMOTO', e));
+}
