@@ -37,7 +37,7 @@ function picos(buffer) {
 
 // El volumen del DAW se llena desde la izquierda hasta la perilla.
 // El volumen se ve como en Ableton: un casillero con los decibeles, que se llena según el nivel.
-const pintarNivelDaw = (vol) => {
+export const pintarNivelDaw = (vol) => {
   vol.parentElement.style.setProperty('--hasta', String(vol.value / TOPE));
   const g = aGanancia(Number(vol.value)), db = 20 * Math.log10(g);
   const texto = g <= 0 ? '-∞' : Math.abs(db) < 0.05 ? '0.0' : (db > 0 ? '+' : '') + db.toFixed(1);
@@ -45,7 +45,7 @@ const pintarNivelDaw = (vol) => {
   vol.setAttribute('aria-valuetext', `${texto} dB`);
 };
 // Se cambia arrastrando (arriba o a la derecha sube): un toque suelto no mueve el nivel. Doble toque: 0 dB.
-const arrastrarNivel = (vol) => {
+export const arrastrarNivel = (vol) => {
   const poner = (v) => {
     const antes = vol.value;
     vol.value = v;

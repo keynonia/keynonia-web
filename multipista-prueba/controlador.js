@@ -1,15 +1,33 @@
 // Mapa controlador MIDI: como en Ableton. Se activa el modo, se toca un control naranja de la pantalla
 // y después se aprieta una tecla o se gira una perilla del controlador. Desde ahí ese control responde a él.
 // Lo asignado se guarda en este equipo, porque cada computador y cada controlador son distintos.
+import { TOPE } from './escala.js';
+import { pintarNivelDaw, arrastrarNivel } from './daw.js';
 const CLAVE = 'km-controlador';
+const CLAVE_TOPES = 'km-controlador-topes';
+// Faders de volumen: a estos se les puede poner un máximo.
+const esVolumen = (clave) => /^rango:(Volumen |master$|faderPad$)/.test(clave);
 const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-// Lo que no se mapea: los cuadros de diálogo, la propia ventana del mapa y los menús.
-const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bControlador';
+// Lo que no se mapea: los cuadros de diálogo, la propia ventana del mapa y los menús. El botón ≡ queda libre
+// porque desde ahí se enciende y se apaga este modo.
+const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes';
 
 export function crearControlador({ aviso }) {
   let mapa = {};                       // «estado:dato» del controlador → clave del control en pantalla
   try { mapa = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { /* mapa vacío */ }
-  const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(mapa)); } catch { /* sin almacenamiento */ } };
+  // El botón ≡ y su menú se podían asignar antes: esas asignaciones se sueltan.
+  for (const k of Object.keys(mapa)) if (/^boton:(bAjustes|ma[A-Z]\w*)$/.test(mapa[k])) delete mapa[k];
+  let topes = {};                      // fader → hasta dónde llega con el controlador arriba (en la escala del fader)
+  try { topes = JSON.parse(localStorage.getItem(CLAVE_TOPES)) || {}; } catch { /* sin topes */ }
+  const topeDe = (clave) => (Number.isFinite(topes[clave]) ? Math.max(0, Math.min(TOPE, topes[clave])) : TOPE);
+  function guardar() {
+    const puestos = new Set(Object.values(mapa));
+    for (const k of Object.keys(topes)) if (!puestos.has(k)) delete topes[k];      // sin asignación, su tope no queda dando vueltas
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify(mapa));
+      localStorage.setItem(CLAVE_TOPES, JSON.stringify(topes));
+    } catch { /* sin almacenamiento */ }
+  }
   let activo = false;
   let elegido = null;                  // clave del control que espera su tecla
   const anterior = {};                 // último valor de cada perilla, para detectar el golpe
@@ -78,6 +96,8 @@ export function crearControlador({ aviso }) {
       const caja = document.createElement('div');
       caja.className = `mcBox${msg ? ' asignado' : ''}${c.clave === elegido ? ' elegido' : ''}${c.tipo === 'rango' ? ' rango' : ''}`;
       Object.assign(caja.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      // Un control apagado (el Master con candado) no recibe toques: los recibe su cuadro.
+      if (c.el.disabled) { caja.style.pointerEvents = 'auto'; caja.onpointerdown = () => elegir(c); }
       if (msg) {
         const chip = document.createElement('span');
         chip.textContent = etiqueta(msg);
@@ -106,7 +126,7 @@ export function crearControlador({ aviso }) {
     quitar.onclick = quitarAsignacion;
     const listo = document.createElement('button');
     listo.className = 'tecla activo mcListo';
-    listo.textContent = 'Listo';
+    listo.textContent = 'Guardar configuración MIDI';
     listo.onclick = () => alternar(false);
     banner.append(texto, quitar, listo);
     document.body.append(capa, banner);
@@ -128,7 +148,7 @@ export function crearControlador({ aviso }) {
 
   // Toda pulsación sobre un control naranja lo elige en vez de usarlo.
   const bloquear = (e) => {
-    if (!activo || e.target.closest('#mcBanner, #bControlador')) return;
+    if (!activo || e.target.closest('#mcBanner, #bControlador, #bAjustes, #menuAjustes')) return;
     const c = candidatos().find((x) => x.el.contains(e.target));
     if (!c) return;
     e.preventDefault();
@@ -137,7 +157,7 @@ export function crearControlador({ aviso }) {
   };
   const EVENTOS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
   const teclas = (e) => {
-    if (!activo) return;
+    if (!activo || document.querySelector('dialog[open]')) return;      // en la ventana, las teclas son de ella
     if (e.key === 'Escape') { e.preventDefault(); alternar(false); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && elegido) { e.preventDefault(); quitarAsignacion(); }
   };
@@ -164,7 +184,47 @@ export function crearControlador({ aviso }) {
       removeEventListener('scroll', pintar, true);
       clearInterval(reloj);
       if (capa) capa.hidden = banner.hidden = true;
+      guardar();
+      aviso('Configuración MIDI guardada', 2500);
     }
+  }
+
+  // ---------- Ajustes MIDI: hasta qué volumen llega cada fader asignado ----------
+  let ventana = null;
+  const nodo = (tag, props, ...hijos) => { const n = Object.assign(document.createElement(tag), props); n.append(...hijos); return n; };
+  const nombreDe = (clave) => (clave === 'rango:master' ? 'Master' : clave === 'rango:faderPad' ? 'Pad'
+    : clave.replace(/^rango:Volumen /, '').replace(/\.(wav|mp3|m4a|ogg|flac|aiff?)$/i, ''));
+  function ajustes() {
+    if (ventana) return;
+    elegido = null;
+    const nuevos = {};
+    const filas = Object.entries(mapa).filter(([, clave]) => esVolumen(clave)).map(([msg, clave]) => {
+      const nombre = nombreDe(clave);
+      const vol = nodo('input', { type: 'range', min: 0, max: TOPE, step: 1, title: 'Arrastra para cambiarlo · doble toque = 0 dB' });
+      vol.setAttribute('aria-label', `Volumen máximo de ${nombre}`);
+      vol.value = nuevos[clave] = topeDe(clave);
+      const fila = nodo('div', { className: 'mcFila' }, nodo('label', { className: 'cajaVol' }, vol, nodo('output', {})),
+        nodo('span', { className: 'mcNombre', textContent: nombre }), nodo('small', { textContent: etiqueta(msg) }));
+      fila.dataset.msg = msg;
+      pintarNivelDaw(vol);
+      arrastrarNivel(vol);
+      vol.oninput = () => { nuevos[clave] = Number(vol.value); pintarNivelDaw(vol); };
+      return fila;
+    });
+    const cerrar = () => { ventana?.remove(); ventana = null; };
+    ventana = nodo('dialog', { id: 'dAjustesMidi' },
+      nodo('button', { className: 'cerrar', type: 'button', ariaLabel: 'Cerrar', textContent: '✕', onclick: () => ventana.close() }),
+      nodo('h3', { textContent: 'Ajustes MIDI' }),
+      nodo('p', { className: 'nota', textContent: filas.length ? 'Volumen máximo de cada fader con el controlador arriba del todo.' : 'Todavía no hay faders de volumen asignados. Toca un fader naranja y mueve el de tu controlador.' }),
+      nodo('div', { className: 'mcLista' }, ...filas),
+      ...(filas.length ? [nodo('button', { className: 'tecla activo', type: 'button', textContent: 'Guardar seteo MIDI', onclick: () => {
+        Object.assign(topes, nuevos);
+        cerrar();
+        alternar(false);                                   // guarda las asignaciones y los máximos, y termina
+      } })] : []));
+    ventana.addEventListener('close', cerrar);              // con ✕ los máximos quedan como estaban
+    document.body.append(ventana);
+    ventana.showModal();
   }
 
   // ---------- Lo que llega del controlador ----------
@@ -175,6 +235,11 @@ export function crearControlador({ aviso }) {
     if (tipo === 0x90 && d2 === 0) return false;           // soltar una tecla
     const clave = `${estado}:${d1}`;
     if (activo) {
+      if (ventana) {                                       // mover un fader del controlador muestra cuál es en la lista
+        for (const f of ventana.querySelectorAll('.mcFila')) f.classList.toggle('esta', f.dataset.msg === clave);
+        ventana.querySelector('.mcFila.esta')?.scrollIntoView({ block: 'nearest' });
+        return true;
+      }
       if (!elegido) return true;
       for (const k of Object.keys(mapa)) if (k === clave || mapa[k] === elegido) delete mapa[k];
       mapa[clave] = elegido;
@@ -190,7 +255,7 @@ export function crearControlador({ aviso }) {
     if (!c) return true;                                   // ese control no está en esta pantalla
     if (c.tipo === 'rango') {
       if (tipo !== 0xb0) return true;
-      const min = Number(c.el.min) || 0, max = Number(c.el.max) || 1;
+      const min = Number(c.el.min) || 0, max = esVolumen(destino) ? topeDe(destino) : Number(c.el.max) || 1;
       c.el.value = String(min + (d2 / 127) * (max - min));
       c.el.dispatchEvent(new Event('input', { bubbles: true }));
       c.el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -205,5 +270,5 @@ export function crearControlador({ aviso }) {
     return true;
   }
 
-  return { alternar, mensaje, activo: () => activo };
+  return { alternar, ajustes, mensaje, activo: () => activo };
 }

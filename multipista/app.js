@@ -3187,6 +3187,15 @@ $('#registroSw').onclick = () => {
   $('#avisoRegistro').hidden = si;
 };
 $('#bAjustes').onclick = () => {
+  // Asignando MIDI: solo se puede guardar o ajustar; lo demás queda en gris hasta terminar.
+  const mapeando = controlador.activo();
+  $('#maMidi span').textContent = mapeando ? 'Guardar configuración MIDI' : 'MIDI controlador';
+  $('#maMidiAjustes').hidden = !mapeando;
+  for (const b of $('#menuAjustes').querySelectorAll('.mpFila')) {
+    const suya = b.id === 'maMidi' || b.id === 'maMidiAjustes';
+    b.disabled = mapeando && !suya;
+    b.classList.toggle('encendido', mapeando && suya);
+  }
   const m = $('#menuAjustes'); m.hidden = !m.hidden;   // en el celular: un menú con Configuraciones y MIDI controlador
   const b = $('#bAjustes').getBoundingClientRect();
   m.style.top = (b.bottom + 6) + 'px'; m.style.right = '8px';
@@ -3194,6 +3203,7 @@ $('#bAjustes').onclick = () => {
   $('#maCatalogo').hidden = true;                          // publicar en el catálogo: solo la cuenta maestra
   esMaestra().then((es) => { $('#maCatalogo').hidden = !es; });
 };
+$('#maMidiAjustes').onclick = () => { $('#menuAjustes').hidden = true; controlador.ajustes(); };
 $('#maConfig').onclick = () => { $('#menuAjustes').hidden = true; abrirConfiguraciones(); };
 $('#maMidi').onclick = () => { $('#menuAjustes').hidden = true; controlador.alternar(); };
 $('#maNube').onclick = () => { $('#menuAjustes').hidden = true; abrirFichaNube('nube'); };

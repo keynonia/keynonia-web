@@ -1462,3 +1462,24 @@ body.movil:has(#canalPad:not([hidden])) { grid-template-columns: minmax(0, 1fr) 
   #dPad #padListo { min-height: 44px; margin-top: 8px; }
   #dNombrePad { margin-top: 8px; }
 }
+
+/* Modo MIDI controlador: el menú ≡ queda por encima de los cuadros naranjos y muestra cómo apagarlo. */
+body.mapeandoControlador #menuAjustes { z-index: 9200; }
+body.mapeandoControlador #bAjustes { background: #f2994a; color: #1b1206; }
+#menuAjustes .mpFila.encendido { color: #f2994a; font-weight: 700; }
+
+#menuAjustes .mpFila:disabled { opacity: .35; cursor: default; }
+/* Ajustes MIDI: el casillero de volumen es el mismo de la vista DAW, más grande para el dedo. */
+#dAjustesMidi { width: min(440px, 94vw); }
+#dAjustesMidi h3, #dAjustesMidi p { margin: 0; }
+.mcLista { display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.mcLista:empty { display: none; }
+.mcFila { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 4px 10px; border-radius: 10px; background: #1a1b1e; }
+.mcFila.esta { box-shadow: inset 0 0 0 2px #f2994a; }
+.mcFila .mcNombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mcFila small { color: #f2994a; font-weight: 700; }
+.mcFila .cajaVol { position: relative; flex: 0 0 84px; height: 34px; box-sizing: border-box; border: 1px solid #878787; background: linear-gradient(90deg, #1a707f calc(var(--hasta, 0) * 100%), #1e1e1e 0); }
+.mcFila .cajaVol input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ns-resize; touch-action: none; }
+.mcFila .cajaVol output { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; pointer-events: none; font-variant-numeric: tabular-nums; }
+.mcFila .cajaVol:focus-within { border-color: #f2994a; }
+@media (max-height: 500px) { #dAjustesMidi { padding-top: 14px; } #dAjustesMidi h3, #dAjustesMidi p { padding-right: 56px; } #dAjustesMidi .mcLista { max-height: 40vh; } }
