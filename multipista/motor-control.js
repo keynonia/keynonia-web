@@ -6,7 +6,7 @@ import { aDeslizador } from './escala.js';
 const VACIO = { id: null, suena: false, dur: 0, cola: null, rep: null, una: null, baj: false, abajo: false, gr: [], nm: 1, ng: {}, nv: null, pad: false };
 const MEZCLA = ['vol', 'mute', 'solo', 'pan'];
 // Lo que se puede cambiar de una canción desde aquí (además de la mezcla y el tono).
-export const CAMPOS = ['padNota', 'clickGen', 'guiaGen', 'seguir', 'cruce', 'cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo'];
+export const CAMPOS = ['padNota', 'clickGen', 'guiaGen', 'seguir', 'cruce', 'cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo', 'ajusteVol', 'enBucle'];
 const foto = (c) => ({
   mix: Object.fromEntries(Object.entries(c.mix || {}).map(([k, m]) => [k, Object.fromEntries(MEZCLA.map((x) => [x, m[x]]))])),
   tr: Object.fromEntries(c.tracks.map((t) => [t.id, Object.fromEntries(MEZCLA.map((x) => [x, t[x]]))])),

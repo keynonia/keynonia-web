@@ -1,3 +1,4 @@
+import { pesoOido, intensidad } from './intensidad.js';
 import { segundosWav } from './pistas.js';
 import { avisos } from './estructura.js';
 import { ENVELOPE_VOCES } from './tono.js';
@@ -41,7 +42,9 @@ const ESPERA_TONO = 20 * 60000;       // cambiar el tono de una pista larga tard
 export const mezclaInicial = () =>
   Object.fromEntries(CANALES.map(([id]) => [id, { vol: 1, mute: false, solo: false, pan: 0 }]));
 
-const SONORIDAD = -18;   // dB: a este nivel quedan todas las canciones con «Volumen parejo»
+// Un proyecto solo MIDI no trae audio: lleva una pista de puro silencio, que le da su duración.
+export const soloMidi = (c) => !!c?.tracks?.length && c.tracks.every((t) => t.silencio > 0);
+const SONORIDAD = -19.5;   // dB, como los siente el oído: a este nivel quedan todas las canciones con «Volumen parejo»
 const PLATILLO_BAJO_BATERIA = 4;   // dB: el momento más fuerte del platillo queda esto por debajo de la batería
 
 export class Motor {
@@ -372,7 +375,7 @@ export class Motor {
   // ---------- Canciones listas ----------
   // Cada canción se convierte una sola vez y queda en el disco; aquí solo se tiene a mano su comienzo.
   clave(cancion) {
-    return cancion.tracks.map((t) => `${t.id}:${t.blob?.size || 0}`).join() + (cancion.arreglo?.length ? `|${JSON.stringify(cancion.arreglo)}` : '');
+    return cancion.tracks.map((t) => `${t.id}:${t.blob?.size || 0}${t.silencio ? `s${t.silencio}` : ''}`).join() + (cancion.arreglo?.length ? `|${JSON.stringify(cancion.arreglo)}` : '');
   }
 
   enMemoria(cancion, semitonos = cancion.tono || 0) {
@@ -418,6 +421,7 @@ export class Motor {
   }
 
   async decodificar(track) {
+    if (track.silencio) return this.ctx.createBuffer(1, Math.max(1, Math.round(track.silencio * this.ctx.sampleRate)), this.ctx.sampleRate);
     return this.compactar(await this.ctx.decodeAudioData(await leer(track.blob)));
   }
 
@@ -444,7 +448,15 @@ export class Motor {
     }
   }
 
+  // Pista de silencio: no ocupa disco ni memoria, solo tiene largo.
+  pistaSilencio(cancion, t) {
+    const sr = this.ctx.sampleRate, puntos = Math.ceil(t.silencio * ENV);
+    return { clave: `${cancion.id}|${t.id}|silencio${t.silencio}`, sr, cuadros: Math.round(t.silencio * sr), canales: 1, ganancia: 1, cifrada: false,
+      trozos: Array(Math.ceil(t.silencio / TROZO)).fill(null), pico: new Float32Array(puntos), rms: new Float32Array(puntos), datos: new Blob([]) };
+  }
+
   async pistaLista(cancion, t, semitonos, urgente, cuenta = { preparado: 0, dispositivo: 0 }) {
+    if (t.silencio) return this.pistaSilencio(cancion, t);
     const clave = this.claveDePista(cancion, t, semitonos);
     const hecha = await leerPista(clave);
     if (hecha) return hecha;
@@ -528,6 +540,7 @@ export class Motor {
         // De dónde salió el tono: «preparado» (de antemano), «dispositivo» (calculado aquí) o «mixto». Sin dato si todo estaba ya guardado.
         v.camino = v.cuenta.preparado && v.cuenta.dispositivo ? 'mixto' : v.cuenta.preparado ? 'preparado' : v.cuenta.dispositivo ? 'dispositivo' : null;
         if (v.camino) registrar('TONO', `${cancion.titulo || cancion.id} en ${semitonos > 0 ? '+' : ''}${semitonos}: ${v.cuenta.preparado} pistas preparadas, ${v.cuenta.dispositivo} calculadas aquí`);
+        for (const [i, p] of pistas.entries()) if (!SIEMPRE.has(tracks[i].ch) && !tracks[i].silencio) p.peso = await pesoOido(p).catch(() => 1);
         v.completos = pistas.map((p) => this.dibujo(p));
         await Promise.all(pistas.flatMap((p, i) => Array.from({ length: Math.min(CABEZA, p.trozos.length) },
           (_, k) => this.trozo(p, tracks[i].clips, k, true).promesa)));
@@ -728,7 +741,7 @@ export class Motor {
       this.soltarTrozos(`${p.ver.clave}#`);
     });
     this.duracion = this.duracionDe(c, this.pistas.map((p) => p.completo));
-    this.medida = this.sonoridad();
+    this.medida = this.medirCancion();
     this.aplicarMezcla();
     await this.pedir(this.pistas, this.pos);
   }
@@ -764,7 +777,7 @@ export class Motor {
         gain, fade, panner, salida: null, medidor: this.medidor(fade) };
     });
     this.duracion = this.duracionDe(cancion, v.completos);
-    this.medida = this.sonoridad();
+    this.medida = this.medirCancion();
     this.aplicarMezcla();
     await this.pedir(this.pistas, this.pos);
     return turno === this.turno;
@@ -788,12 +801,23 @@ export class Motor {
     return { db: 10 * Math.log10(media(fuerzas.filter((x) => x >= corte))), cima: 10 * Math.log10(cima) };
   }
 
+  // Cuán fuerte se siente la música de esta canción, con los faders de sus pistas como están ahora: una voz casi apagada
+  // no hace creer que la canción suena fuerte. Los faders de grupo no cuentan: moverlos es una decisión de quien toca.
+  medirCancion() {
+    const pistas = this.pistas.filter((p) => !SIEMPRE.has(p.canal) && p.original?.rms).map((p) => {
+      const t = this.cancion.tracks.find((x) => x.id === p.id);
+      return { rms: p.original.rms, pico: p.original.pico, peso: p.ver.peso || 1, vol: t?.mute || t?.apagada ? 0 : t?.vol ?? 1 };
+    }).filter((p) => p.vol > 0);
+    return intensidad(pistas);
+  }
+
   // Lo que se le sube o baja a la música de esta canción. Se sube solo hasta donde no sature.
   gananciaPareja() {
-    if (!this.parejo || !this.medida) return 1;
+    const propio = this.cancion?.ajusteVol || 0;       // lo que se le puso a mano en ⋮: vale siempre
+    if (!this.parejo || !this.medida) return 10 ** (propio / 20);
     let db = Math.max(-18, Math.min(6, SONORIDAD - this.medida.db));
-    if (db > 0) db = Math.min(db, Math.max(0, -1 - this.medida.cima));
-    return 10 ** ((db + (this.cancion.ajusteVol || 0)) / 20);
+    if (db > 0) db = Math.min(db, Math.max(0, -2.5 - this.medida.cima));
+    return 10 ** ((db + propio) / 20);
   }
 
   // A qué nivel suena la batería de esta canción, con sus faders y el volumen parejo. Sin batería, se estima con toda la música.
@@ -1401,6 +1425,8 @@ export class Motor {
       const sig = porId(this.cancion.remix[this.remixIdx + 1]);
       return sig ? { en, a: sig.t, tipo: 'remix' } : { en, a: null, tipo: 'fin' };
     }
+    // Proyecto MIDI en bucle: al llegar al final vuelve al comienzo.
+    if (this.cancion?.enBucle && en >= this.fin - 1e-6 && soloMidi(this.cancion)) return { en: this.fin, a: 0, tipo: 'bucle', entera: true };
     return null;
   }
 

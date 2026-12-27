@@ -64,6 +64,7 @@ document.addEventListener('touchstart', (e) => { if (e.target.matches?.(CUALES))
 document.addEventListener('pointerdown', (e) => {
   const mando = e.target;
   if (!mando.matches?.(CUALES) || e.button > 0 || mando.disabled) return;
+  if (document.body.classList.contains('mapeandoControlador') && !mando.closest('dialog')) return;   // asignando MIDI no se mueve nada
   if (mando.closest('.cajaVol')) return;   // el casillero de decibeles del DAW tiene su propio arrastre
   e.preventDefault();
   const vertical = mando.classList.contains('fader');

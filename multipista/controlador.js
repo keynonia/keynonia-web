@@ -10,13 +10,15 @@ const esVolumen = (clave) => /^rango:(Volumen |master$|faderPad$)/.test(clave);
 const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 // Lo que no se mapea: los cuadros de diálogo, la propia ventana del mapa y los menús. El botón ≡ queda libre
 // porque desde ahí se enciende y se apaga este modo.
-const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes';
+const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, .cerrar, .archivo, .asa, .asaPista';
+// Lo único que se puede usar mientras se asigna: el menú, la ventana y los botones que abren paneles («Pistas», «Proyectar») o cambian entre grupos y pistas.
+const LIBRE = 'dialog, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, .cerrar';
 
 export function crearControlador({ aviso }) {
   let mapa = {};                       // «estado:dato» del controlador → clave del control en pantalla
   try { mapa = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { /* mapa vacío */ }
-  // El botón ≡ y su menú se podían asignar antes: esas asignaciones se sueltan.
-  for (const k of Object.keys(mapa)) if (/^boton:(bAjustes|ma[A-Z]\w*)$/.test(mapa[k])) delete mapa[k];
+  // El botón ≡ y su menú, «Pistas» y «Proyectar» se podían asignar antes: esas asignaciones se sueltan.
+  for (const k of Object.keys(mapa)) if (/^boton:(bAjustes|ma[A-Z]\w*|Pistas|Proyectar|bGrupos)$/.test(mapa[k])) delete mapa[k];
   let topes = {};                      // fader → hasta dónde llega con el controlador arriba (en la escala del fader)
   try { topes = JSON.parse(localStorage.getItem(CLAVE_TOPES)) || {}; } catch { /* sin topes */ }
   const topeDe = (clave) => (Number.isFinite(topes[clave]) ? Math.max(0, Math.min(TOPE, topes[clave])) : TOPE);
@@ -57,11 +59,20 @@ export function crearControlador({ aviso }) {
       if (o.overflowY !== 'visible') { y0 = Math.max(y0, pr.top); y1 = Math.min(y1, pr.bottom); }
     }
     if (x1 - x0 < 6 || y1 - y0 < 6) return null;
-    const encima = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
-    if (encima && !e.contains(encima) && !encima.contains(e) && !encima.closest('#mcCapa')) return null;   // lo tapa otro control
+    const encima = document.elementsFromPoint((x0 + x1) / 2, (y0 + y1) / 2).find((x) => !x.closest('#mcCapa'));
+    if (encima && !e.contains(encima) && !encima.contains(e)) return null;   // lo tapa otro control
     return { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
   }
 
+  function* controles() {
+    for (const nodo of document.querySelectorAll('button, input[type=range], input[type=checkbox]')) {
+      const nombre = (nodo.getAttribute('aria-label') || nodo.title || nodo.textContent || '').trim();
+      const id = nodo.id || nombre;
+      if (!id || nodo.closest('#marcas, .cancion')) continue;
+      const tipo = nodo.type === 'range' ? 'rango' : 'boton';
+      yield { clave: `${tipo}:${id}`, el: nodo, tipo, nombre: nombre || id };
+    }
+  }
   // Todo lo que se puede apretar o mover en la pantalla de ahora, con un nombre que no cambia.
   function candidatos() {
     const lista = [], vistos = new Set();
@@ -72,18 +83,59 @@ export function crearControlador({ aviso }) {
       vistos.add(clave);
       lista.push({ clave, el: nodo, tipo, nombre, area });
     };
-    for (const nodo of document.querySelectorAll('button, input[type=range], input[type=checkbox]')) {
-      const nombre = (nodo.getAttribute('aria-label') || nodo.title || nodo.textContent || '').trim();
-      const id = nodo.id || nombre;
-      if (!id || nodo.closest('#marcas, .cancion')) continue;
-      const tipo = nodo.type === 'range' ? 'rango' : 'boton';
-      poner(`${tipo}:${id}`, nodo, tipo, nombre || id);
-    }
+    for (const x of controles()) poner(x.clave, x.el, x.tipo, x.nombre);
     [...document.querySelectorAll('#marcas > *')].forEach((m, i) => poner(`seccion:${i + 1}`, m.querySelector('.sigla') || m, 'boton', `Sección ${i + 1}`));
     [...document.querySelectorAll('.cancion')].forEach((m, i) => poner(`cancion:${i + 1}`, m, 'boton', `Canción ${i + 1}`));
     return lista;
   }
   const buscar = (clave) => candidatos().find((c) => c.clave === clave);
+  // El fader que mueve el controlador, sin revisar toda la pantalla en cada mensaje (eso lo hacía ir atrasado).
+  // Vale aunque quede fuera de la vista: con la fila corrida o en la vista DAW.
+  const conocidos = new Map();
+  function buscarFader(clave) {
+    const ya = conocidos.get(clave);
+    if (ya?.isConnected && ya.checkVisibility()) return ya;
+    let otro = null;
+    for (const x of controles()) {
+      if (x.clave !== clave || x.el.closest(FUERA)) continue;
+      if (x.el.checkVisibility()) { otro = x.el; break; }
+      otro ||= x.el;
+    }
+    if (otro) conocidos.set(clave, otro); else conocidos.delete(clave);
+    return otro;
+  }
+  // Lo último que marcó cada perilla se aplica al tiro; si llegan muchos mensajes seguidos, a lo más uno cada 12 ms.
+  // «change» (guardar y redibujar) va solo cuando la perilla se queda quieta.
+  const moviendo = new Map();
+  function mover(clave, d2) {
+    const m = moviendo.get(clave) || {};
+    moviendo.set(clave, m);
+    m.valor = d2;
+    clearTimeout(m.quieto);
+    m.quieto = setTimeout(() => {
+      if (m.reloj) { clearTimeout(m.reloj); m.reloj = 0; ponerFader(clave, m); }
+      moviendo.delete(clave);
+      const e = buscarFader(clave);
+      if (!e) return;
+      const v = e.value;
+      e.step = m.paso || 1;
+      if (e.value !== v) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }
+      e.dispatchEvent(new Event('change', { bubbles: true }));
+    }, 300);
+    if (m.reloj) return;
+    const falta = 12 - (performance.now() - (m.ultimo || 0));
+    if (falta <= 0 || document.hidden) ponerFader(clave, m);
+    else m.reloj = setTimeout(() => { m.reloj = 0; ponerFader(clave, m); }, falta);
+  }
+  function ponerFader(clave, m) {
+    const e = buscarFader(clave);
+    if (!e) return;
+    m.ultimo = performance.now();
+    const min = Number(e.min) || 0, max = esVolumen(clave) ? topeDe(clave) : Number(e.max) || 1;
+    if (e.step !== 'any') { m.paso = e.step; e.step = 'any'; }      // con pasos enteros se ve a tirones
+    e.value = String(min + (m.valor / 127) * (max - min));
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   const mensajeDe = (clave) => Object.keys(mapa).find((k) => mapa[k] === clave);
 
   // ---------- Lo que se ve en el modo ----------
@@ -146,18 +198,29 @@ export function crearControlador({ aviso }) {
     pintar();
   }
 
-  // Toda pulsación sobre un control naranja lo elige en vez de usarlo.
+  // Mientras se asigna, nada de la pantalla se usa: tocar un control naranja solo lo elige y todo lo demás no responde.
+  // Se escucha en la ventana, antes que cualquier otro: si un fader alcanzara a tomarse, quedaría pegado al mouse.
+  let toque = null;
   const bloquear = (e) => {
-    if (!activo || e.target.closest('#mcBanner, #bControlador, #bAjustes, #menuAjustes')) return;
-    const c = candidatos().find((x) => x.el.contains(e.target));
-    if (!c) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === 'click') elegir(c);
+    if (!activo) return;
+    const n = e.target;
+    if (n.closest?.(LIBRE)) return;
+    const c = candidatos().find((x) => x.el.contains(n));
+    if (!c && n.closest?.('#mezcla') && !n.closest('input, button, select, label')) return;   // la fila de faders se puede correr
+    if (e.cancelable && (!e.type.startsWith('touch') || n.type === 'range')) e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'pointerdown') toque = c ? { clave: c.clave, x: e.clientX, y: e.clientY } : null;
+    // Vale soltar sin haberse movido (con el dedo el navegador no siempre avisa «click»). El «click» que viene después no cuenta;
+    // el que llega solo, sin puntero, es de un teclado.
+    const quieto = e.type === 'pointerup' && c && toque?.clave === c.clave && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) < 8;
+    if (quieto || (e.type === 'click' && c && e.detail === 0 && !e.pointerType)) elegir(c);
+    if (e.type === 'pointerup') toque = null;
   };
-  const EVENTOS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
+  const EVENTOS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick', 'contextmenu', 'dragstart'];
+  const OIR = { capture: true, passive: false };
   const teclas = (e) => {
     if (!activo || document.querySelector('dialog[open]')) return;      // en la ventana, las teclas son de ella
+    if (e.target.matches?.('input[type=range], select') && /^(Arrow|Page|Home|End)/.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.key === 'Escape') { e.preventDefault(); alternar(false); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && elegido) { e.preventDefault(); quitarAsignacion(); }
   };
@@ -171,15 +234,15 @@ export function crearControlador({ aviso }) {
     if (activo) {
       if (!capa) crearPantalla();
       capa.hidden = banner.hidden = false;
-      for (const t of EVENTOS) document.addEventListener(t, bloquear, true);
-      document.addEventListener('keydown', teclas, true);
+      for (const t of EVENTOS) addEventListener(t, bloquear, OIR);
+      addEventListener('keydown', teclas, true);
       addEventListener('resize', pintar);
       addEventListener('scroll', pintar, true);       // al deslizar la mezcla, los cuadros se mueven con ella
       reloj = setInterval(pintar, 400);
       pintar();
     } else {
-      for (const t of EVENTOS) document.removeEventListener(t, bloquear, true);
-      document.removeEventListener('keydown', teclas, true);
+      for (const t of EVENTOS) removeEventListener(t, bloquear, OIR);
+      removeEventListener('keydown', teclas, true);
       removeEventListener('resize', pintar);
       removeEventListener('scroll', pintar, true);
       clearInterval(reloj);
@@ -278,14 +341,8 @@ export function crearControlador({ aviso }) {
     }
     const destino = mapa[clave];
     if (!destino) return false;
-    const c = buscar(destino);
-    if (!c) return true;                                   // ese control no está en esta pantalla
-    if (c.tipo === 'rango') {
-      if (tipo !== 0xb0) return true;
-      const min = Number(c.el.min) || 0, max = esVolumen(destino) ? topeDe(destino) : Number(c.el.max) || 1;
-      c.el.value = String(min + (d2 / 127) * (max - min));
-      c.el.dispatchEvent(new Event('input', { bubbles: true }));
-      c.el.dispatchEvent(new Event('change', { bubbles: true }));
+    if (destino.startsWith('rango:')) {
+      if (tipo === 0xb0) mover(destino, d2);
       return true;
     }
     if (tipo === 0xb0) {                                   // una perilla como botón: actúa al pasar de la mitad
@@ -293,7 +350,7 @@ export function crearControlador({ aviso }) {
       anterior[clave] = d2;
       if (!(d2 >= 64 && antes < 64)) return true;
     }
-    c.el.click();
+    buscar(destino)?.el.click();                           // si ese control no está en esta pantalla, no pasa nada
     return true;
   }
 

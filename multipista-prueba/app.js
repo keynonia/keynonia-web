@@ -1,6 +1,6 @@
 import { CONTROL, cada } from './modo.js';   // primero: en modo control bloquea las escrituras
 import { MotorControl, CAMPOS } from './motor-control.js';
-import { Motor, CANALES, SIEMPRE, SIN_TONO, mezclaInicial, CIMA_FINAL } from './engine.js';
+import { Motor, CANALES, SIEMPRE, SIN_TONO, mezclaInicial, CIMA_FINAL, soloMidi } from './engine.js';
 import { crearHistorial } from './historial.js';
 import { crearProyectos } from './proyectos.js';
 import { crearInterfaces, sincronizar, limpiarNombre, SIN_NOMBRE, CUENTA } from './interfaces.js';
@@ -17,7 +17,7 @@ import * as difusion from './difusion.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
 import { prepararTempo, faltaTempo } from './tempoprep.js';
-import { puente as puenteMidi, pintarBiblioteca, leerArchivo, pistasDeMidi, notasDeComando, escribirMidi, guardarArchivo, carpetas as carpetasMidi, permiso as permisoMidi, nombreDeNota, arrastrando } from './midiarchivos.js';
+import { puente as puenteMidi, pintarBiblioteca, leerArchivo, analizarMidi, pistasDeMidi, notasDeComando, escribirMidi, guardarArchivo, carpetas as carpetasMidi, permiso as permisoMidi, nombreDeNota, arrastrando } from './midiarchivos.js';
 import { crearMidi } from './midi.js';
 import { crearSeleccion } from './seleccion.js';
 import { grupoDe, nombreVisible } from './grupos.js';
@@ -129,7 +129,25 @@ let canciones = [];
 let actual = null;
 let picos = [];
 
+const MAX_SILENCIO = 3 * 3600;          // lo más que puede durar un proyecto MIDI
 const guardar = () => actual && datos.guardar(actual);
+// Mientras se mueve un fader se guarda una sola vez, al quedarse quieto: guardar en cada paso lo ponía lento.
+let porGuardar = null, relojGuardar = 0;
+function soltarGuardado() {
+  clearTimeout(relojGuardar);
+  const c = porGuardar;
+  porGuardar = null;
+  if (c && (c === actual || canciones.includes(c))) datos.guardar(c).catch(() => {});
+}
+function guardarPronto() {
+  if (CONTROL || !actual) return guardar();       // manejando otro equipo, cada paso se manda al tiro
+  if (porGuardar && porGuardar !== actual) soltarGuardado();
+  porGuardar = actual;
+  clearTimeout(relojGuardar);
+  relojGuardar = setTimeout(soltarGuardado, 300);
+}
+addEventListener('pagehide', soltarGuardado);
+document.addEventListener('visibilitychange', () => { if (document.hidden) soltarGuardado(); });
 
 // Historial: deshacer, rehacer y volver a un punto anterior de la canción que se mira.
 const historial = crearHistorial({
@@ -384,21 +402,22 @@ async function agregarPistas(archivos, canal) {
   const creada = !actual;
   if (!actual) await nuevaCancion();
   const nuevas = [...archivos].map((f) => ({ id: datos.nuevoId(), ch: canal || grupoDe(f.name), name: f.name, blob: f }));
+  const antes = actual.tracks, conAudio = antes.filter((t) => !t.silencio);   // con audios de verdad, el silencio de un proyecto MIDI sobra
   try {
-    await respaldarAntes({ ...actual, tracks: [...actual.tracks, ...nuevas], derechos: aceptacion });
+    await respaldarAntes({ ...actual, tracks: [...conAudio, ...nuevas], derechos: aceptacion });
   } catch (e) {
     if (creada) await eliminar(actual, true);
     aviso(`No se cargaron los audios: ${e.message}`, 10000);
     return false;
   }
   if (!actual.tracks.length && !$('#nuevaTono').value) delete actual.tonoAudioOk;
-  actual.tracks.push(...nuevas);
+  actual.tracks = [...conAudio, ...nuevas];
   marcarDerechos(actual);
   actual.respaldoSeguro = Date.now();   // ya está en Keynonia
   try {
     await guardar();
   } catch {
-    actual.tracks.splice(-nuevas.length);
+    actual.tracks = antes;
     aviso('No hay espacio para guardar esos audios en este equipo', 6000);
     return false;
   }
@@ -530,7 +549,7 @@ function controles(id, nombre) {
     for (const x of canalesElegidos.objetivos(id)) actual.mix[x][k] = v;
     if (k === 'vol') seguirFaders(id);
     motor.aplicarMezcla();
-    guardar();
+    if (k === 'vol' || k === 'pan') guardarPronto(); else guardar();
   };
   const boton = (k, letra, titulo, clase = '', icono = '') => {
     const b = el('button', {
@@ -770,7 +789,7 @@ function tiraDeGrupo([id, nombre]) {
           if (x === 'guia') actual.salidaGuia = v;
         }
         pintarMezcla();
-        for (const x of canalesElegidos.objetivos(id)) if (x === 'click' || x === 'guia') salidaParaTodas(x, v);
+        salidaParaTodas([...canalesElegidos.objetivos(id)], v);
       },
     }));
   }
@@ -790,7 +809,7 @@ function tiraDePista(t, orden) {
   const cambiar = (k, v) => {
     for (const p of pistasElegidas.objetivos(t)) p[k] = v;
     motor.aplicarMezcla();
-    guardar();
+    if (k === 'vol' || k === 'pan') guardarPronto(); else guardar();
   };
   const grupo = actual.mix[t.ch];
   const muda = !!(t.mute || grupo.mute);
@@ -830,7 +849,7 @@ function tiraDePista(t, orden) {
         for (const p of objetivos) p.salida = v;
         pintarMezcla();
         // Pista de clic o de guía: se pregunta si esa salida vale para todas las canciones.
-        for (const ch of new Set(objetivos.map((p) => p.ch))) if (ch === "click" || ch === "guia") salidaParaTodas(ch, v);
+        salidaParaTodas(objetivos.map((p) => p.ch), v);
       },
     }));
   }
@@ -859,33 +878,46 @@ $('#salidaMaster').onchange = (e) => {
   pintarMezcla();
   daw?.pintar();
 };
-// Clic o guía: si hay más canciones, se pregunta si esa salida vale para todas.
-async function salidaParaTodas(tipo, valor) {
+// Clic o guía: se pregunta si esa salida vale para todas las canciones. La pregunta sale al instante, sin esperar al disco
+// (antes esperaba a leer todas las canciones guardadas y, con el equipo ocupado, aparecía mucho después y repetida). Nunca hay dos.
+let preguntaSalida = null;
+function salidaParaTodas(tipos, valor) {
   if (CONTROL) return;
-  const nombre = tipo === 'click' ? 'clics' : 'guías';
-  const todas = await datos.todas().catch(() => []);
-  if (todas.length < 2) return;
+  tipos = [...new Set([tipos].flat())].filter((x) => x === 'click' || x === 'guia');
+  if (!tipos.length) return;
+  preguntaSalida?.close();
+  const nombre = tipos.map((x) => (x === 'click' ? 'los clics' : 'las guías')).join(' y ');
+  const Nombre = nombre[0].toUpperCase() + nombre.slice(1);
   const texto = (opcionesSalida(motor.salidas).find(([v]) => v === valor) || [valor, valor])[1];
+  const poner = (c) => {
+    acomodarCancion(c);
+    for (const t of c.tracks || []) if (tipos.includes(t.ch)) t.salida = valor;
+    if (tipos.includes('click')) c.salidaClick = valor;
+    if (tipos.includes('guia')) c.salidaGuia = valor;
+  };
   const aplicar = async () => {
     d.close();
-    for (const c of todas) {
-      const viva = canciones.find((x) => x.id === c.id) || (actual?.id === c.id ? actual : c);
-      acomodarCancion(viva);
-      for (const t of viva.tracks || []) if (t.ch === tipo) t.salida = valor;
-      if (tipo === 'click') viva.salidaClick = valor; else viva.salidaGuia = valor;
-      await datos.guardar(viva);
-    }
-    if (interfaz) interfaces.poner(interfaz, tipo, valor);   // y las canciones que se agreguen después
+    if (interfaz) for (const x of tipos) interfaces.poner(interfaz, x, valor);   // y las canciones que se agreguen después
+    const vivas = [...new Set([...canciones, actual, motor.cancion])].filter(Boolean);
+    vivas.forEach(poner);                 // las del Set List cambian al tiro
     motor.aplicarMezcla();
     pintarMezcla();
     daw?.pintar();
-    aviso(`Los ${nombre} de las ${todas.length} canciones salen por «${texto}»`, 5000);
+    aviso(`${Nombre} de todas las canciones salen por «${texto}»`, 5000);
+    for (const c of vivas) await datos.guardar(c).catch(() => {});
+    for (const c of await datos.todas().catch(() => [])) {      // y las que no están en el Set List, por detrás
+      if (vivas.some((x) => x.id === c.id) || canciones.some((x) => x.id === c.id)) continue;
+      poner(c);
+      await datos.guardar(c).catch(() => {});
+    }
   };
-  const d = dialogoRep(`¿Aplicar esta salida a todos los ${nombre}?`,
-    el('p', { textContent: `Los ${nombre} de las ${todas.length} canciones saldrían por «${texto}».` }),
-    el('button', { className: 'tecla activo', type: 'button', textContent: `Sí, todos los ${nombre}`, onclick: aplicar }),
+  const d = dialogoRep(`¿Aplicar esta salida a ${tipos.length > 1 ? 'todos los clics y las guías' : tipos[0] === 'click' ? 'todos los clics' : 'todas las guías'}?`,
+    el('p', { textContent: `${Nombre} de todas las canciones saldrían por «${texto}».` }),
+    el('button', { className: 'tecla activo', type: 'button', textContent: 'Sí, en todas las canciones', onclick: aplicar }),
     el('button', { className: 'tecla', type: 'button', textContent: 'Solo esta canción', onclick: () => d.close() }));
   d.classList.add('grande');
+  preguntaSalida = d;
+  d.addEventListener('close', () => { if (preguntaSalida === d) preguntaSalida = null; });
 }
 function pintarMezcla() {
   pintarSalidaMaster();
@@ -2444,7 +2476,7 @@ function marcarMemoria() {
 
 // Tonalidad: la que diga el nombre de la canción o de sus archivos; si no, la que se escucha.
 const sinResultado = new Set();
-const faltaTono = (c) => !c.tonalidad && !c.tonalidadManual && !sinResultado.has(`${c.id} ${motor.clave(c)}`);
+const faltaTono = (c) => !soloMidi(c) && !c.tonalidad && !c.tonalidadManual && !sinResultado.has(`${c.id} ${motor.clave(c)}`);
 // ---------- El 0 es siempre el del audio ----------
 // La tonalidad «original» de una canción es la de SUS audios (un cover puede estar en otra nota que la de
 // la ficha de Keynonia). Los semitonos se cuentan desde ahí.
@@ -2467,7 +2499,7 @@ function fijarTonoAudio(c, tono) {
 
 const tonoPreguntado = new Set();
 async function verificarTono(c) {
-  if (CONTROL || !c?.tracks.length || c.tonoAudioOk || motor.sonando || tonoPreguntado.has(c.id)) return;
+  if (CONTROL || !c?.tracks.length || soloMidi(c) || c.tonoAudioOk || motor.sonando || tonoPreguntado.has(c.id)) return;
   const votos = {};
   for (const t of c.tracks) {
     const v = delNombre(t.blob?.name || '').tono;
@@ -2836,7 +2868,15 @@ function cuadro() {
 // Si el nombre ya traía la tonalidad o los bpm, no se repiten: la tonalidad va entre paréntesis.
 const tituloVisible = (c) => (c.tonalidad && delNombre(c.titulo).titulo) || c.titulo;
 
+function alternarBucle(c) {
+  c.enBucle = !c.enBucle;
+  pintarCanciones();
+  datos.guardar(c);
+  aviso(c.enBucle ? `«${tituloVisible(c)}» se repite en bucle` : `«${tituloVisible(c)}» termina al llegar al final`, 3000);
+}
+let llevandoTarjeta = false, pintarAlSoltar = false;   // con una carátula en la mano la fila no se redibuja: se soltaría sola
 function pintarCanciones() {
+  if (llevandoTarjeta) { pintarAlSoltar = true; return; }
   $('#canciones').replaceChildren(...canciones.map((c, i) => {
     const titulo = tituloVisible(c);
     const portada = el('span', { className: 'portada', textContent: c.portada || c.portadaUrl || c.conFoto ? '' : titulo });
@@ -2854,6 +2894,12 @@ function pintarCanciones() {
       portada, asa, puntos, el('span', { className: 'numero', textContent: String(i + 1), title: `Canción ${i + 1} del Set List` }), el('span', { className: 'pie', title: c.artista || c.titulo },
         el('span', { textContent: titulo }), el('b', { textContent: tono })));
     // Los círculos entre carátulas: la flecha y la cruz solo si hay una canción después; el platillo y el pad valen por sí solos.
+    if (soloMidi(c)) {
+      const bucle = el('span', { className: `bucleMidi${c.enBucle ? ' activo' : ''}`, role: 'button', ariaLabel: `Repetir ${c.titulo} en bucle`, ariaPressed: String(!!c.enBucle), innerHTML: ICONOS.bucle,
+        title: c.enBucle ? 'En bucle: se repite todo el rato' : 'Tocar para que se repita todo el rato', onclick: (e) => { e.stopPropagation(); alternarBucle(c); } });
+      tarjeta.classList.add('deMidi');
+      tarjeta.append(bucle);
+    }
     const pasa = (c.seguir || c.cruce) && !!canciones[i + 1];
     if (pasa || c.platillosFinales || c.padAlFinal) {
       tarjeta.classList.add('sigue');
@@ -3238,9 +3284,11 @@ function ponerTonoElegido(c, tono) {
 
 // ➕ Desde el computador: los audios quedan solo en este equipo.
 $('#nuevaLocal').onchange = async (e) => {
-  const archivos = [...e.target.files];
+  const todos = [...e.target.files], midis = todos.filter(esMidi), archivos = todos.filter((f) => !esMidi(f));
   e.target.value = '';
-  if (!archivos.length || !(await pedirDerechos())) return;
+  if (!todos.length) return;
+  if (!archivos.length) { $('#dNueva').close(); return crearDeMidis(midis, destino); }     // solo MIDI: sin audios no hay derechos que declarar
+  if (!(await pedirDerechos())) return;
   const tono = $('#nuevaTono').value;
   const donde = dondeGuardar();
   $('#dNueva').close();
@@ -3249,9 +3297,67 @@ $('#nuevaLocal').onchange = async (e) => {
   ponerTonoElegido(actual, tono);
   const cargo = await agregarPistas(archivos);
   if (!cargo && !ya && actual && !actual.tracks.length) return eliminar(actual, true);   // no queda una canción vacía
+  if (cargo && midis.length) await ponerMidis(actual, midis);
   if (ya) ya.sinAudios = !ya.tracks.length;
   else if (actual?.tracks.length) despuesDeCrear(actual, donde);
 };
+
+// ---------- Proyectos solo MIDI ----------
+// Sin audio no hay nada que marque el tiempo: se agrega una pista de silencio que llega hasta la última nota (compás completo).
+// Su borde derecho se estira en la vista DAW para que dure lo que se quiera.
+const esMidi = (f) => /\.midi?$/i.test(f.name) || /^audio\/(x-)?midi?$/.test(f.type);
+const finDeNotas = (c) => Math.max(0, ...(c.midi || []).flatMap((m) => m.notas.map((n) => n.t + (n.dur || 0))));
+function largoDeMidi(c) {
+  const r = rejilla(c), porCompas = pulsosPorCompas(c);
+  return Math.round(r.tiempoDe(Math.max(2, Math.ceil(r.pulsoDe(finDeNotas(c)) / porCompas - 0.01)) * porCompas) * 1000) / 1000;
+}
+const pistaDeSilencio = (c) => ({ id: datos.nuevoId(), ch: 'otros', name: 'Duración MIDI', blob: new Blob([]), silencio: largoDeMidi(c) });
+async function ponerMidis(c, archivos) {
+  const malos = [];
+  let notas = 0;
+  for (const f of archivos) {
+    try {
+      const m = analizarMidi(await f.arrayBuffer());
+      if (!m.notas.length) throw new Error('sin notas');
+      c.midi = [...(c.midi || []), ...pistasDeMidi(m, c, 0, f.name.replace(/\.midi?$/i, ''), midi.activas()[0] || '')];
+      notas += m.notas.length;
+    } catch { malos.push(f.name); }
+  }
+  if (malos.length) aviso(`No tienen notas MIDI o no se pudieron leer: ${malos.join(', ')}`, 8000);
+  if (notas) { await datos.guardar(c); if (c === actual) daw?.pintar(); }
+  return notas;
+}
+async function crearDeMidis(archivos, ya = null) {
+  const c = ya && canciones.includes(ya) ? ya : datos.cancionNueva(archivos[0].name.replace(/\.midi?$/i, ''), Date.now());   // 120 BPM, 4/4
+  if (!(await ponerMidis(c, archivos))) return;
+  await terminarMidi(c, c === ya);
+}
+async function terminarMidi(c, ya) {
+  if (!c.tracks.length) c.tracks = [pistaDeSilencio(c)];
+  delete c.sinAudios;
+  if (!ya) { c.aMano = true; c.guardarEn = 'local'; canciones.push(c); }
+  await datos.guardar(c);
+  await elegir(c);
+  const sinSalida = c.midi.every((m) => !m.salida);
+  aviso(`Proyecto MIDI listo: dura ${reloj(largo())}. ${sinSalida ? 'Elige su salida MIDI en la vista DAW. ' : ''}Con ↻ en la carátula se repite`, 9000);
+}
+// Estirar o acortar la pista de silencio.
+async function alargarSilencio(t, segundos) {
+  const c = actual;
+  if (!c?.tracks.includes(t) || !t.silencio) return;
+  const donde = motor.cancion === c ? motor.posicion() : 0;
+  if (motor.sonando && motor.cancion === c) motor.pausar();
+  t.silencio = Math.round(Math.max(1, Math.min(MAX_SILENCIO, segundos)) * 1000) / 1000;
+  await datos.guardar(c);
+  await elegir(c);
+  if (motor.cancion === c && !motor.sonando) motor.ir(Math.min(donde, Math.max(0, motor.duracion - 0.05)));
+  daw?.pintar();
+}
+// Si se agregan notas más allá del final, el proyecto se alarga solo.
+async function alcanzarNotas() {
+  const t = soloMidi(actual) && actual.tracks[0];
+  if (t && finDeNotas(actual) > t.silencio + 0.01) await alargarSilencio(t, largoDeMidi(actual));
+}
 
 // ➕ Desde Ableton: se elige la carpeta del proyecto (Chrome se abre donde se eligió la última vez),
 // el .als se busca adentro y cada audio se encuentra por la ruta que guardó Ableton. Solo si algún
@@ -3307,16 +3413,22 @@ $('#nuevaAbletonArchivo').onchange = (e) => {
 };
 
 async function abrirProyecto(als, tono, raices, handle = null) {
-  if (!(await pedirDerechos())) return;
   esperando('Leyendo el proyecto');
   try {
-    ableton = { p: await leerAls(als), titulo: als.name.replace(/\.als$/i, ''), tono, encontrados: [], faltan: [], handle, derechos: true };
+    ableton = { p: await leerAls(als), titulo: als.name.replace(/\.als$/i, ''), tono, encontrados: [], faltan: [], handle, derechos: false };
   } catch (err) {
     progreso(null);
     return aviso(`No se pudo leer el proyecto: ${err.message}`, 8000);
   }
   ableton.faltan = [...ableton.p.audio];
-  if (!ableton.faltan.length) return crearDesdeAbleton([]);
+  if (!ableton.faltan.length) {
+    if (ableton.p.midi.length) return crearDesdeAbleton([]);       // solo MIDI: sin audios no hay derechos que declarar
+    progreso(null);
+    return aviso('Ese proyecto no tiene audios ni notas MIDI en la vista Arreglo de Ableton', 8000);
+  }
+  progreso(null);
+  if (!(await pedirDerechos())) return;
+  ableton.derechos = true;
   await buscarEn(raices);
 }
 
@@ -3406,7 +3518,8 @@ async function recorrer(dir, nombres, salida, nivel) {
 }
 
 async function crearDesdeAbleton(archivos) {
-  if (!ableton?.derechos && !(await pedirDerechos())) { progreso(null); return; }
+  const sinAudio = !ableton?.p.audio.length;
+  if (!sinAudio && !ableton?.derechos && !(await pedirDerechos())) { progreso(null); return; }
   const donde = dondeGuardar();
   const { p, titulo } = ableton;
   const porNombre = new Map(archivos.map((f) => [f.name.toLowerCase(), f]));
@@ -3414,7 +3527,7 @@ async function crearDesdeAbleton(archivos) {
   const ya = destino && canciones.includes(destino) ? destino : null;
   const base = ya || datos.cancionNueva(titulo, Date.now());
   const c = { ...base, tracks: [...(base.tracks || [])] };   // se trabaja en una copia hasta que el respaldo esté enviado
-  marcarDerechos(c);
+  if (!sinAudio) marcarDerechos(c);
   const delProyecto = ableton.tono || delNombre(ableton.titulo).tono;
   if (delProyecto) fijarTonoAudio(c, delProyecto); else delete c.tonoAudioOk;
   // Reemplazar: se cambian solo los audios de las pistas con el mismo nombre; las marcas que ya tiene se quedan.
@@ -3434,12 +3547,18 @@ async function crearDesdeAbleton(archivos) {
     if (k >= 0) c.tracks[k] = { ...c.tracks[k], id: nueva.id, blob: f }; else c.tracks.push(nueva);
   }
   reemplazoDe = null;
+  if (sinAudio) {
+    aplicar(base, c);
+    progreso(null);
+    return terminarMidi(base, !!ya);
+  }
   try {
     await respaldarAntes(c);
   } catch (e) {
     return aviso(`No se cargaron los audios: ${e.message}`, 10000);
   }
   c.respaldoSeguro = Date.now();   // ya está en Keynonia
+  c.tracks = c.tracks.filter((t) => !t.silencio);   // con audios de verdad, la pista de silencio sobra
   aplicar(base, c);
   if (!ya) { base.aMano = true; canciones.push(base); }
   else base.sinAudios = !base.tracks.length;
@@ -3946,6 +4065,7 @@ function abrirFichaNube(modo) {
   if (!actual) return aviso('Primero crea una canción');
   const edicion = modo === 'editar';
   if (!edicion && !actual.tracks.length) return aviso('Esta canción no tiene audios');
+  if (!edicion && soloMidi(actual)) return aviso('Los proyectos MIDI quedan en este equipo. Para llevarlo a otro: ⋮ → Descargar canción', 8000);
   for (const id of ['#nArtista', '#nTonalidad', '#nBpm']) $(id).required = !edicion;
   portadaNueva = actual.portada || null;
   $('#nTitulo').value = actual.titulo || '';
@@ -4253,17 +4373,6 @@ $('#importar').onchange = async (e) => {
     aviso(`No se pudo cargar: ${err.message}`, 6000);
   }
 };
-async function mover(c, d) {
-  const i = canciones.indexOf(c);
-  const otra = canciones[i + d];
-  if (!c || !otra) return;
-  [c.orden, otra.orden] = [otra.orden, c.orden];
-  [canciones[i], canciones[i + d]] = [otra, c];
-  await Promise.all([datos.guardar(c), datos.guardar(otra)]);
-  pintarCanciones();
-}
-$('#menuMoverAntes').onclick = () => { const c = enMenu; $('#menuCancion').hidePopover(); mover(c, -1); };
-$('#menuMoverDespues').onclick = () => { const c = enMenu; $('#menuCancion').hidePopover(); mover(c, 1); };
 $('#menuEditar').onclick = async () => {
   const c = enMenu;
   $('#menuCancion').hidePopover();
@@ -4293,13 +4402,13 @@ async function eliminar(c, todo = false) {   // todo: también la copia descarga
 // Arrastrar una canción desde ⠿ (mouse o dedo). Una copia flota siguiendo al puntero,
 // en la fila queda su hueco y las demás se corren para abrirle espacio.
 function arrastrar(e) {
-  if (e.button || document.querySelector('.fantasma')) return;
+  if (e.button || document.querySelector('.cancion.fantasma')) return;   // solo la copia de una carátula: el DAW usa ese mismo nombre para otra cosa
   e.preventDefault();
   e.stopPropagation();
   const tira = $('#canciones');
   const tarjeta = e.currentTarget.closest('.cancion');
   const tarjetas = () => [...tira.querySelectorAll('.cancion')];
-  const antes = tarjetas();
+  const deQuien = new Map(tarjetas().map((t, i) => [t, canciones[i]]));
   const inicio = tarjeta.getBoundingClientRect();
   const dx = e.clientX - inicio.left, dy = e.clientY - inicio.top;
 
@@ -4308,6 +4417,7 @@ function arrastrar(e) {
   copia.style.cssText = `left:${inicio.left}px;top:${inicio.top}px;width:${inicio.width}px;height:${inicio.height}px`;
   document.body.append(copia);
   tarjeta.classList.add('hueco');
+  llevandoTarjeta = true;
 
   const mover = (ev) => {
     const x = ev.clientX - dx, y = ev.clientY - dy;
@@ -4351,10 +4461,13 @@ function arrastrar(e) {
       await new Promise((listo) => setTimeout(listo, 180));
     }
     copia.remove();
-    if (!tarjeta.isConnected) return;   // la fila se volvió a dibujar mientras tanto
+    llevandoTarjeta = false;
+    const repintar = pintarAlSoltar;
+    pintarAlSoltar = false;
     tarjeta.classList.remove('hueco');
-    const nuevas = tarjetas().map((t) => canciones[antes.indexOf(t)]);
-    if (nuevas.every((c, i) => c === canciones[i])) return;
+    const nuevas = tarjetas().map((t) => deQuien.get(t));
+    // Si la lista cambió mientras tanto (llegó otra canción, se quitó una), manda la lista nueva.
+    if (nuevas.length !== canciones.length || nuevas.some((c) => !canciones.includes(c)) || nuevas.every((c, i) => c === canciones[i])) { if (repintar) pintarCanciones(); return; }
     canciones = nuevas;
     canciones.forEach((c, i) => { c.orden = i; });
     pintarCanciones();
@@ -4512,6 +4625,7 @@ $('#menuTono').onchange = (e) => {
 let lugarMenu = null;
 function estadoDeSubida(c) {
   if (c.firmaSubida || c.nube) return '✓ Está en el catálogo';
+  if (soloMidi(c)) return 'Proyecto MIDI: queda en este equipo';
   if (!c.tracks.length) return 'Sin audios: no sube';
   if (c.arreglo?.length) return 'No sube: tiene partes repetidas';
   if (!c.cancion_id && !c.fichaLista) return 'Para subir: «Buscar en Keynonia»';
@@ -4544,11 +4658,35 @@ function opcionesCancion(c, ancla) {
   $('#menuFinales').classList.toggle('activo', !!c.platillosFinales);
   $('#menuCruce').classList.toggle('activo', !!c.cruce);
   pintarCruce(c);
+  pintarVol(c);
+  $('#menuVol').hidden = soloMidi(c);
+  $('#menuKeynonia').disabled = $('#menuEnviar').disabled = soloMidi(c);     // un proyecto MIDI no va a Keynonia
   $('#menuEstado').textContent = estadoDeSubida(c);
   menu.showPopover();
   lugarMenu = ancla.getBoundingClientRect();
   acomodarMenu();
 }
+// Volumen propio de la canción: de a 1 dB, y el menú queda abierto para seguir ajustando mientras suena.
+const VOL_MIN = -12, VOL_MAX = 6;
+const textoVol = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} dB`;
+function pintarVol(c) {
+  const v = c.ajusteVol || 0;
+  $('#volTexto').textContent = textoVol(v);
+  $('#volTexto').classList.toggle('activo', v !== 0);
+  $('#volMenos').disabled = v <= VOL_MIN;
+  $('#volMas').disabled = v >= VOL_MAX;
+}
+function ajustarVol(paso) {
+  const c = enMenu;
+  if (!c) return;
+  c.ajusteVol = paso === null ? 0 : Math.max(VOL_MIN, Math.min(VOL_MAX, Math.round((c.ajusteVol || 0) + paso)));
+  pintarVol(c);
+  if (c === motor.cancion) motor.aplicarMezcla();
+  datos.guardar(c);
+}
+$('#volMenos').onclick = () => ajustarVol(-1);
+$('#volMas').onclick = () => ajustarVol(1);
+$('#volTexto').onclick = () => ajustarVol(null);
 async function marcarEnMenu(campo) {
   const c = enMenu;
   if (!c) return;
@@ -5327,6 +5465,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- Inicio ----------
 daw = crearDaw({
+  alargarSilencio, maxSilencio: MAX_SILENCIO,
   salidaParaTodas,
   alRecortar: async () => {
     await motor.aplicarRecortes();
@@ -5359,6 +5498,11 @@ daw = crearDaw({
   alApagar: () => { mapaCues?.reconstruir(); },
   soltarMidi: (t, item) => item && ponerMidi(item, t),
   quitarPistas: async (lista) => {
+    if (soloMidi(actual) && lista.some((p) => p.silencio)) {      // sin ella el proyecto no tendría duración
+      lista = lista.filter((p) => !p.silencio);
+      aviso('Esa pista marca cuánto dura el proyecto MIDI: estírala o acórtala desde su borde derecho', 6000);
+      if (!lista.length) return;
+    }
     const hayAudio = lista.some((p) => actual.tracks.includes(p));
     actual.tracks = actual.tracks.filter((p) => !lista.includes(p));
     actual.midi = (actual.midi || []).filter((p) => !lista.includes(p));
@@ -5383,6 +5527,7 @@ async function ponerMidi(item, t = 0) {
       pista.notas = [...pista.notas, ...notasDeComando(item.comando, actual, t)].sort((a, b) => a.t - b.t);
       await guardar();
       daw?.pintar();
+      await alcanzarNotas();
       return aviso(`«${item.nombre}» agregado en ${item.grupo}`, 3500);
     }
     const m = await leerArchivo(item.handle);
@@ -5392,6 +5537,7 @@ async function ponerMidi(item, t = 0) {
     actual.midi = [...(actual.midi || []), ...nuevas];
     await guardar();
     daw?.pintar();
+    await alcanzarNotas();
     aviso(`«${nombre}» agregado como pista MIDI${nuevas.length > 1 ? ` (${nuevas.length} canales)` : ''}`, 4000);
   } catch (e) {
     aviso(`No se pudo leer ese archivo MIDI: ${e.message}`, 6000);
@@ -5876,7 +6022,7 @@ addEventListener('pointerdown', mantenerPantalla, true);
   const fichaDe = (c) => ({
     f: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => !PESADOS.includes(k))), sinBlobs)),
     foto: !!c.portada, listaAlla: motor.lista(c),
-    tr: c.tracks.map(({ id, name, ch }) => ({ id, name, ch })),
+    tr: c.tracks.map(({ id, name, ch, silencio }) => ({ id, name, ch, ...(silencio ? { silencio } : {}) })),
   });
   const de = (o) => [Math.round((o.vol ?? 1) * 1e4) / 1e4, !!o.mute, !!o.solo, o.pan || 0];
   const mezclaDe_ = (c) => ({ id: c.id, mix: Object.fromEntries(Object.entries(c.mix || {}).map(([k, m]) => [k, de(m)])), tr: c.tracks.map((t) => [t.id, ...de(t)]) });
@@ -5977,6 +6123,8 @@ addEventListener('pointerdown', mantenerPantalla, true);
         const c = buscar(id);
         if (!c || !campos) return;
         for (const k of CAMPOS) if (Object.hasOwn(campos, k)) { if (campos[k] === null) delete c[k]; else c[k] = campos[k]; }
+        if ('ajusteVol' in campos) c.ajusteVol = Math.max(VOL_MIN, Math.min(VOL_MAX, Math.round(Number(campos.ajusteVol) || 0)));
+        if ('ajusteVol' in campos && c === motor.cancion) motor.aplicarMezcla();
         if (!Number.isInteger(c.padNota) || c.padNota < 0 || c.padNota > 11) delete c.padNota;
         await datos.guardar(c);
         if ('padNota' in campos && c === cancionDelPad()) {
@@ -6110,7 +6258,7 @@ addEventListener('pointerdown', mantenerPantalla, true);
     };
     // Lo que se maneja desde aquí. Todo lo demás (editar, subir, borrar, configurar) se hace en el otro equipo: se ve gris y avisa.
     const SI = '#bVista, [data-vista=setlist], #tiempo, #bPlay, #bInicio, #bFade, #bBajar, #bSubir, #bPad, #bAjustes, #maEquipos, #bVistaMovil, #bGrupos, #bucle, #platillo, #grupoO, #grupoB, #unaVez,'
-      + '#canciones .cancion, #marcas, #onda, #mezcla .canal, #canalPad, #canalMaster, #menuSeguir, #menuCruce, #cruceCaja, #menuPad, #menuPadSub, #menuFinales, #menuTonoBtn, #menuTonoSub, #padMas, #popPad, #dPad, #dNombrePad, #dEquipos, #dEntrada, .cerrar';
+      + '#canciones .cancion, #marcas, #onda, #mezcla .canal, #canalPad, #canalMaster, #menuSeguir, #menuCruce, #cruceCaja, #menuPad, #menuPadSub, #menuFinales, #menuVol, #menuTonoBtn, #menuTonoSub, #padMas, #popPad, #dPad, #dNombrePad, #dEquipos, #dEntrada, .cerrar';
     const NO = '#mezcla .edicion, .asa, .subirAqui, .quitar, .mas';
     const freno = (e) => {
       const n = e.target.closest?.('button, input, label, select, textarea, [role=button], .asa');

@@ -67,7 +67,7 @@ export const arrastrarNivel = (vol) => {
 };
 
 import { arrastrando } from './midiarchivos.js';
-export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla, colorDe, editarSeccion, nuevaSeccion, mover: alMover, compasDe, bloqueado, midi, soltarMidi, quitarPistas, alApagar, salidaParaTodas }) {
+export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla, colorDe, editarSeccion, nuevaSeccion, mover: alMover, compasDe, bloqueado, midi, soltarMidi, quitarPistas, alApagar, salidaParaTodas, alargarSilencio, maxSilencio = 3600 }) {
   const caja = document.querySelector('#daw');
   const scroll = document.querySelector('#dawScroll');
   const filas = document.querySelector('#dawFilas');
@@ -340,6 +340,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
   });
   async function aplicarListas(pistas, listas) {
     pistas.forEach((p, k) => {
+      if (p.silencio) return;               // la pista de silencio no se corta: solo se estira
       const l = [...listas[k]].sort((x, y) => x.a - y.a);
       if (l.length === 1 && l[0].a <= 0.001 && l[0].b >= largoDe(p) - 0.001) delete p.clips; else p.clips = l;
     });
@@ -480,6 +481,52 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
         crearCandado(), el('div', { className: 'ladosMaster' }, ...cajas), el('div', {}, salida))));
   }
 
+  // Borde derecho de un proyecto MIDI: se estira hasta donde se quiera que dure. Si se llega al borde de la pantalla, sigue creciendo solo.
+  function asaDeSilencio(t, caja, dur) {
+    const texto = (s) => { const n = Math.round(s), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(n % 60).padStart(2, '0')}`; };
+    const cuanto = el('output', { className: 'duraMidi', textContent: texto(t.silencio) });
+    const asa = el('div', { className: 'asa der larga', title: 'Arrastra para que dure más o menos', role: 'slider', ariaLabel: 'Duración del proyecto MIDI' });
+    caja.classList.add('silencio');
+    caja.append(cuanto, asa);
+    asa.onclick = (e) => e.stopPropagation();
+    asa.onpointerdown = (e) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      asa.setPointerCapture(e.pointerId);
+      const r = rejilla(cancion()), compas = pulsosPorCompas(cancion());
+      const vista = scroll.getBoundingClientRect(), cabeza = parseFloat(getComputedStyle(document.querySelector('#daw')).getPropertyValue('--cabeza')) || 200;
+      const borde = vista.right - cabeza - 12;
+      let libre = t.silencio, x = e.clientX, nuevo = null, antes = performance.now(), sigue = true;
+      const poner = () => {
+        libre = Math.max(1, Math.min(maxSilencio, libre));
+        nuevo = Math.max(r.tiempoDe(compas), Math.min(maxSilencio, r.tiempoDe(Math.round(r.pulsoDe(libre) / compas) * compas)));   // en compases enteros
+        caja.style.width = `${(nuevo / dur) * ancho}px`;
+        cuanto.textContent = texto(nuevo);
+      };
+      const crecer = () => {
+        if (!sigue) return;
+        const ahora = performance.now(), pasa = x - borde;
+        if (pasa > 0 && nuevo !== null) { libre += ((ahora - antes) / 1000) * Math.max(4, libre * 0.25) * Math.min(1, pasa / 120); poner(); }
+        antes = ahora;
+        requestAnimationFrame(crecer);
+      };
+      asa.onpointermove = (ev) => {
+        if (nuevo === null && Math.abs(ev.clientX - e.clientX) < 3) return;
+        libre += ((ev.clientX - x) / ancho) * dur;
+        x = ev.clientX;
+        poner();
+      };
+      asa.onpointerup = asa.onpointercancel = () => {
+        sigue = false;
+        asa.onpointermove = asa.onpointerup = asa.onpointercancel = null;
+        sinClic = performance.now() + 250;
+        if (nuevo !== null && Math.abs(nuevo - t.silencio) > 0.01) alargarSilencio?.(t, nuevo);
+      };
+      requestAnimationFrame(crecer);
+    };
+  }
+
   function filaAudio(t, buffer, dur) {
     const pista = carril();
     const color = colorPista(t);
@@ -526,12 +573,13 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
       caja._info = { t, a: cl.a, b: cl.b };
       if (clipSel && clipSel.t === t && Math.abs(clipSel.a - cl.a) < 1e-6 && Math.abs(clipSel.b - cl.b) < 1e-6) caja.classList.add('elegido');
       caja.onclick = (e) => {
-        if (cortando || performance.now() < sinClic || e.target.closest('.asa, .quitar')) return;
+        if (t.silencio || cortando || performance.now() < sinClic || e.target.closest('.asa, .quitar')) return;
         e.stopPropagation();
         clipSel = { t, a: cl.a, b: cl.b };
         rango = null;
         marcarSeleccion();
       };
+      if (t.silencio) { pista.append(caja); return asaDeSilencio(t, caja, dur); }
       for (const lado of ['izq', 'der']) {
         const asa = el('div', { className: `asa ${lado}`, title: 'Arrastra para achicar o alargar' });
         asa.onpointerdown = (e) => {
@@ -582,7 +630,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     const irA = pista.onclick;
     pista.onclick = (e) => {
       if (!cortando || e.target.closest('button, .asa')) return irA(e);
-      const objetivos = seleccion.objetivos(t).filter((p) => p.id);
+      const objetivos = seleccion.objetivos(t).filter((p) => p.id && !p.silencio);
       const listas = objetivos.map((p) => (p.clips || [{ a: 0, b: motor.pistas[cancion().tracks.indexOf(p)]?.completo.duration ?? total }]).map((x) => ({ ...x })));
       const punto = imantar(tiempoEn(e.clientX, pista), 0, Infinity);
       let hecho = false;
@@ -634,7 +682,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
       guardar();
       pintar();
       // Clic o guía: se pregunta si esa salida vale para todas las canciones.
-      for (const ch of new Set(objetivos.map((p) => p.ch))) if (ch === 'click' || ch === 'guia') salidaParaTodas?.(ch, salida.value);
+      salidaParaTodas?.(objetivos.map((p) => p.ch), salida.value);
     };
 
     const lado = (v) => (Math.abs(v) < 0.03 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`);

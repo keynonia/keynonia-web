@@ -634,7 +634,7 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 .recorte { position: absolute; top: 0; height: 100%; overflow: hidden; border-radius: 3px; }
 .recorte canvas { display: block; width: 100%; height: 100%; }
 .recorte span { position: absolute; left: 10px; top: 1px; font-size: 11px; color: #111; pointer-events: none; white-space: nowrap; }
-.recorte .asa { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; background: #0005; z-index: 2; touch-action: none; }
+.recorte .asa { position: absolute; top: 0; bottom: 0; left: auto; height: auto; width: 9px; cursor: ew-resize; background: #0005; z-index: 2; touch-action: none; }
 .recorte .asa.izq { left: 0; border-radius: 3px 0 0 3px; }
 .recorte .asa.der { right: 0; border-radius: 0 3px 3px 0; }
 .recorte .asa:hover { background: #000a; }
@@ -1427,7 +1427,7 @@ body.movil { padding: 0; gap: 4px; }   /* de esquina a esquina: los botones lleg
 /* ---------- Manejar otro equipo (remoto.js): la pantalla es la misma; lo que se hace en el otro equipo se ve gris ---------- */
 .control #bEditar, .control #bTempo, .control #ritmoMas, .control #nueva, .control #bControlador, .control #bMidiArch, .control [data-panel], .control #menuLibreria,
 .control [data-vista=daw], .control #menuAjustes .mpFila:not(#maEquipos), .control #menuEditar, .control #menuImantar, .control #menuKeynonia, .control #menuEnviar, .control #menuDescargar,
-.control #menuMoverAntes, .control #menuMoverDespues, .control #menuEliminar, .control #menuCancion > label { opacity: .35; }
+.control #menuEliminar, .control #menuCancion > label { opacity: .35; }
 .control #canciones .asa { display: none; }
 .sinRed #canciones, .sinRed #marcas, .sinRed #consola, .sinRed header .centro { opacity: .4; pointer-events: none; }
 .rmEquipos { display: grid; gap: 10px; }
@@ -1489,3 +1489,21 @@ body.mapeandoControlador #menuAjustes { z-index: 9200; }
 .mcFila .cajaVol:focus-within { border-color: #f2994a; }
 @media (max-height: 500px) { #dAjustesMidi { padding-top: 14px; } #dAjustesMidi h3, #dAjustesMidi p { padding-right: 56px; } #dAjustesMidi .mcLista { max-height: 40vh; } }
 @media (max-width: 480px) { .mcFila { gap: 6px; padding-left: 10px; } .mcFila small { flex-basis: 48px; } .mcFila .mcSinTope, .mcFila .cajaVol { flex-basis: 62px; } .mcFila .mcBorrar { flex-basis: 34px; } }
+
+/* Volumen propio de cada canción, en su menú ⋮ */
+#menuVol { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; flex: none; border-bottom: 1px solid #2e3035; }
+#menuVol[hidden] { display: none; }
+#menuVol button { height: 38px; border: 0; border-radius: 10px; background: #2a2c31; color: #f2f3f5; font: 600 22px/1 system-ui, sans-serif; cursor: pointer; }
+#menuVol #volMenos, #menuVol #volMas { width: 56px; }
+#menuVol #volTexto { flex: 1; background: none; font-size: 16px; font-variant-numeric: tabular-nums; }
+#menuVol #volTexto.activo { color: #3b8bff; }
+#menuVol button:disabled { opacity: .35; }
+/* Proyectos MIDI: el bucle en la carátula y la pista que marca su duración */
+.bucleMidi { position: absolute; z-index: 3; right: 6px; bottom: calc(1.4em + 11px); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 16px; background: #000b; color: #c9ccd3; }
+.bucleMidi svg { width: 18px; height: 18px; }
+.bucleMidi.activo { background: var(--verde); color: #101116; }
+.cancion.deMidi.lista::after { right: 46px; }
+body.movil .bucleMidi { right: 4px; width: 28px; height: 28px; }
+.recorte.silencio { opacity: .75; }
+.recorte .asa.larga { width: 16px; background: #fff9; border-radius: 0 3px 3px 0; }
+.recorte .duraMidi { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); padding: 2px 8px; border-radius: 8px; background: #000a; color: #fff; font: 700 13px/18px system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
