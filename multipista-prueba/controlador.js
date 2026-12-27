@@ -192,36 +192,63 @@ export function crearControlador({ aviso }) {
   // ---------- Ajustes MIDI: hasta qué volumen llega cada fader asignado ----------
   let ventana = null;
   const nodo = (tag, props, ...hijos) => { const n = Object.assign(document.createElement(tag), props); n.append(...hijos); return n; };
-  const nombreDe = (clave) => (clave === 'rango:master' ? 'Master' : clave === 'rango:faderPad' ? 'Pad'
-    : clave.replace(/^rango:Volumen /, '').replace(/\.(wav|mp3|m4a|ogg|flac|aiff?)$/i, ''));
+  function nombreDe(clave) {
+    const [, tipo, id] = /^(\w+):(.*)$/s.exec(clave);
+    if (tipo === 'seccion') return `Sección ${id}`;
+    if (tipo === 'cancion') return `Canción ${id}`;
+    if (id === 'master') return 'Master';
+    if (id === 'faderPad') return 'Pad';
+    if (esVolumen(clave)) return id.replace(/^Volumen /, '').replace(/\.(wav|mp3|m4a|ogg|flac|aiff?)$/i, '');
+    const e = document.getElementById(id);                 // los botones fijos se guardan por su id: se muestra su nombre
+    return (e && (e.getAttribute('aria-label') || e.title || e.textContent).trim()) || id;
+  }
   function ajustes() {
     if (ventana) return;
     elegido = null;
     const nuevos = {};
-    const filas = Object.entries(mapa).filter(([, clave]) => esVolumen(clave)).map(([msg, clave]) => {
-      const nombre = nombreDe(clave);
-      const vol = nodo('input', { type: 'range', min: 0, max: TOPE, step: 1, title: 'Arrastra para cambiarlo · doble toque = 0 dB' });
-      vol.setAttribute('aria-label', `Volumen máximo de ${nombre}`);
-      vol.value = nuevos[clave] = topeDe(clave);
-      const fila = nodo('div', { className: 'mcFila' }, nodo('label', { className: 'cajaVol' }, vol, nodo('output', {})),
-        nodo('span', { className: 'mcNombre', textContent: nombre }), nodo('small', { textContent: etiqueta(msg) }));
-      fila.dataset.msg = msg;
-      pintarNivelDaw(vol);
-      arrastrarNivel(vol);
-      vol.oninput = () => { nuevos[clave] = Number(vol.value); pintarNivelDaw(vol); };
-      return fila;
-    });
     const cerrar = () => { ventana?.remove(); ventana = null; };
+    const lista = nodo('div', { className: 'mcLista' }), nota = nodo('p', { className: 'nota' });
+    const guardarTodo = nodo('button', { className: 'tecla activo', type: 'button', textContent: 'Guardar seteo MIDI', onclick: () => {
+      Object.assign(topes, nuevos);
+      cerrar();
+      alternar(false);                                     // guarda las asignaciones y los máximos, y termina
+    } });
+    function filaDe([msg, clave]) {
+      const nombre = nombreDe(clave);
+      const fila = nodo('div', { className: 'mcFila' }, nodo('span', { className: 'mcNombre', textContent: nombre, title: nombre }), nodo('small', { textContent: etiqueta(msg) }));
+      fila.dataset.msg = msg;
+      if (esVolumen(clave)) {
+        const vol = nodo('input', { type: 'range', min: 0, max: TOPE, step: 1, title: 'Volumen máximo: arrastra para cambiarlo · doble toque = 0 dB' });
+        vol.setAttribute('aria-label', `Volumen máximo de ${nombre}`);
+        vol.value = nuevos[clave] ??= topeDe(clave);
+        fila.append(nodo('label', { className: 'cajaVol' }, vol, nodo('output', {})));
+        pintarNivelDaw(vol);
+        arrastrarNivel(vol);
+        vol.oninput = () => { nuevos[clave] = Number(vol.value); pintarNivelDaw(vol); };
+      } else fila.append(nodo('i', { className: 'mcSinTope' }));
+      const quitar = nodo('button', { className: 'mcBorrar', type: 'button', textContent: '✕', title: 'Borrar esta asignación', onclick: () => {
+        delete mapa[msg];
+        delete nuevos[clave];
+        guardar();
+        aviso(`«${nombre}» ya no tiene MIDI asignado`, 2500);
+        llenar();
+      } });
+      quitar.setAttribute('aria-label', `Borrar la asignación de ${nombre}`);
+      fila.append(quitar);
+      return fila;
+    }
+    function llenar() {
+      const todas = Object.entries(mapa);
+      const orden = [...todas.filter(([, k]) => esVolumen(k)), ...todas.filter(([, k]) => !esVolumen(k))];   // primero los faders
+      lista.replaceChildren(...(orden.length ? [nodo('div', { className: 'mcFila mcTitulos' }, nodo('span', { className: 'mcNombre', textContent: 'Control' }), nodo('small', { textContent: 'MIDI' }), nodo('i', { className: 'mcSinTope', textContent: 'Máximo' }), nodo('i', { className: 'mcBorrar' }))] : []), ...orden.map(filaDe));
+      nota.textContent = 'Todavía no hay nada asignado. Toca un control naranja y mueve o aprieta algo en tu controlador.';
+      nota.hidden = !!orden.length;
+      guardarTodo.hidden = !orden.length;
+    }
+    llenar();
     ventana = nodo('dialog', { id: 'dAjustesMidi' },
       nodo('button', { className: 'cerrar', type: 'button', ariaLabel: 'Cerrar', textContent: '✕', onclick: () => ventana.close() }),
-      nodo('h3', { textContent: 'Ajustes MIDI' }),
-      nodo('p', { className: 'nota', textContent: filas.length ? 'Volumen máximo de cada fader con el controlador arriba del todo.' : 'Todavía no hay faders de volumen asignados. Toca un fader naranja y mueve el de tu controlador.' }),
-      nodo('div', { className: 'mcLista' }, ...filas),
-      ...(filas.length ? [nodo('button', { className: 'tecla activo', type: 'button', textContent: 'Guardar seteo MIDI', onclick: () => {
-        Object.assign(topes, nuevos);
-        cerrar();
-        alternar(false);                                   // guarda las asignaciones y los máximos, y termina
-      } })] : []));
+      nodo('h3', { textContent: 'Ajustes MIDI' }), nota, lista, guardarTodo);
     ventana.addEventListener('close', cerrar);              // con ✕ los máximos quedan como estaban
     document.body.append(ventana);
     ventana.showModal();
@@ -236,7 +263,7 @@ export function crearControlador({ aviso }) {
     const clave = `${estado}:${d1}`;
     if (activo) {
       if (ventana) {                                       // mover un fader del controlador muestra cuál es en la lista
-        for (const f of ventana.querySelectorAll('.mcFila')) f.classList.toggle('esta', f.dataset.msg === clave);
+        for (const f of ventana.querySelectorAll('.mcFila[data-msg]')) f.classList.toggle('esta', f.dataset.msg === clave);
         ventana.querySelector('.mcFila.esta')?.scrollIntoView({ block: 'nearest' });
         return true;
       }
