@@ -35,20 +35,23 @@ export async function crearRemoto({ nube, sede, control, el, aviso }) {
     const ahora = performance.now(), { pos, ...e } = sede.estado();
     const texto = JSON.stringify(e);
     const esperado = antes.pos + (e.suena ? (ahora - antes.cuando) / 1000 : 0);
+    enviarPartes(sede.vivas());   // la mezcla de la canción que se está viendo: al mismo ritmo que el estado
     if (texto === antes.estado && Math.abs(pos - esperado) < 0.15 && ahora - antes.cuando < 1000) return;
     Object.assign(antes, { estado: texto, pos, cuando: ahora });
     enviar('estado', { e, pos });
   }
-  function latirLento() {
-    if (!vivo()) return;
-    for (const [clave, evento, carga] of sede.partes()) {
+  // todo = al empezar o tras una orden que cambia algo; si no, se revisa de a una canción por vez para no frenar la pantalla.
+  function latirLento(todo = false) { if (vivo()) enviarPartes(sede.partes(todo)); }
+  function enviarPartes(partes) {
+    for (const [clave, evento, carga] of partes) {
       const texto = JSON.stringify(carga);
       if (antes.partes.get(clave) === texto) continue;
       antes.partes.set(clave, texto);
+      if (evento === 'ficha') antes.partes.delete(`m${carga.f.id}`);   // la mezcla siempre va (o vuelve a ir) después de sus datos
       enviar(evento, carga);
     }
   }
-  if (!CONTROL) { setInterval(latir, 180); setInterval(latirLento, 400); }
+  if (!CONTROL) { setInterval(latir, 180); setInterval(() => latirLento(), 400); }
 
   // ---------- Mensajes ----------
   let ultimaNoticia = 0;
@@ -59,7 +62,7 @@ export async function crearRemoto({ nube, sede, control, el, aviso }) {
       const nuevo = quien?.id !== m.de || !vivo();
       if (nuevo) aviso(`«${m.nombre}» está manejando este equipo`, 5000);
       quien = { id: m.de, nombre: m.nombre, hasta: Date.now() + RENTA };
-      if (nuevo || m.todo) { antes = nada(); latir(); latirLento(); }
+      if (nuevo || m.todo) { antes = nada(); latir(); latirLento(true); }
       return;
     }
     if (evento === 'fin' && m.para) { if (quien?.id === m.de) quien = null; return; }
@@ -68,7 +71,7 @@ export async function crearRemoto({ nube, sede, control, el, aviso }) {
       const hacer = Object.hasOwn(sede.ordenes, m.que) ? sede.ordenes[m.que] : null;
       if (!hacer) return enviar('dicho', { para: m.de, texto: 'Actualiza Multipista en los dos equipos' });
       Promise.resolve().then(() => hacer(m.con || {}))
-        .then((texto) => { if (typeof texto === 'string') enviar('dicho', { para: m.de, texto }); latir(); latirLento(); })
+        .then((texto) => { if (typeof texto === 'string') enviar('dicho', { para: m.de, texto }); if (!sede.seguidas.has(m.que)) { latir(); latirLento(true); } })
         .catch((e) => enviar('dicho', { para: m.de, texto: `No se pudo: ${e.message}` }));
       return;
     }

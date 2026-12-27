@@ -609,7 +609,8 @@
     <label><span>Salida</span><b id="padSalidaTxt"></b><input id="padSalida" type="range" min="0" max="8000" step="1000" aria-label="Salida del pad en segundos"></label>
   </div>
   <button id="padAmbiental" class="tecla">Ambiental pad<span class="ticket">✓</span></button>
-  <button id="padPersonal" class="tecla">Personalizado pad<span class="ticket">✓</span></button>
+  <button id="padPersonal" class="tecla" aria-haspopup="true">Personalizado pad<span class="ticket">✓</span><span class="flechaPad" aria-hidden="true">›</span></button>
+  <div id="padSub" popover></div>
 </div>
 
 <dialog id="dPad">
@@ -624,6 +625,11 @@
     <label><input data-pad="agudos" type="range" min="-12" max="12" value="0">Agudos</label>
   </div>
   <button id="padListo" class="tecla activo">Listo</button>
+  <div id="padMios">
+    <button id="padCambios" class="tecla" type="button" hidden></button>
+    <button id="padGuardar" class="tecla" type="button">Guardar configuración de pad</button>
+    <div id="padGuardados"></div>
+  </div>
 </dialog>
 
 <dialog id="dTempo">
@@ -709,8 +715,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=258","./alturas.js":"./alturas.js?v=258","./app.js":"./app.js?v=258","./asio.js":"./asio.js?v=258","./autodatos.js":"./autodatos.js?v=258","./automatizacion.js":"./automatizacion.js?v=258","./autovalor.js":"./autovalor.js?v=258","./caja.js":"./caja.js?v=258","./candado.js":"./candado.js?v=258","./colores.js":"./colores.js?v=258","./compases.js":"./compases.js?v=258","./comprimir.js":"./comprimir.js?v=258","./controlador.js":"./controlador.js?v=258","./copia.js":"./copia.js?v=258","./datos.js":"./datos.js?v=258","./daw.js":"./daw.js?v=258","./dawauto.js":"./dawauto.js?v=258","./delegado.js":"./delegado.js?v=258","./difusion.js":"./difusion.js?v=258","./engine.js":"./engine.js?v=258","./envivo.js":"./envivo.js?v=258","./escala.js":"./escala.js?v=258","./estirar-tempo.js":"./estirar-tempo.js?v=258","./estructura.js":"./estructura.js?v=258","./grupos.js":"./grupos.js?v=258","./guia.js":"./guia.js?v=258","./historial.js":"./historial.js?v=258","./iconos-movil.js":"./iconos-movil.js?v=258","./interfaces.js":"./interfaces.js?v=258","./keynonia.js":"./keynonia.js?v=258","./listo.js":"./listo.js?v=258","./mapamidi.js":"./mapamidi.js?v=258","./midi.js":"./midi.js?v=258","./midiarchivos.js":"./midiarchivos.js?v=258","./modo.js":"./modo.js?v=258","./motor-control.js":"./motor-control.js?v=258","./nube.js":"./nube.js?v=258","./nube/ficha.js":"./nube/ficha.js?v=258","./nube/recibir.js":"./nube/recibir.js?v=258","./nubepropia.js":"./nubepropia.js?v=258","./pad.js":"./pad.js?v=258","./platillo.js":"./platillo.js?v=258","./proyectos.js":"./proyectos.js?v=258","./prueba.js":"./prueba.js?v=258","./puente.js":"./puente.js?v=258","./registro.js":"./registro.js?v=258","./remoto-red.js":"./remoto-red.js?v=258","./remoto.js":"./remoto.js?v=258","./repertorio.js":"./repertorio.js?v=258","./salidas.js":"./salidas.js?v=258","./seleccion.js":"./seleccion.js?v=258","./tempo.js":"./tempo.js?v=258","./tempomapa.js":"./tempomapa.js?v=258","./tempoprep.js":"./tempoprep.js?v=258","./tonalidad.js":"./tonalidad.js?v=258","./tono.js":"./tono.js?v=258","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=258","./voz.js":"./voz.js?v=258","./voztempo.js":"./voztempo.js?v=258","./zip.js":"./zip.js?v=258"}}</script>
-<script type="module" src="./app.js?v=258"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=259","./alturas.js":"./alturas.js?v=259","./app.js":"./app.js?v=259","./asio.js":"./asio.js?v=259","./autodatos.js":"./autodatos.js?v=259","./automatizacion.js":"./automatizacion.js?v=259","./autovalor.js":"./autovalor.js?v=259","./caja.js":"./caja.js?v=259","./candado.js":"./candado.js?v=259","./colores.js":"./colores.js?v=259","./compases.js":"./compases.js?v=259","./comprimir.js":"./comprimir.js?v=259","./controlador.js":"./controlador.js?v=259","./copia.js":"./copia.js?v=259","./datos.js":"./datos.js?v=259","./daw.js":"./daw.js?v=259","./dawauto.js":"./dawauto.js?v=259","./delegado.js":"./delegado.js?v=259","./difusion.js":"./difusion.js?v=259","./engine.js":"./engine.js?v=259","./envivo.js":"./envivo.js?v=259","./escala.js":"./escala.js?v=259","./estirar-tempo.js":"./estirar-tempo.js?v=259","./estructura.js":"./estructura.js?v=259","./grupos.js":"./grupos.js?v=259","./guia.js":"./guia.js?v=259","./historial.js":"./historial.js?v=259","./iconos-movil.js":"./iconos-movil.js?v=259","./interfaces.js":"./interfaces.js?v=259","./keynonia.js":"./keynonia.js?v=259","./listo.js":"./listo.js?v=259","./mapamidi.js":"./mapamidi.js?v=259","./midi.js":"./midi.js?v=259","./midiarchivos.js":"./midiarchivos.js?v=259","./modo.js":"./modo.js?v=259","./motor-control.js":"./motor-control.js?v=259","./nube.js":"./nube.js?v=259","./nube/ficha.js":"./nube/ficha.js?v=259","./nube/recibir.js":"./nube/recibir.js?v=259","./nubepropia.js":"./nubepropia.js?v=259","./pad.js":"./pad.js?v=259","./platillo.js":"./platillo.js?v=259","./proyectos.js":"./proyectos.js?v=259","./prueba.js":"./prueba.js?v=259","./puente.js":"./puente.js?v=259","./registro.js":"./registro.js?v=259","./remoto-red.js":"./remoto-red.js?v=259","./remoto.js":"./remoto.js?v=259","./repertorio.js":"./repertorio.js?v=259","./salidas.js":"./salidas.js?v=259","./seleccion.js":"./seleccion.js?v=259","./tempo.js":"./tempo.js?v=259","./tempomapa.js":"./tempomapa.js?v=259","./tempoprep.js":"./tempoprep.js?v=259","./tonalidad.js":"./tonalidad.js?v=259","./tono.js":"./tono.js?v=259","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=259","./voz.js":"./voz.js?v=259","./voztempo.js":"./voztempo.js?v=259","./zip.js":"./zip.js?v=259"}}</script>
+<script type="module" src="./app.js?v=259"></script>
 <!-- VERSION:fin -->
 </body>
 </html>

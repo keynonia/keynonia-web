@@ -3,7 +3,7 @@ import { MotorControl, CAMPOS } from './motor-control.js';
 import { Motor, CANALES, SIEMPRE, SIN_TONO, mezclaInicial, CIMA_FINAL } from './engine.js';
 import { crearHistorial } from './historial.js';
 import { crearProyectos } from './proyectos.js';
-import { crearInterfaces, sincronizar, limpiarNombre, SIN_NOMBRE } from './interfaces.js';
+import { crearInterfaces, sincronizar, limpiarNombre, SIN_NOMBRE, CUENTA } from './interfaces.js';
 import { faltan } from './nube/ficha.js';
 import * as datos from './datos.js';
 import { crearPad, NOTAS } from './pad.js';
@@ -998,16 +998,55 @@ function pintarNivel() {
     const fader = canal.querySelector('.fader');
     if (!fader) continue;
     const delGrupo = motor.nivelGrupo(canal.pista ? canal.pista.ch : id);   // el solo de grupo también mueve los faders
-    fader.value = aDeslizador((canal.pista ? canal.pista.vol ?? 1 : actual?.mix[id]?.vol ?? 1) * nivel * delGrupo);
+    const cuanto = nivel * delGrupo;
+    fader.step = cuanto > 0 && cuanto < 1 ? 'any' : 1;      // mientras sube o baja, sin saltos de paso entero
+    fader.value = aDeslizador((canal.pista ? canal.pista.vol ?? 1 : actual?.mix[id]?.vol ?? 1) * cuanto);
     canal.classList.toggle('bajado', nivel * delGrupo < 1);
   }
+}
+
+// Un fader que se mueve desde otro equipo: las posiciones llegan de a saltos, y aquí avanza parejo de una a otra, un instante atrasado.
+const deslizando = new Map();
+function deslizar(n, a, { de = Number(n.value), factor = null, alMover = null } = {}) {
+  if (!n || n.matches(':active')) return;
+  const ahora = performance.now(), v = deslizando.get(n);
+  deslizando.set(n, { de: v ? v.x : de, x: v ? v.x : de, a, desde: ahora, dura: Math.max(150, Math.min(400, v ? (ahora - v.desde) * 1.5 : 170)), factor, alMover });
+}
+function moverDeslizados() {
+  const ahora = performance.now();
+  for (const [n, d] of deslizando) {
+    if (!n.isConnected || n.matches(':active')) { deslizando.delete(n); continue; }
+    const k = Math.min(1, (ahora - d.desde) / d.dura);
+    d.x = d.de + (d.a - d.de) * k;
+    const f = d.factor ? d.factor() : 1;
+    n.step = k < 1 ? 'any' : 1;             // con pasos enteros se ve a tirones
+    n.value = f === 1 ? d.x : aDeslizador(aGanancia(d.x) * f);
+    const lec = n.closest('.recorrido')?.querySelector('.dbLectura');
+    if (lec) lec.textContent = textoDb(n.value);
+    d.alMover?.(n);
+    if (k === 1) deslizando.delete(n);
+  }
+}
+// Todos los faders que muestran el volumen de este canal o pista (Set List y DAW).
+function deslizarVolumen(c, o, id, antes, ahora) {
+  if (c !== actual) return;
+  const de = aDeslizador(antes ?? 1), a = aDeslizador(ahora ?? 1);
+  for (const canal of $('#mezcla').children) {
+    const n = canal.querySelector('.fader');
+    if (!n || (canal.pista ? canal.pista !== o : canal.dataset.canal !== id)) continue;
+    const ch = canal.pista ? canal.pista.ch : id;
+    deslizar(n, a, { de, factor: SIEMPRE.has(ch) ? null : () => motor.nivelMusica() * motor.nivelGrupo(ch) });
+  }
+  for (const n of document.querySelectorAll('#tiras [data-canal] .fader')) if (n.closest('[data-canal]').dataset.canal === id) deslizar(n, a, { de });
+  for (const n of daw?.nivelesDe(o) || []) deslizar(n, a, { de, alMover: daw.pintarNivel });
 }
 
 // La línea blanca dentro de cada fader: cuánto está sonando ese canal ahora. Sube al instante y baja suave.
 function pintarMedidores() {
   const poner = (fader, sonido) => {
     const antes = fader.nivel || 0;
-    const ahora = Math.max(aDeslizador(sonido) / TOPE, antes - 0.025);
+    let ahora = Math.max(aDeslizador(sonido) / TOPE, antes - 0.025);
+    if (CONTROL) ahora = Math.min(ahora, antes + 0.08);     // el nivel llega de a saltos desde el otro equipo
     const nivel = ahora < 0.02 ? 0 : Math.round(ahora * 200) / 200;
     if (nivel === antes) return;
     fader.nivel = nivel;
@@ -2770,6 +2809,7 @@ function cuadro() {
   }
   $('#tiempo').lastElementChild.textContent = reloj(Math.min(largo(), actual?.fin || Infinity));
   pintarNivel();
+  moverDeslizados();
   pintarMedidores();
   if (motor.sonando !== eraSonando) {
     eraSonando = motor.sonando;
@@ -2799,7 +2839,7 @@ const tituloVisible = (c) => (c.tonalidad && delNombre(c.titulo).titulo) || c.ti
 function pintarCanciones() {
   $('#canciones').replaceChildren(...canciones.map((c, i) => {
     const titulo = tituloVisible(c);
-    const portada = el('span', { className: 'portada', textContent: c.portada ? '' : titulo });
+    const portada = el('span', { className: 'portada', textContent: c.portada || c.portadaUrl || c.conFoto ? '' : titulo });
     portada.style.setProperty('--h', (i * 67 + 205) % 360);
     if (c.portada) portada.style.backgroundImage = `url(${urlPortada(c.portada)})`;
     else if (c.portadaUrl) portada.style.backgroundImage = `url(${JSON.stringify(c.portadaUrl)})`;
@@ -4959,16 +4999,49 @@ $('#bTempo').addEventListener('click', () => {
 
 // Pad: el botón enciende y apaga; sus tres puntitos eligen el pad. Suena en la tonalidad de la canción,
 // salvo que para esa canción se haya elegido otra nota.
-const ajustesPad = { modo: 'ambiental', vol: 1, entrada: 2000, salida: 3000, escala: 2 };
+const ajustesPad = { modo: 'ambiental', vol: 1, entrada: 2000, salida: 3000, escala: 2, perillas: null, elegido: null };
 try {
   const guardado = JSON.parse(localStorage.getItem('km-pad'));
   if (guardado && !guardado.escala && guardado.vol === 0.5) guardado.vol = 1;   // el volumen de partida ahora es 0 dB
   Object.assign(ajustesPad, guardado);
 } catch { /* valores de partida */ }
-const guardarAjustesPad = () => { if (CONTROL) return; try { localStorage.setItem('km-pad', JSON.stringify(ajustesPad)); } catch { /* sin almacenamiento */ } };
+const guardarAjustesPad = (soloVolumen) => {
+  // Manejando otro equipo, los ajustes son los de allá.
+  if (CONTROL) { if (!soloVolumen) { motor.tocado.set('padAjustes', performance.now()); motor.seguido('padAjustes', () => motor.orden('padAjustes', fichaPad())); } return; }
+  try { localStorage.setItem('km-pad', JSON.stringify(ajustesPad)); } catch { /* sin almacenamiento */ } };
 pad.modo(ajustesPad.modo);
 pad.volumen(ajustesPad.vol);
 pad.fundidos(ajustesPad.entrada, ajustesPad.salida);
+
+// El sonido del pad personalizado y los pads guardados (hasta 4, en la cuenta de la persona).
+const MAX_PADS = 4;
+const PERILLAS = Object.fromEntries([...document.querySelectorAll('[data-pad]')].map((r) => [r.dataset.pad, { min: Number(r.min), max: Number(r.max), v: Number(r.value) }]));
+const lasPerillas = (p) => Object.fromEntries(Object.entries(PERILLAS).map(([k, { min, max, v }]) => [k, Number.isFinite(p?.[k]) ? Math.max(min, Math.min(max, p[k])) : v]));
+const mismasPerillas = (a, b) => Object.keys(PERILLAS).every((k) => a?.[k] === b?.[k]);
+const pulirPads = (l) => (Array.isArray(l) ? l : []).filter((x) => x?.id && x.nombre).slice(0, MAX_PADS)
+  .map((x) => ({ id: String(x.id).slice(0, 40), nombre: String(x.nombre).slice(0, 24), perillas: lasPerillas(x.perillas) }));
+const fichaPad = () => ({ modo: ajustesPad.modo, entrada: ajustesPad.entrada, salida: ajustesPad.salida, perillas: ajustesPad.perillas, elegido: ajustesPad.elegido });
+function ponerAjustesPad(a) {
+  const ms = (x, d) => (Number.isFinite(x) ? Math.max(0, Math.min(8000, x)) : d);
+  Object.assign(ajustesPad, { modo: a.modo === 'personalizado' ? 'personalizado' : 'ambiental', perillas: lasPerillas(a.perillas),
+    entrada: ms(a.entrada, ajustesPad.entrada), salida: ms(a.salida, ajustesPad.salida), elegido: typeof a.elegido === 'string' ? a.elegido.slice(0, 40) : null });
+}
+ajustesPad.perillas = lasPerillas(ajustesPad.perillas);
+let misPads = CONTROL ? [] : pulirPads(interfaces.leer(CUENTA, 'pads'));
+let probando = null;                 // { modo, perillas, elegido } mientras está abierta la ventana del pad
+const puestas = lasPerillas();       // lo que tiene ahora el sonido: solo se toca lo que cambia
+function sonarPad() {
+  if (CONTROL) return motor.seguido('padPrueba', () => { const { modo, perillas } = probando || ajustesPad; motor.orden('padPrueba', { modo, perillas }); });
+  const { modo, perillas } = probando || ajustesPad;
+  for (const k of Object.keys(PERILLAS)) if (perillas[k] !== puestas[k]) { puestas[k] = perillas[k]; pad[k](perillas[k]); }
+  pad.modo(modo);
+}
+if (!CONTROL) sonarPad();
+function guardarPads(lista) {
+  misPads = pulirPads(lista);
+  if (CONTROL) motor.orden('padGuardados', { lista: misPads }); else interfaces.poner(CUENTA, 'pads', misPads);
+  pintarPads();
+}
 $('#faderPad').value = aDeslizador(ajustesPad.vol);
 
 const cancionDelPad = () => (motor.sonando && motor.cancion) || actual;
@@ -5002,7 +5075,7 @@ $('#bPad').onclick = async () => {
   try { await pad.poner(n); } catch (e) { errorPad(e); }
   pintarPad();
 };
-$('#faderPad').oninput = (e) => { ajustesPad.vol = aGanancia(Number(e.target.value)); pad.volumen(ajustesPad.vol); guardarAjustesPad(); };
+$('#faderPad').oninput = (e) => { ajustesPad.vol = aGanancia(Number(e.target.value)); pad.volumen(ajustesPad.vol); guardarAjustesPad(true); };
 $('#faderPad').ondblclick = (e) => { e.target.value = CERO; $('#faderPad').oninput(e); };
 
 // Los tres puntitos: el menú sale a la derecha del botón.
@@ -5016,6 +5089,17 @@ function pintarMenuPad() {
   textoFundidos();
   $('#padAmbiental .ticket').classList.toggle('puesto', ajustesPad.modo === 'ambiental');
   $('#padPersonal .ticket').classList.toggle('puesto', ajustesPad.modo === 'personalizado');
+  // Al lado: el manual y los guardados.
+  const fila = (nombre, puesto, onclick) => el('button', { className: 'tecla', type: 'button', onclick }, el('span', { textContent: nombre }), el('span', { className: `ticket${puesto ? ' puesto' : ''}`, textContent: '✓' }));
+  const personal = ajustesPad.modo === 'personalizado', elegido = misPads.find((p) => p.id === ajustesPad.elegido);
+  $('#padSub').replaceChildren(fila('Custom', personal && !elegido, () => abrirDialogoPad('personalizado')),
+    ...misPads.map((p) => fila(p.nombre, personal && p === elegido, () => {
+      Object.assign(ajustesPad, { modo: 'personalizado', perillas: { ...p.perillas }, elegido: p.id });
+      sonarPad();
+      guardarAjustesPad();
+      $('#popPad').hidePopover();
+      aviso(`Pad «${p.nombre}»`, 2500);
+    })));
 }
 $('#padMas').onclick = (e) => {
   e.stopPropagation();
@@ -5035,28 +5119,93 @@ const ponerFundido = (campo) => (e) => {
 $("#padEntrada").oninput = ponerFundido("entrada");
 $("#padSalida").oninput = ponerFundido("salida");
 
-let modoDelDialogo = 'ambiental';
 let confirmadoPad = false;
 function abrirDialogoPad(modo) {
+  probando = { modo, perillas: { ...ajustesPad.perillas }, elegido: ajustesPad.elegido };
   $('#popPad').hidePopover?.();
-  modoDelDialogo = modo;
   confirmadoPad = false;
   $('#padTitulo').textContent = modo === 'ambiental' ? 'Ambiental pad' : 'Personalizado pad';
-  $('#perillas').hidden = modo === 'ambiental';
-  pad.modo(modo);   // se oye como quedará; si se cierra sin «Listo», vuelve al anterior
+  $('#perillas').hidden = $('#padMios').hidden = modo === 'ambiental';
+  pintarPads();
+  sonarPad();   // se oye como quedará; si se cierra sin «Listo», vuelve al anterior
   pintarPad();
   $('#dPad').showModal();
 }
 $('#padAmbiental').onclick = () => abrirDialogoPad('ambiental');
-$('#padPersonal').onclick = () => abrirDialogoPad('personalizado');
+$('#padPersonal').onclick = () => {
+  const sub = $('#padSub');
+  if (sub.matches(':popover-open')) return sub.hidePopover();
+  sub.showPopover();
+  const r = $('#popPad').getBoundingClientRect(), b = $('#padPersonal').getBoundingClientRect();
+  const derecha = r.right + 8 + sub.offsetWidth <= innerWidth - 8;
+  sub.style.left = `${Math.max(8, derecha ? r.right + 8 : r.left - 8 - sub.offsetWidth)}px`;
+  sub.style.top = `${Math.max(8, Math.min(b.top, innerHeight - sub.offsetHeight - 8))}px`;
+};
 $('#padListo').onclick = () => {
   confirmadoPad = true;
-  ajustesPad.modo = modoDelDialogo;
+  // Un pad guardado que se movió y no se guardó queda como manual.
+  const suyo = misPads.find((p) => p.id === probando.elegido);
+  Object.assign(ajustesPad, { modo: probando.modo, perillas: { ...probando.perillas }, elegido: suyo && mismasPerillas(suyo.perillas, probando.perillas) ? suyo.id : null });
   guardarAjustesPad();
   $('#dPad').close();
 };
-$('#dPad').addEventListener('close', () => { if (!confirmadoPad) pad.modo(ajustesPad.modo); });
-for (const r of document.querySelectorAll('[data-pad]')) r.oninput = () => pad[r.dataset.pad](Number(r.value));
+$('#dPad').addEventListener('close', () => { probando = null; if (!confirmadoPad) sonarPad(); });   // sin «Listo», vuelve a como estaba
+for (const r of document.querySelectorAll('[data-pad]')) r.oninput = () => { probando.perillas[r.dataset.pad] = Number(r.value); sonarPad(); pintarBotonesPad(); };
+
+const padElegido = () => misPads.find((p) => p.id === probando?.elegido);
+function pintarBotonesPad() {
+  const p = padElegido(), movido = !!p && !mismasPerillas(p.perillas, probando.perillas);
+  $('#padCambios').hidden = !movido;
+  if (movido) $('#padCambios').textContent = `Guardar cambios en «${p.nombre}»`;
+  $('#padGuardar').hidden = misPads.length >= MAX_PADS;
+}
+function pintarPads() {
+  if (!probando) return;
+  for (const r of document.querySelectorAll('[data-pad]')) r.value = probando.perillas[r.dataset.pad];
+  $('#padGuardados').replaceChildren(...misPads.map((p) => {
+    const nombre = el('button', { className: `tecla padNombre${p.id === probando.elegido ? ' activo' : ''}`, type: 'button', textContent: p.nombre, onclick: () => {
+      Object.assign(probando, { elegido: p.id, perillas: { ...p.perillas } });
+      sonarPad();
+      pintarPads();
+    } });
+    const fila = el('div', { className: 'padFila' }, nombre);
+    fila.append(el('button', { className: 'padPuntos', type: 'button', textContent: '⋮', ariaLabel: `Opciones de ${p.nombre}`, onclick: (e) => {
+      e.currentTarget.remove();
+      fila.append(el('button', { className: 'tecla peligro', type: 'button', textContent: 'Eliminar', onclick: () => {
+        if (probando.elegido === p.id) probando.elegido = null;
+        if (ajustesPad.elegido === p.id) { ajustesPad.elegido = null; guardarAjustesPad(); }
+        guardarPads(misPads.filter((x) => x.id !== p.id));
+      } }));
+    } }));
+    return fila;
+  }));
+  pintarBotonesPad();
+}
+$('#padCambios').onclick = () => {
+  const p = padElegido();
+  guardarPads(misPads.map((x) => (x === p ? { ...x, perillas: { ...probando.perillas } } : x)));
+  aviso(`Pad «${p.nombre}» actualizado`, 2500);
+};
+$('#padGuardar').onclick = () => {
+  let n = 1;
+  while (misPads.some((p) => p.nombre === `Pad ${n}`)) n++;
+  const campo = el('input', { type: 'text', maxLength: 24, value: `Pad ${n}`, ariaLabel: 'Nombre del pad', autocomplete: 'off' });
+  const guardarlo = () => {
+    const nombre = campo.value.trim();
+    if (!nombre) return campo.focus();
+    d.close();
+    d.remove();
+    if (!probando) return;
+    probando.elegido = datos.nuevoId();
+    guardarPads([...misPads, { id: probando.elegido, nombre, perillas: { ...probando.perillas } }]);
+    aviso(`Pad «${nombre}» guardado`, 2500);
+  };
+  campo.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); guardarlo(); } };
+  const d = dialogoRep('Guardar configuración de pad', campo, el('button', { className: 'tecla activo', type: 'button', textContent: 'Guardar', onclick: guardarlo }));
+  d.id = 'dNombrePad';
+  campo.focus();
+  campo.select();
+};
 
 // MIDI y teclado
 const ACCIONES = {
@@ -5420,7 +5569,7 @@ try {
   aviso('Este navegador no permite guardar canciones (¿ventana privada?)', 8000);
 }
 await acomodarInterfaz();
-if (!CONTROL) sincronizar({ interfaces, nube, alTraer: (claves) => { if (claves.includes(interfaz)) traidaTarde = true; } });
+if (!CONTROL) sincronizar({ interfaces, nube, alTraer: (claves) => { if (claves.includes(interfaz)) traidaTarde = true; if (claves.includes(CUENTA)) { misPads = pulirPads(interfaces.leer(CUENTA, 'pads')); pintarPads(); } } });
 if (canciones[0] && (nube.correo() || volviendoDeGoogle)) await elegir(canciones[0]); else pintarTodo();
 
 // La app abre sin internet y el navegador no borra las canciones para hacer espacio.
@@ -5691,9 +5840,14 @@ addEventListener('pointerdown', mantenerPantalla, true);
   };
   const enSuCancion = async () => { if (mirando()) await volver(); };
   const seccion = (id) => motor.secciones().some((s) => s.id === id);
-  let guardarLuego = 0, repintarLuego = 0;
-  function cambiarMezcla(c, o, k, v) {
-    if (k === 'vol') o.vol = aGanancia(Math.max(0, Math.min(TOPE, Number(v) || 0)));
+  let guardarLuego = 0, repintarLuego = 0, movido = -1e9, turno = 0;
+  function cambiarMezcla(c, o, k, v, id) {
+    if (k === 'vol') {
+      const antes = o.vol;
+      o.vol = aGanancia(Math.max(0, Math.min(TOPE, Number(v) || 0)));
+      movido = performance.now();
+      deslizarVolumen(c, o, id, antes, o.vol);
+    }
     else if (k === 'pan') o.pan = Math.max(-2, Math.min(2, Number(v) || 0));
     else if (k === 'mute' || k === 'solo') o[k] = !!v;
     else return;
@@ -5701,7 +5855,7 @@ addEventListener('pointerdown', mantenerPantalla, true);
     clearTimeout(guardarLuego);
     guardarLuego = setTimeout(() => datos.guardar(c), 400);
     clearTimeout(repintarLuego);
-    repintarLuego = setTimeout(() => { pintarMezcla(); pintarPistas(); daw?.pintar(); }, 120);
+    repintarLuego = setTimeout(() => { pintarMezcla(); pintarPistas(); daw?.pintar(); }, k === 'vol' || k === 'pan' ? 700 : 20);
   }
   const PESADOS = ['portada', 'midi', 'lyrics', 'plan', 'kids', 'mix', 'tracks', 'derechos'];
   const sinBlobs = (k, v) => (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? undefined : v);
@@ -5730,9 +5884,18 @@ addEventListener('pointerdown', mantenerPantalla, true);
         aviso: texto.includes('está manejando este equipo') || !$('#aviso').checkVisibility({ opacityProperty: true }) ? '' : texto,
       };
     },
-    partes() {
-      const r = [];
-      for (const c of canciones) {
+    // La mezcla de la canción a la vista. Mientras la mueven desde el otro equipo no se le devuelve lo que él mismo mandó.
+    vivas() {
+      const c = foco();
+      return canciones.includes(c) && performance.now() - movido > 600 ? [[`m${c.id}`, 'mezcla', mezclaDe_(c)]] : [];
+    },
+    seguidas: new Set(['mezcla', 'pista', 'master', 'padVol', 'padPrueba']),   // llegan de a muchas
+    partes(todo) {
+      const r = [['pad', 'pad', { ...fichaPad(), lista: misPads }]];
+      if (!todo && performance.now() - movido < 600) return r;
+      turno = (turno + 1) % (canciones.length || 1);
+      for (const [i, c] of canciones.entries()) {
+        if (!todo && i !== turno && c !== foco()) continue;
         escalaNueva(c);
         r.push([`f${c.id}`, 'ficha', fichaDe(c)], [`m${c.id}`, 'mezcla', mezclaDe_(c)]);
       }
@@ -5788,15 +5951,25 @@ addEventListener('pointerdown', mantenerPantalla, true);
         if (si) await puedeSonar();
         await $('#bPad').onclick();
       },
-      padVol({ v }) { $('#faderPad').value = Math.max(0, Math.min(TOPE, Number(v) || 0)); $('#faderPad').oninput({ target: $('#faderPad') }); ponerLecturasDb(); },
-      master({ v }) { $('#master').value = Math.max(0, Math.min(TOPE, Number(v) || 0)); motor.volumenGeneral(aGanancia(Number($('#master').value))); ponerLecturasDb(); },
-      mezcla({ cancion, ch, k, v }) { const c = buscar(cancion); if (c?.mix && Object.hasOwn(c.mix, ch)) cambiarMezcla(c, c.mix[ch], k, v); },
+      padVol({ v }) { const x = Math.max(0, Math.min(TOPE, Number(v) || 0)); ajustesPad.vol = aGanancia(x); pad.volumen(ajustesPad.vol); guardarAjustesPad(true); deslizar($('#faderPad'), x); },
+      master({ v }) { const x = Math.max(0, Math.min(TOPE, Number(v) || 0)); motor.volumenGeneral(aGanancia(x)); deslizar($('#master'), x); },
+      // Mientras se ajusta se oye enseguida; queda guardado con «Listo».
+      padPrueba({ modo, perillas }) { if ($('#dPad').open) return; probando = { modo: modo === 'personalizado' ? modo : 'ambiental', perillas: lasPerillas(perillas) }; sonarPad(); probando = null; },
+      padAjustes(a) { ponerAjustesPad(a); pad.fundidos(ajustesPad.entrada, ajustesPad.salida); if (!probando) sonarPad(); guardarAjustesPad(); if ($('#popPad').matches(':popover-open')) pintarMenuPad(); },
+      padGuardados({ lista }) { guardarPads(lista); },
+      mezcla({ cancion, ch, k, v }) { const c = buscar(cancion); if (c?.mix && Object.hasOwn(c.mix, ch)) cambiarMezcla(c, c.mix[ch], k, v, ch); },
       pista({ cancion, id, k, v }) { const c = buscar(cancion), t = c?.tracks.find((x) => x.id === id); if (t) cambiarMezcla(c, t, k, v); },
       async campos({ id, campos }) {
         const c = buscar(id);
         if (!c || !campos) return;
         for (const k of CAMPOS) if (Object.hasOwn(campos, k)) { if (campos[k] === null) delete c[k]; else c[k] = campos[k]; }
+        if (!Number.isInteger(c.padNota) || c.padNota < 0 || c.padNota > 11) delete c.padNota;
         await datos.guardar(c);
+        if ('padNota' in campos && c === cancionDelPad()) {
+          const nota = notaDePad(c);
+          if (pad.activa() !== null && nota !== null) pad.poner(nota).then(pintarPad).catch(errorPad);
+          pintarPad();
+        }
         if (c === motor.cancion && ('clickGen' in campos || 'guiaGen' in campos)) { motor.aplicarMezcla(); if (motor.sonando) motor.ir(motor.posicion() + 0.05); }
         pintarTodo();
       },
@@ -5828,10 +6001,10 @@ addEventListener('pointerdown', mantenerPantalla, true);
       if (evento === 'ficha') {
         const { f } = m;
         const c = copias.get(f.id) || { id: f.id, tracks: [], mix: mezclaInicial(), midi: [], lyrics: [], remix: [], sections: [] };
-        for (const k of Object.keys(c)) if (!(k in f) && !['tracks', 'mix', 'midi', 'lyrics', 'remix', 'portadaUrl', 'listaAlla'].includes(k) && !motor.reciente(`${f.id}|${k}`)) delete c[k];
+        for (const k of Object.keys(c)) if (!(k in f) && !['tracks', 'mix', 'midi', 'lyrics', 'remix', 'portadaUrl', 'listaAlla', 'conFoto'].includes(k) && !motor.reciente(`${f.id}|${k}`)) delete c[k];
         for (const [k, v] of Object.entries(f)) if (!motor.reciente(`${f.id}|${k}`) && !(k === 'portadaUrl' && m.foto)) c[k] = v;
         c.tracks = m.tr.map((t) => Object.assign(c.tracks.find((x) => x.id === t.id) || { blob: new File([], t.name || '') }, t));
-        Object.assign(c, { grupos: 3, tonoAudioOk: true, listaAlla: m.listaAlla });
+        Object.assign(c, { grupos: 3, tonoAudioOk: true, listaAlla: m.listaAlla, conFoto: m.foto });
         delete c.tonoPedido; delete c.fueraSetList;
         copias.set(c.id, c);
         motor.fijar(c);
@@ -5841,15 +6014,26 @@ addEventListener('pointerdown', mantenerPantalla, true);
       if (evento === 'mezcla') {
         const c = copias.get(m.id);
         if (!c) return;
-        let salto = false;
-        const poner = (o, id, valores) => ['vol', 'mute', 'solo', 'pan'].forEach((k, i) => { if (motor.reciente(`${c.id}|${id}|${k}`)) salto = true; else o[k] = valores[i]; });
-        for (const [k, v] of Object.entries(m.mix)) poner((c.mix[k] ||= {}), k, v);
-        for (const [id, ...v] of m.tr) { const t = c.tracks.find((x) => x.id === id); if (t) poner(t, id, v); }
+        let salto = false, rearmar = false;
+        // El volumen se desliza; lo demás (M, S, paneo) rearma la regleta.
+        const poner = (o, id, ch, valores) => ['vol', 'mute', 'solo', 'pan'].forEach((k, i) => {
+          if (motor.reciente(`${c.id}|${id}|${k}`)) { salto = true; return; }
+          const antes = o[k], v = valores[i];
+          o[k] = v;
+          if (k !== 'vol') rearmar ||= (antes || 0) !== (v || 0); else if ((antes ?? 1) !== v) deslizarVolumen(c, o, ch, antes, v);
+        });
+        for (const [k, v] of Object.entries(m.mix)) poner((c.mix[k] ||= {}), k, k, v);
+        for (const [id, ...v] of m.tr) { const t = c.tracks.find((x) => x.id === id); if (t) poner(t, id, null, v); }
         motor.fijar(c);
         // Lo que se está moviendo aquí no se pisa; al rato se confirma cómo quedó allá.
         if (salto) { clearTimeout(resync); resync = setTimeout(() => remoto.pedir('mezcla', c.id), 1700); }
-        if (c === actual) repintar(false);
+        if (c === actual && rearmar) repintar(false);
         return;
+      }
+      if (evento === 'pad') {
+        misPads = pulirPads(m.lista);
+        if (!motor.reciente('padAjustes')) { ponerAjustesPad(m); if (!$('#popPad').matches(':popover-open')) pintarMenuPad(); }
+        return pintarPads();
       }
       if (evento === 'lista') {
         canciones = m.ids.map((id) => copias.get(id)).filter(Boolean);
@@ -5891,7 +6075,7 @@ addEventListener('pointerdown', mantenerPantalla, true);
     if (otra || cambio('rep') || cambio('una') || cambio('dur')) pintarSecciones();
     if (otra || cambio('suena')) pintarCanciones();
     if (cambio('pad')) pintarPad();
-    for (const [n, k, clave] of [['#master', 'master', 'master'], ['#faderPad', 'padVol', 'pad']]) if (e[k] !== undefined && cambio(k) && !motor.reciente(clave)) { $(n).value = e[k]; ponerLecturasDb(); }
+    for (const [n, k, clave] of [['#master', 'master', 'master'], ['#faderPad', 'padVol', 'pad']]) if (e[k] !== undefined && cambio(k) && !motor.reciente(clave)) deslizar($(n), e[k]);
     if (cambio('aviso') && e.aviso) aviso(e.aviso, 4000);
     if (e.carga && !cortado) { conCarga = true; if (e.carga.v < 0) esperando(e.carga.t); else progreso(e.carga.v, 1, e.carga.t); }
     else if (conCarga && !e.carga) { conCarga = false; progreso(null); }
@@ -5906,11 +6090,14 @@ addEventListener('pointerdown', mantenerPantalla, true);
     motor.orden = (que, con) => remoto?.orden(que, con);
     datos.enControl.alGuardar = (c) => motor.comparar(c);
     setInterval(() => { if (actual?.tracks.length && picosGuardados.get(actual.id)?.clave !== motor.clave(actual) && remoto?.enLinea()) remoto.pedir('onda', actual.id); }, 1200);
-    $('#bPad').onclick = () => motor.orden('pad', { si: !motor.est.pad });
+    $('#bPad').onclick = () => {
+      if (!motor.est.pad && notaDePad(cancionDelPad()) === null) { aviso('Elige la nota del pad'); return abrirDialogoPad(ajustesPad.modo); }
+      motor.orden('pad', { si: !motor.est.pad });
+    };
     // Lo que se maneja desde aquí. Todo lo demás (editar, subir, borrar, configurar) se hace en el otro equipo: se ve gris y avisa.
     const SI = '#bVista, [data-vista=setlist], #tiempo, #bPlay, #bInicio, #bFade, #bBajar, #bSubir, #bPad, #bAjustes, #maEquipos, #bVistaMovil, #bGrupos, #bucle, #platillo, #grupoO, #grupoB, #unaVez,'
-      + '#canciones .cancion, #marcas, #onda, #mezcla .canal, #canalPad, #canalMaster, #menuSeguir, #menuCruce, #cruceCaja, #menuPad, #menuPadSub, #menuFinales, #menuTonoBtn, #menuTonoSub, #dEquipos, #dEntrada, .cerrar';
-    const NO = '.asa, .edicion, .subirAqui, .quitar, .mas';
+      + '#canciones .cancion, #marcas, #onda, #mezcla .canal, #canalPad, #canalMaster, #menuSeguir, #menuCruce, #cruceCaja, #menuPad, #menuPadSub, #menuFinales, #menuTonoBtn, #menuTonoSub, #padMas, #popPad, #dPad, #dNombrePad, #dEquipos, #dEntrada, .cerrar';
+    const NO = '#mezcla .edicion, .asa, .subirAqui, .quitar, .mas';
     const freno = (e) => {
       const n = e.target.closest?.('button, input, label, select, textarea, [role=button], .asa');
       if (!n || (n.closest(SI) && !n.closest(NO))) return;

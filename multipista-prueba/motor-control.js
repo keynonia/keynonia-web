@@ -6,7 +6,7 @@ import { aDeslizador } from './escala.js';
 const VACIO = { id: null, suena: false, dur: 0, cola: null, rep: null, una: null, baj: false, abajo: false, gr: [], nm: 1, ng: {}, nv: null, pad: false };
 const MEZCLA = ['vol', 'mute', 'solo', 'pan'];
 // Lo que se puede cambiar de una canción desde aquí (además de la mezcla y el tono).
-export const CAMPOS = ['clickGen', 'guiaGen', 'seguir', 'cruce', 'cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo'];
+export const CAMPOS = ['padNota', 'clickGen', 'guiaGen', 'seguir', 'cruce', 'cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo'];
 const foto = (c) => ({
   mix: Object.fromEntries(Object.entries(c.mix || {}).map(([k, m]) => [k, Object.fromEntries(MEZCLA.map((x) => [x, m[x]]))])),
   tr: Object.fromEntries(c.tracks.map((t) => [t.id, Object.fromEntries(MEZCLA.map((x) => [x, t[x]]))])),
@@ -32,6 +32,7 @@ export class MotorControl extends Motor {
     const esperada = this.posicion();
     const mismo = this.est.id === e.id && this.est.suena === e.suena;
     this.est = { ...VACIO, ...e };
+    this.seguirNiveles();
     // Diferencias mínimas son demoras de la red: no se corrige para que la línea corra pareja.
     if (!mismo || !e.suena || Math.abs(pos - esperada) > 0.12) { this.posRecibida = pos; this.recibido = performance.now(); }
     this.nivelesDe = performance.now();
@@ -63,10 +64,25 @@ export class MotorControl extends Motor {
   }
   nivelMaster() { return this.nivel(this.est.nv?.m); }
   nivelPad() { return this.nivel(this.est.nv?.p); }
-  nivelMusica() { return this.est.nm; }
-  nivelGrupo(id) { return this.est.ng[id] ?? 1; }
+  // El estado llega unas 5 veces por segundo: entre uno y otro el nivel avanza parejo, un instante atrasado.
+  seguirNiveles() {
+    const ahora = performance.now(), dura = Math.max(200, Math.min(450, (ahora - (this.nivelesDesde || 0)) * 1.25));
+    this.nivelesDesde = ahora;
+    this.suaves ||= new Map();
+    const metas = { '': this.est.nm, ...Object.fromEntries([...this.suaves.keys()].filter((k) => k).map((k) => [k, 1])), ...this.est.ng };
+    for (const [k, a] of Object.entries(metas)) {
+      const de = this.suave(k);
+      if (this.suaves.get(k)?.a !== a) this.suaves.set(k, { de, a, desde: ahora, dura });
+    }
+  }
+  suave(k) {
+    const s = this.suaves?.get(k);
+    return s ? s.de + (s.a - s.de) * Math.min(1, (performance.now() - s.desde) / s.dura) : 1;
+  }
+  nivelMusica() { return this.suave(''); }
+  nivelGrupo(id) { return this.suave(id); }
   grupoMoviendo() { return false; }
-  firmaGrupo() { return JSON.stringify([this.est.gr, this.est.ng]); }
+  firmaGrupo() { return [...(this.suaves?.keys() || [])].map((k) => `${k}:${this.suave(k).toFixed(3)}`).join('|'); }
   guiasCalladas() { return false; }
   // Las canciones están listas en el otro equipo: aquí no se descarga nada.
   enMemoria(c) { return { lista: c.listaAlla !== false, hechas: 0, total: 1 }; }

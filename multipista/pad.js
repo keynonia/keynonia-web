@@ -127,10 +127,10 @@ export function crearPad(ctx, destino = ctx.destination) {
     modo(m) { if (m === modo) return; modo = m; if (nota !== null) sonar(nota).catch(() => {}); },
     fundidos(entradaMs, salidaMs) { entrada = entradaMs; salida = salidaMs; },
     octava(v) { octava = v; if (nota !== null && modo === "personalizado") sonar(nota).catch(() => {}); },
-    volumen(v) { volumen.gain.value = v; },
-    brillo(v) { brillo.frequency.value = v; },
-    graves(v) { graves.gain.value = v; },
-    medios(v) { medios.gain.value = v; },
-    agudos(v) { agudos.gain.value = v; },
+    volumen(v) { volumen.gain.setTargetAtTime(v, ctx.currentTime, 0.04); },
+    brillo(v) { brillo.frequency.setTargetAtTime(v, ctx.currentTime, 0.04); },
+    graves(v) { graves.gain.setTargetAtTime(v, ctx.currentTime, 0.04); },
+    medios(v) { medios.gain.setTargetAtTime(v, ctx.currentTime, 0.04); },
+    agudos(v) { agudos.gain.setTargetAtTime(v, ctx.currentTime, 0.04); },
   };
 }

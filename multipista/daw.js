@@ -610,6 +610,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     pintarNivelDaw(vol);
     arrastrarNivel(vol);
     vol.dataset.vol = '';
+    vol.de = t;
     vol.oninput = () => {
       for (const p of seleccion.objetivos(t)) if (p.id) p.vol = aGanancia(Number(vol.value));
       for (const f of filas.querySelectorAll('.fila:not(.regla)')) {
@@ -970,5 +971,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
   document.querySelector('#zoomMas').onclick = () => acercar(2);
   document.querySelector('#zoomMenos').onclick = () => acercar(0.5);
   window.addEventListener('resize', pintar);
-  return { pintar, mover, destinoMidi, soltarEn };
+  // Desde el otro equipo se está moviendo este volumen: se ve avanzar sin rearmar la pantalla.
+  const nivelesDe = (o) => [...filas.querySelectorAll('input[data-vol]')].filter((x) => x.de === o);
+  return { pintar, mover, destinoMidi, soltarEn, nivelesDe, pintarNivel: pintarNivelDaw };
 }

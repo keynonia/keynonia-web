@@ -1425,7 +1425,7 @@ body.movil { padding: 0; gap: 4px; }   /* de esquina a esquina: los botones lleg
 @media (max-width: 560px) { .ajDos { grid-template-columns: 120px minmax(0, 1fr); } .ajPest { padding: 0 10px; } }
 
 /* ---------- Manejar otro equipo (remoto.js): la pantalla es la misma; lo que se hace en el otro equipo se ve gris ---------- */
-.control #bEditar, .control #bTempo, .control #ritmoMas, .control #padMas, .control #nueva, .control #bControlador, .control #bMidiArch, .control [data-panel], .control #menuLibreria,
+.control #bEditar, .control #bTempo, .control #ritmoMas, .control #nueva, .control #bControlador, .control #bMidiArch, .control [data-panel], .control #menuLibreria,
 .control [data-vista=daw], .control #menuAjustes .mpFila:not(#maEquipos), .control #menuEditar, .control #menuImantar, .control #menuKeynonia, .control #menuEnviar, .control #menuDescargar,
 .control #menuMoverAntes, .control #menuMoverDespues, .control #menuEliminar, .control #menuCancion > label { opacity: .35; }
 .control #canciones .asa { display: none; }
@@ -1435,3 +1435,30 @@ body.movil { padding: 0; gap: 4px; }   /* de esquina a esquina: los botones lleg
 .rmEquipos small { color: var(--suave); }
 .rmNombre { display: grid; gap: 6px; color: var(--suave); font-size: 13px; }
 .rmNombre input { background: #141519; border: 1px solid var(--borde); border-radius: 10px; padding: 10px; color: var(--texto); user-select: text; }
+
+/* En el celular, con el pad encendido, su fader pide su propio espacio: antes aplastaba los botones del costado. */
+body.movil:has(#canalPad:not([hidden])) { grid-template-columns: minmax(0, 1fr) 218px; }
+
+/* ---------- Pads guardados ---------- */
+#padSub { position: fixed; inset: auto; margin: 0; width: 230px; padding: 2px 16px; background: #1f2023; color: #f2f3f5; border: 0; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#popPad .flechaPad { margin-left: 10px; color: #8e9097; font-size: 20px; font-weight: 400; }
+#popPad #padPersonal .ticket { margin-left: auto; }
+#padSub .tecla span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#padMios { display: grid; gap: 8px; margin-top: 8px; }
+#padMios[hidden] { display: none; }
+#padMios .tecla { width: 100%; min-height: 46px; }
+#padGuardados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.padFila { position: relative; display: flex; min-width: 0; }
+.padFila .padNombre { flex: 1; min-width: 0; padding: 0 44px 0 14px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.padFila .padPuntos { position: absolute; right: 2px; top: 0; bottom: 0; width: 42px; border: 0; background: none; color: inherit; font-size: 20px; cursor: pointer; }
+#padMios .padFila .peligro { width: auto; padding: 0 14px; color: #ff5a52; }
+#dNombrePad input { width: 100%; box-sizing: border-box; min-height: 48px; margin: 10px 0; padding: 0 14px; background: #141519; border: 1px solid var(--borde); border-radius: 10px; color: var(--texto); font-size: 17px; user-select: text; }
+#dNombrePad .tecla { width: 100%; min-height: 48px; }
+@media (max-height: 500px) {
+  #dPad { max-height: calc(100dvh - 12px); overflow-y: auto; }
+  #dPad #padNotas { gap: 6px; margin: 6px 0 10px; }
+  #dPad #padNotas button { height: 42px; font-size: 17px; }
+  #dPad #perillas { grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  #dPad #padListo { min-height: 44px; margin-top: 8px; }
+  #dNombrePad { margin-top: 8px; }
+}

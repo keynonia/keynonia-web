@@ -3,7 +3,8 @@
 // Cada dato lleva su hora: al juntar lo de dos equipos gana lo último que se cambió, canción por canción.
 const LLAVE = 'km-interfaces';
 export const SIN_NOMBRE = 'equipo';      // el navegador o el celular no dicen qué salida es: queda solo en este equipo
-const GENERALES = ['master', 'activas', 'click', 'guia'];
+export const CUENTA = 'cuenta';           // lo que no es de ninguna interfaz: los pads guardados de la persona
+const GENERALES = ['master', 'activas', 'click', 'guia', 'pads'];
 
 // «2- M-Track Plus» y «(0763:2080)» cambian según el puerto USB: no son parte del nombre.
 export const limpiarNombre = (n) => String(n || '').replace(/^(Default|Predeterminad[oa]|Communications|Comunicaciones)\s*-\s*/i, '')
@@ -47,7 +48,7 @@ export function crearInterfaces({ almacen = localStorage, ahora = Date.now } = {
 
   return {
     tiene: (clave) => !!todas[clave],
-    vacio: () => !Object.keys(todas).length,
+    vacio: () => !Object.keys(todas).some((k) => k !== CUENTA),
     leer: (clave, k) => todas[clave]?.[k]?.v,
     poner(clave, k, v) { if (firma(de(clave)[k]?.v) === firma(v) && de(clave)[k]) return; de(clave)[k] = { v, t: ahora() }; cambio(clave); },
     // Primera vez que se ve: parte con lo que ya estaba puesto. Hora 1 = cualquier elección de verdad le gana.
