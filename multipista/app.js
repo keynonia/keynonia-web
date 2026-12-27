@@ -119,7 +119,7 @@ const urlPortada = (blob) => {
 };
 
 const motor = CONTROL ? new MotorControl() : new Motor();
-motor.proveedorTonos = (cancion, t, semi) => nube.tonoPreparado(cancion.id, t.id, semi);
+motor.proveedorTonos = (cancion, t, semi) => nube.tonoPreparado(cancion, t.id, semi);
 const pad = !CONTROL ? crearPad(motor.ctx, motor.fondo) : {   // manejando otro equipo, el pad suena allá
   activa: () => (motor.est.pad ? 0 : null), async poner() { motor.orden('pad', { si: true }); }, parar() { motor.orden('pad', { si: false }); },
   volumen(v) { motor.tocado.set('pad', performance.now()); motor.seguido('pad', () => motor.orden('padVol', { v: aDeslizador(v) })); },

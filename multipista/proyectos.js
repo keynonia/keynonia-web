@@ -12,6 +12,8 @@ const SALIDAS = new Set(['salidaClick', 'salidaGuia']);
 const PISTA_LOCAL = new Set(['blob', 'clave', 'bytes', 'id', 'salida']);
 const MAX_BYTES = 300000;
 
+import { traducir } from './pistas.js';
+
 // JSON sin blobs ni buffers, por si algo pesado se coló.
 const sinPesados = (k, v) => (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? undefined : v);
 const limpio = (x) => JSON.parse(JSON.stringify(x, sinPesados));
@@ -40,7 +42,7 @@ export const huellaDe = (c) => huella(JSON.stringify(configDe(c)));
 
 // Pone la configuración recibida sobre la canción del equipo. Los audios no se tocan.
 export function aplicarConfig(c, cfg) {
-  const { tracks, ...resto } = cfg;
+  const { tracks, ...resto } = traducir(cfg, c.tracks);
   for (const [k, v] of Object.entries(resto)) if (!LOCALES.has(k)) c[k] = v;
   for (const t of tracks || []) {
     const mia = c.tracks.find((x) => x.id === t.id);
@@ -131,7 +133,7 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     if (c.arreglo?.length) return null;        // partes repetidas solo de este equipo: no van al catálogo
     const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${c.id}`);
     if (!fila) return null;                    // todavía no está en el catálogo
-    const cfg = configDe(c);
+    const cfg = traducir(configDe(c), fila.datos?.tracks);
     const { tracks = [], ...resto } = cfg;
     const columnas = {};
     for (const [k, ok] of Object.entries(COLUMNAS_VALIDAS)) if (ok(c[k])) columnas[k] = c[k];

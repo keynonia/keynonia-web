@@ -4,6 +4,7 @@ import { cerrar } from './caja.js';
 import { ficha, cancionDe, faltan } from './nube/ficha.js';
 import { plano } from './colores.js';
 import { leerZip } from './zip.js';
+import { emparejar, traducir } from './pistas.js';
 import { armarDesdeZip, armarDesdeRespaldo, portadaPorDefecto } from './nube/recibir.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
@@ -199,9 +200,29 @@ async function tonosListos(id) {
   tonosDeCancion.set(id, { hasta: Date.now() + vida, tonos });
   return tonos;
 }
-export async function tonoPreparado(cancionId, pistaId, semitonos) {
-  if (!cancionId || !pistaId || !semitonos || !navigator.onLine) return null;
-  const clave = (await tonosListos(cancionId)).get(`${pistaId}|${semitonos}`);
+// Si la copia de este equipo tiene otros códigos de pista que el catálogo (es la de quien la creó), se traducen.
+const paresDeCancion = new Map();   // id → { hasta, pares }
+async function codigoDeCatalogo(cancion, pistaId) {
+  let hay = paresDeCancion.get(cancion.id);
+  if (!hay || hay.hasta < Date.now()) {
+    const pares = (async () => {
+      const [fila] = await api(`mt_canciones?select=tracks:datos->tracks&id=eq.${cancion.id}`);
+      return emparejar(cancion.tracks, fila?.tracks || []);
+    })();
+    hay = { hasta: Date.now() + 2 * 60000, pares };
+    paresDeCancion.set(cancion.id, hay);
+  }
+  try { return (await hay.pares)?.get(pistaId) || null; } catch { return null; }
+}
+export async function tonoPreparado(cancion, pistaId, semitonos) {
+  if (!cancion?.id || !pistaId || !semitonos || !navigator.onLine) return null;
+  const tonos = await tonosListos(cancion.id);
+  if (!tonos.size) return null;
+  let clave = tonos.get(`${pistaId}|${semitonos}`);
+  if (!clave) {
+    const otro = await codigoDeCatalogo(cancion, pistaId);
+    clave = otro && tonos.get(`${otro}|${semitonos}`);
+  }
   if (!clave) return null;
   try { return await conCupo(() => bajarArchivo(clave, { intentos: 2 })); } catch { return null; }
 }
@@ -283,7 +304,7 @@ const LOCALES_BORRADOR = ['id', 'orden', 'portada', 'tracks', 'aMano', 'sinAudio
   'firmaSubida', 'kids', 'plan', 'arreglo', 'keynonia', 'marcasDe', 'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
   'derechos', 'duracion', 'artista_id', 'cancion_id', 'etiquetas', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo'];
 export function aplicarBorrador(fila, borrador) {
-  const cfg = borrador.datos || {};
+  const cfg = traducir(borrador.datos || {}, fila.datos.tracks);
   const cols = {};
   if (/^[A-G][b#]?m?$/.test(cfg.tonalidad || '')) cols.tonalidad = cfg.tonalidad;
   if (cfg.bpm >= 20 && cfg.bpm <= 400) cols.bpm = Number(cfg.bpm);

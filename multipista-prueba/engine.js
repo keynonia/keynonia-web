@@ -1,3 +1,4 @@
+import { segundosWav } from './pistas.js';
 import { avisos } from './estructura.js';
 import { ENVELOPE_VOCES } from './tono.js';
 import { registrar } from './registro.js';
@@ -433,7 +434,10 @@ export class Motor {
     try {
       const blob = await this.proveedorTonos(cancion, t, semi);
       if (!blob) return null;
-      return this.compactar(await this.ctx.decodeAudioData(await leer(blob)));
+      const audio = await this.ctx.decodeAudioData(await leer(blob));
+      const mio = t.blob?.type === CERRADO ? 0 : await segundosWav(t.blob);
+      if (mio && Math.abs(mio - audio.duration) > 1) throw new Error('es de otro audio');   // aquí hay un audio distinto al del catálogo
+      return this.compactar(audio);
     } catch (e) {
       registrar('TONO', `el tono preparado de ${t.name || t.id} no sirvió (${e?.message || e}); se calcula en este equipo`);
       return null;
