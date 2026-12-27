@@ -1,6 +1,7 @@
 // ASIO: solo existe en el programa de Windows (en el navegador, la tablet y el celular no).
 import { ponerActivas } from './salidas.js';
-const puente = window.escritorioAsio;
+import { CONTROL } from './modo.js';
+const puente = CONTROL ? null : window.escritorioAsio;   // manejando otro equipo, la interfaz de este no se toca
 const GUARDADA = 'km-asio';
 
 // Qué salidas dejó activas el usuario en cada interfaz: { total, claves: ['p1', 'm3'…] }, o null si nunca eligió (todas).

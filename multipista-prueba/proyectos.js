@@ -6,18 +6,20 @@
 // Lo que solo vale en este equipo o en esta sesión no viaja.
 const LOCALES = new Set(['id', 'orden', 'portada', 'tracks', 'aMano', 'sinAudios', 'temporal', 'nube', 'porEnviar', 'fichaLista',
   'porSincronizar', 'firmaKeynonia', 'firmaSubida', 'kids', 'plan', 'arreglo', 'keynonia', 'marcasDe',
-  'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada']);
-const PISTA_LOCAL = new Set(['blob', 'clave', 'bytes', 'id']);
+  'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada', 'salidasBase', 'salidasEn', 'salidaClick', 'salidaGuia']);
+// Por dónde sale cada cosa depende de la interfaz conectada, no de la canción (interfaces.js).
+const SALIDAS = new Set(['salidaClick', 'salidaGuia']);
+const PISTA_LOCAL = new Set(['blob', 'clave', 'bytes', 'id', 'salida']);
 const MAX_BYTES = 300000;
 
 // JSON sin blobs ni buffers, por si algo pesado se coló.
 const sinPesados = (k, v) => (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? undefined : v);
 const limpio = (x) => JSON.parse(JSON.stringify(x, sinPesados));
 
-export function configDe(c) {
+export function configDe(c, conSalidas = false) {
   const r = {};
-  for (const [k, v] of Object.entries(c)) if (!LOCALES.has(k)) r[k] = v;
-  r.tracks = c.tracks.map(({ id, ...t }) => ({ id, ...Object.fromEntries(Object.entries(t).filter(([k]) => !PISTA_LOCAL.has(k))) }));
+  for (const [k, v] of Object.entries(c)) if (!LOCALES.has(k) || (conSalidas && SALIDAS.has(k))) r[k] = v;
+  r.tracks = c.tracks.map(({ id, ...t }) => ({ id, ...Object.fromEntries(Object.entries(t).filter(([k]) => !PISTA_LOCAL.has(k) || (conSalidas && k === 'salida'))) }));
   return limpio(r);
 }
 
@@ -29,8 +31,8 @@ function huella(texto) {
 }
 // Borrador: la misma configuración, sin lo que solo vale en este equipo.
 const SOLO_EQUIPO = ['respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo', 'derechos'];
-export function configBorrador(c) {
-  const r = configDe(c);
+export function configBorrador(c, conSalidas) {
+  const r = configDe(c, conSalidas);
   for (const k of SOLO_EQUIPO) delete r[k];
   return r;
 }
@@ -139,7 +141,7 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     const porId = new Map(tracks.map((t) => [t.id, t]));
     const nuevos = {
       ...fila.datos, ...propias,
-      tracks: (fila.datos.tracks || []).map((p) => ({ ...(porId.get(p.id) || {}), clave: p.clave, bytes: p.bytes, id: p.id })),
+      tracks: (fila.datos.tracks || []).map((p) => ({ ...(porId.get(p.id) || {}), ...(p.salida && { salida: p.salida }), clave: p.clave, bytes: p.bytes, id: p.id })),
     };
     if (JSON.stringify(nuevos).length > MAX_BYTES) throw new Error('El proyecto es demasiado grande');
     const [hecha] = await nube.api(`mt_canciones?id=eq.${c.id}&select=actualizado`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { ...columnas, datos: nuevos } });
@@ -283,6 +285,17 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     return true;
   }
 
+  // Las salidas dejaron de viajar con la canción: las que ya estaban iguales a la nube se siguen dando por iguales,
+  // para no volver a subir todo por ese cambio.
+  function migrarSalidas(lista) {
+    if (!nube.correo()) return;
+    cargarEstado();
+    for (const c of lista) for (const [k, antes, ahora] of [[c.id, configDe(c, true), configDe(c)], [`b:${c.id}`, configBorrador(c, true), configBorrador(c)]]) {
+      if (estado[k] && estado[k].hash === huella(JSON.stringify(antes))) estado[k].hash = huella(JSON.stringify(ahora));
+    }
+    guardarEstado();
+  }
+
   datos.alGuardarCancion(anotar);
   setInterval(subir, 3000);
   setInterval(traer, 45000);
@@ -291,5 +304,5 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
   setTimeout(traer, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer(); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
-  return { traer, subir, adoptarDelCatalogo, pendientes: () => pendientes.size + pendientesB.size };
+  return { traer, subir, adoptarDelCatalogo, migrarSalidas, pendientes: () => pendientes.size + pendientesB.size };
 }

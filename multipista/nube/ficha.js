@@ -22,9 +22,9 @@ export function ficha(c, audios, duracion) {
   if (sin.length) throw new Error(`Falta: ${sin.join(', ')}`);
   const archivos = [];
   const subir = (clave, blob) => { archivos.push({ clave, blob }); return { clave, bytes: blob.size }; };
-  const pistas = c.tracks.map(({ blob, ...t }, i) => ({ ...t, ...subir(`canciones/${c.id}/${t.id}.ogg`, audios[i]) }));
+  const pistas = c.tracks.map(({ blob, salida, ...t }, i) => ({ ...t, ...subir(`canciones/${c.id}/${t.id}.ogg`, audios[i]) }));
   const portada = subir(`canciones/${c.id}/portada.${EXTENSION[c.portada.type]}`, c.portada);
-  const { tracks, portada: _, orden, ...resto } = c;
+  const { tracks, portada: _, orden, salidasBase, salidasEn, salidaClick, salidaGuia, ...resto } = c;   // las salidas son de cada interfaz
   for (const campo of COLUMNAS) delete resto[campo];
   const fila = {
     id: c.id, titulo: c.titulo.trim(), artista: c.artista.trim(),
@@ -39,7 +39,7 @@ export function ficha(c, audios, duracion) {
 
 // bajar(clave) entrega el blob de ese archivo.
 export async function cancionDe(fila, bajar, orden) {
-  const { tracks, ...resto } = fila.datos;
+  const { tracks, salidasBase, salidasEn, ...resto } = fila.datos;
   const columnas = Object.fromEntries(COLUMNAS.map((k) => [k, fila[k]]));
   columnas.bpm = Number(columnas.bpm);          // numeric llega como texto en algunos clientes
   columnas.duracion = Number(columnas.duracion);

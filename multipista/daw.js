@@ -469,7 +469,7 @@ export function crearDaw({ alRecortar, motor, cancion, secciones, guardar, sigla
     salida.value = [...salida.options].some((o) => o.value === motor.salidaMaster) ? motor.salidaMaster : '';
     salida.onchange = () => {
       motor.lados = { l: 1, r: 1 };
-      motor.ponerSalidaMaster(salida.value);
+      motor.elegirSalidaMaster(salida.value);
       motor.aplicarLados();
       pintar();
     };

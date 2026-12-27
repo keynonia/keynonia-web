@@ -1,5 +1,9 @@
 // Canciones guardadas en este equipo (IndexedDB) y archivo .kmt para llevarlas a otro.
 import { mezclaInicial } from './engine.js';
+import { CONTROL } from './modo.js';
+
+// Manejando otro equipo no se lee ni se escribe nada de este: guardar una canción solo avisa qué cambió.
+export const enControl = { alGuardar: null };
 
 // Sin número de versión: así una pestaña vieja abierta nunca deja esperando a una nueva.
 const abrirBase = (nombre, almacen, opciones) => new Promise((ok, no) => {
@@ -14,6 +18,7 @@ const bases = {
 };
 
 async function operar(modo, accion, almacen = 'canciones') {
+  if (CONTROL) return undefined;
   const db = await bases[almacen];
   return new Promise((ok, no) => {
     const tx = db.transaction(almacen, modo);
@@ -23,10 +28,11 @@ async function operar(modo, accion, almacen = 'canciones') {
   });
 }
 
-export const todas = async () => (await operar('readonly', (s) => s.getAll())).sort((a, b) => a.orden - b.orden);
+export const todas = async () => (await operar('readonly', (s) => s.getAll()) || []).sort((a, b) => a.orden - b.orden);
 const oyentes = [];
 export const alGuardarCancion = (f) => { oyentes.push(f); };
 export const guardar = (c) => {
+  if (CONTROL) { enControl.alGuardar?.(c); return Promise.resolve(); }
   for (const f of oyentes) try { f(c); } catch { /* ni el historial ni el respaldo deben impedir guardar */ }
   return operar('readwrite', (s) => s.put(c));
 };
@@ -55,7 +61,7 @@ export function exportar(cancion) {
 export async function importar(archivo, orden) {
   if ((await archivo.slice(0, 4).text()) !== 'KMT1') throw new Error('No es un archivo .kmt');
   const n = new DataView(await archivo.slice(4, 8).arrayBuffer()).getUint32(0);
-  const meta = JSON.parse(await archivo.slice(8, 8 + n).text());
+  const { salidasBase, salidasEn, ...meta } = JSON.parse(await archivo.slice(8, 8 + n).text());
   let desde = 8 + n;
   const tracks = meta.tracks.map(({ size, type, ...t }) => {
     const blob = archivo.slice(desde, desde + size, type);
