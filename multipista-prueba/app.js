@@ -3142,7 +3142,11 @@ $('#platillo').onclick = () => motor.armarBajada();
 $('#bloqueo').onclick = () => { bloqueado = !bloqueado; pintarSecciones(); };
 // Las canciones de la nube no se pueden sacar como archivo.
 // Datos para saber qué versión corre y cómo se ve la pantalla (útil en el celular).
+// El número del instalador viene en la identificación del programa de Windows; en el navegador y el celular no hay instalador.
+const PROGRAMA = (/Multipista\/([\d.]+)/.exec(navigator.userAgent) || [])[1];
+const nombrePrograma = () => (PROGRAMA ? `Multipista ${PROGRAMA}` : 'Multipista web');
 function pintarInfoVersion() {
+  $('#infoPrograma').textContent = nombrePrograma();
   const sonda = el('div', { style: 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' });
   document.body.append(sonda);
   const c = getComputedStyle(sonda);
@@ -3155,7 +3159,7 @@ $('#dAjustes').addEventListener('toggle', pintarInfoVersion);
 setTimeout(pintarInfoVersion, 1500);
 setInterval(pintarInfoVersion, 3000);
 $('#copiarRegistro').onclick = async () => {
-  try { await navigator.clipboard.writeText(registroEnTexto()); aviso('Registro copiado', 3000); } catch { aviso('No se pudo copiar', 3000); }
+  try { await navigator.clipboard.writeText(`${nombrePrograma()} · ${$('#infoVersion').textContent}\n${registroEnTexto()}`); aviso('Registro copiado', 3000); } catch { aviso('No se pudo copiar', 3000); }
 };
 document.body.append($('#menuAjustes'));   // fuera del encabezado, para que nada lo recorte
 function pintarSw(boton, activo) {
