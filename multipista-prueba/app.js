@@ -3242,6 +3242,7 @@ $('#bAjustes').onclick = () => {
   $('#maMidi span').textContent = mapeando ? 'Guardar configuración MIDI' : 'MIDI controlador';
   $('#maMidiAjustes').hidden = !mapeando;
   for (const b of $('#menuAjustes').querySelectorAll('.mpFila')) {
+    if (b.id === 'maReconectar') continue;
     const suya = b.id === 'maMidi' || b.id === 'maMidiAjustes';
     b.disabled = mapeando && !suya;
     b.classList.toggle('encendido', mapeando && suya);
@@ -3253,6 +3254,8 @@ $('#bAjustes').onclick = () => {
   $('#maCatalogo').hidden = true;                          // publicar en el catálogo: solo la cuenta maestra
   esMaestra().then((es) => { $('#maCatalogo').hidden = !es; });
 };
+$('#maReconectar').onclick = () => { $('#menuAjustes').hidden = true; reconectarMidi(); };
+$('#midiReconectar').onclick = () => reconectarMidi();
 $('#maMidiAjustes').onclick = () => { $('#menuAjustes').hidden = true; controlador.ajustes(); };
 $('#maConfig').onclick = () => { $('#menuAjustes').hidden = true; abrirConfiguraciones(); };
 $('#maMidi').onclick = () => { $('#menuAjustes').hidden = true; controlador.alternar(); };
@@ -5366,7 +5369,7 @@ const ACCIONES = {
   ant: ['Canción anterior', () => vecina(-1)], sig: ['Canción siguiente', () => vecina(1)],
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`s${i}`, [`Sección ${i + 1}`, async () => { await volver(); $('#marcas').children[i]?.querySelector('.sigla').click(); }]])),
 };
-const controlador = crearControlador({ aviso });
+const controlador = crearControlador({ aviso, alCambiarEquipos: () => pintarLuzMidi() });
 $('#bControlador').onclick = () => controlador.alternar();
 let mapaMidi = {};
 try { mapaMidi = JSON.parse(localStorage.getItem('km-midi')) || {}; } catch { /* mapa vacío */ }
@@ -5381,7 +5384,7 @@ function mensajeMidi({ data }, entrada) {
       if (entrada && m.entrada === entrada && m.salida && !estaApagada(m) && (!m.mute || suelta)) midi.reenviar(m.salida, m.canal, [...data]);
     }
   }
-  if (controlador.mensaje(estado, d1, d2)) return;      // el mapa del controlador va primero
+  if (controlador.mensaje(estado, d1, d2, entrada)) return;      // el mapa del controlador va primero
   const tipo = estado & 0xf0;
   if (!((tipo === 0x90 || tipo === 0xb0) && d2 > 0) && tipo !== 0xc0) return;
   const clave = `${estado}:${d1}`;
@@ -5397,7 +5400,33 @@ function mensajeMidi({ data }, entrada) {
 }
 
 // Pantalla MIDI: qué salidas y entradas están activadas.
-const midi = crearMidi(motor.ctx, { alMensaje: mensajeMidi, alCambiar: () => { pintarMidi(); daw?.pintar(); },
+// La luz del controlador en el botón ≡: verde si responde, roja si se cortó. Solo aparece si ya se usó uno aquí.
+let cortadoDesde = 0, avisoCorte = 0, corteAvisado = '';
+function pintarLuzMidi() {
+  const estados = controlador.equipos().map((n) => [n, midi.estadoEntrada(n)]).filter(([, e]) => e);
+  const mal = estados.find(([, e]) => e !== 'ok');
+  if (!mal) {
+    clearTimeout(avisoCorte); avisoCorte = 0; cortadoDesde = 0;
+    if (corteAvisado && estados.length) aviso(`«${corteAvisado}» está conectado de nuevo`, 3000);
+    corteAvisado = '';
+  } else if (!cortadoDesde) {
+    cortadoDesde = Date.now();
+    avisoCorte = setTimeout(() => {               // un corte de un instante se arregla solo: no se molesta por eso
+      corteAvisado = mal[0];
+      aviso(mal[1] === 'ocupada' ? `«${mal[0]}» lo está usando otro programa` : `«${mal[0]}» se desconectó: revisa el cable`, 6000);
+      pintarLuzMidi();
+    }, 3000);
+  }
+  const rojo = !!mal && !!corteAvisado;
+  $('#bAjustes').dataset.midi = !estados.length ? '' : rojo ? 'cortado' : 'ok';
+  $('#maReconectar').hidden = !rojo;
+  if (rojo) $('#maReconectar span').textContent = `Reconectar ${mal[0]}`;
+}
+async function reconectarMidi() {
+  aviso('Reconectando MIDI…', 2000);
+  if (!(await midi.reconectar())) aviso('No se pudo usar MIDI en este equipo', 5000);
+}
+const midi = crearMidi(motor.ctx, { alMensaje: mensajeMidi, alCambiar: () => { pintarMidi(); pintarLuzMidi(); daw?.pintar(); },
   alError: (salida, e) => aviso(`MIDI: la salida «${salida}» no recibió el envío (${e?.message || e})`, 8000) });
 motor.midi = midi;
 // La pista de Keynonia sale sola de las secciones: por el puerto que se llame Keynonia o,
@@ -5405,18 +5434,18 @@ motor.midi = midi;
 motor.midiDe = (c) => pistasMidi(c, puertoKeynonia(midi.salidas())
   || (c.midi || []).find((m) => /ke[yi]non[ií]a/i.test(m.name ?? m.nombre ?? ''))?.salida || midi.activas()[0]);
 
-function puertos(lista, activo, alternar, vacio, ocupada = () => false) {
+function puertos(lista, activo, alternar, vacio, ocupada = () => false, estado = () => '') {
   if (!lista.length) return [el('p', { className: 'nota', textContent: vacio })];
   return lista.map((nombre) => el('button', {
     className: activo(nombre) && !ocupada(nombre) ? 'tecla puerto activo' : 'tecla puerto',
     disabled: ocupada(nombre),
     onclick: () => { alternar(nombre); pintarMidi(); daw?.pintar(); },
-  }, el('span', { textContent: nombre }), el('b', { textContent: ocupada(nombre) ? 'Se usa como salida' : activo(nombre) ? '✓ Activada' : 'Tocar para activar' })));
+  }, el('span', { textContent: nombre }), el('b', { textContent: ocupada(nombre) ? 'Se usa como salida' : activo(nombre) && estado(nombre) === 'ocupada' ? 'La usa otro programa' : activo(nombre) ? '✓ Activada' : 'Tocar para activar' })));
 }
 
 function pintarMidi() {
   $('#midiSalidas').replaceChildren(...puertos(midi.salidas(), midi.salidaActiva, midi.alternarSalida, 'No hay salidas MIDI en este computador'));
-  $('#midiEntradas').replaceChildren(...puertos(midi.entradas(), midi.entradaActiva, midi.alternarEntrada, 'No hay entradas MIDI conectadas', midi.salidaActiva));
+  $('#midiEntradas').replaceChildren(...puertos(midi.entradas(), midi.entradaActiva, midi.alternarEntrada, 'No hay entradas MIDI conectadas', midi.salidaActiva, midi.estadoEntrada));
   const pedidas = [...new Set((actual?.midi || []).map((m) => m.salida).filter(Boolean))];
   $('#midiPedidas').textContent = pedidas.length ? `Esta canción usa: ${pedidas.join(', ')}` : '';
 }

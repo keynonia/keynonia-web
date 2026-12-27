@@ -1507,3 +1507,9 @@ body.movil .bucleMidi { right: 4px; width: 28px; height: 28px; }
 .recorte.silencio { opacity: .75; }
 .recorte .asa.larga { width: 16px; background: #fff9; border-radius: 0 3px 3px 0; }
 .recorte .duraMidi { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); padding: 2px 8px; border-radius: 8px; background: #000a; color: #fff; font: 700 13px/18px system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* Luz del controlador MIDI en ≡ */
+#bAjustes { position: relative; }
+#bAjustes[data-midi=ok]::after, #bAjustes[data-midi=cortado]::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); pointer-events: none; }
+#bAjustes[data-midi=cortado]::after { background: var(--rojo); box-shadow: 0 0 0 3px #e74c3c55; }
+#maReconectar { color: var(--rojo); font-weight: 700; }
+#maReconectar[hidden] { display: none; }

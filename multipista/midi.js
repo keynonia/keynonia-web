@@ -1,5 +1,7 @@
 // Puertos MIDI del computador. Las salidas se activan a mano, como en un DAW; qué está
 // activado se guarda en este equipo, porque cada computador tiene puertos distintos.
+import { accesoEscritorio } from './midi-escritorio.js';
+import { registrar } from './registro.js';
 const CLAVE = 'km-midi-puertos';
 
 export function crearMidi(ctx, { alMensaje, alCambiar, alError }) {
@@ -12,16 +14,48 @@ export function crearMidi(ctx, { alMensaje, alCambiar, alError }) {
 
   function conectar() {
     for (const e of acceso.inputs.values()) e.onmidimessage = prefs.entradasOff.includes(e.name) || salidaActiva(e.name) ? null : (ev) => alMensaje(ev, e.name);
+    for (const s of acceso.outputs.values()) s.preparar?.(salidaActiva(s.name));      // en el programa: solo se ocupan las que se usan
+    acceso.usar?.();
+    anotar();
+  }
+
+  // Cada entrada que aparece o se corta queda anotada con su hora: así se sabe qué pasó si un controlador deja de responder.
+  const vistas = new Map();
+  function anotar() {
+    const ahora = new Map([...acceso.inputs.values()].filter((e) => e.state !== 'disconnected').map((e) => [e.name, e]));
+    for (const n of ahora.keys()) if (!vistas.get(n)) { registrar('MIDI', `entrada conectada: ${n}`); vistas.set(n, true); }
+    for (const [n, si] of vistas) if (si && !ahora.has(n)) { registrar('MIDI', `entrada desconectada: ${n}`); vistas.set(n, false); }
+  }
+  // «ok», «ocupada» (la tiene otro programa), «cortada» (estuvo conectada y ya no) o '' (no ha estado, o está apagada).
+  function estadoEntrada(nombre) {
+    if (!acceso || !entradaActiva(nombre) || salidaActiva(nombre)) return '';
+    const e = [...acceso.inputs.values()].find((x) => x.name === nombre && x.state !== 'disconnected');
+    if (!e) return vistas.has(nombre) ? 'cortada' : '';
+    if (!acceso.propio) return e.connection === 'closed' ? 'ocupada' : 'ok';
+    return e.abierto ? 'ok' : e.error ? 'ocupada' : 'ok';
+  }
+  // En el programa se levanta el puente de nuevo; en el navegador solo se puede volver a pedir cada entrada.
+  async function reconectar() {
+    if (!(await activar())) return false;
+    registrar('MIDI', 'reconectar a pedido');
+    if (acceso.reconectar) await acceso.reconectar();
+    else { for (const e of acceso.inputs.values()) await e.close?.().catch(() => {}); conectar(); }
+    return true;
   }
 
   // El navegador pide permiso la primera vez.
   async function activar() {
     if (acceso) return true;
-    if (!navigator.requestMIDIAccess) return false;
-    try {
-      acceso = await navigator.requestMIDIAccess();
-    } catch {
-      return false;
+    return (activando ||= pedirAcceso().finally(() => { activando = null; }));
+  }
+  let activando = null;
+  async function pedirAcceso() {
+    if (window.escritorioMidi) {
+      try { acceso = await accesoEscritorio(); } catch (e) { registrar('MIDI', `sin puente propio, se usa el del navegador: ${e?.message || e}`); }
+    }
+    if (!acceso) {
+      if (!navigator.requestMIDIAccess) return false;
+      try { acceso = await navigator.requestMIDIAccess(); } catch { return false; }
     }
     acceso.onstatechange = () => { conectar(); alCambiar(); };
     conectar();
@@ -79,7 +113,7 @@ export function crearMidi(ctx, { alMensaje, alCambiar, alError }) {
   }
 
   return {
-    reenviar,
+    reenviar, reconectar, estadoEntrada,
     activar, salidas, entradas, salidaActiva, entradaActiva, alternarSalida, alternarEntrada,
     activas: () => salidas().filter(salidaActiva),
     nota: (salida, canal, nota, vel, cuando) => enviar(salida, [0x90 + canal - 1, nota, vel], cuando),

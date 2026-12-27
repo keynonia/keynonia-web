@@ -5,6 +5,7 @@ import { TOPE } from './escala.js';
 import { pintarNivelDaw, arrastrarNivel } from './daw.js';
 const CLAVE = 'km-controlador';
 const CLAVE_TOPES = 'km-controlador-topes';
+const CLAVE_EQUIPOS = 'km-controlador-equipos';
 // Faders de volumen: a estos se les puede poner un máximo.
 const esVolumen = (clave) => /^rango:(Volumen |master$|faderPad$)/.test(clave);
 const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -14,13 +15,21 @@ const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bCont
 // Lo único que se puede usar mientras se asigna: el menú, la ventana y los botones que abren paneles («Pistas», «Proyectar») o cambian entre grupos y pistas.
 const LIBRE = 'dialog, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, .cerrar';
 
-export function crearControlador({ aviso }) {
+export function crearControlador({ aviso, alCambiarEquipos = () => {} }) {
   let mapa = {};                       // «estado:dato» del controlador → clave del control en pantalla
   try { mapa = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { /* mapa vacío */ }
   // El botón ≡ y su menú, «Pistas» y «Proyectar» se podían asignar antes: esas asignaciones se sueltan.
   for (const k of Object.keys(mapa)) if (/^boton:(bAjustes|ma[A-Z]\w*|Pistas|Proyectar|bGrupos)$/.test(mapa[k])) delete mapa[k];
   let topes = {};                      // fader → hasta dónde llega con el controlador arriba (en la escala del fader)
   try { topes = JSON.parse(localStorage.getItem(CLAVE_TOPES)) || {}; } catch { /* sin topes */ }
+  let equipos = [];                    // de qué controladores (entradas MIDI) viene lo asignado, para avisar si se cortan
+  try { equipos = JSON.parse(localStorage.getItem(CLAVE_EQUIPOS)) || []; } catch { /* todavía no se sabe */ }
+  function usa(entrada) {
+    if (!entrada || equipos.includes(entrada)) return;
+    equipos.push(entrada);
+    try { localStorage.setItem(CLAVE_EQUIPOS, JSON.stringify(equipos)); } catch { /* sin almacenamiento */ }
+    alCambiarEquipos();
+  }
   const topeDe = (clave) => (Number.isFinite(topes[clave]) ? Math.max(0, Math.min(TOPE, topes[clave])) : TOPE);
   function guardar() {
     const puestos = new Set(Object.values(mapa));
@@ -319,7 +328,7 @@ export function crearControlador({ aviso }) {
 
   // ---------- Lo que llega del controlador ----------
   // Devuelve true si el mensaje era para el mapa, para que nada más lo use.
-  function mensaje(estado, d1, d2) {
+  function mensaje(estado, d1, d2, entrada) {
     const tipo = estado & 0xf0;
     if (tipo !== 0x90 && tipo !== 0xb0 && tipo !== 0xc0) return false;
     if (tipo === 0x90 && d2 === 0) return false;           // soltar una tecla
@@ -334,6 +343,7 @@ export function crearControlador({ aviso }) {
       for (const k of Object.keys(mapa)) if (k === clave || mapa[k] === elegido) delete mapa[k];
       mapa[clave] = elegido;
       guardar();
+      usa(entrada);
       aviso(`Asignado: ${buscar(elegido)?.nombre || 'control'} ← ${etiqueta(clave)}`, 2500);
       elegido = null;
       pintar();
@@ -341,6 +351,7 @@ export function crearControlador({ aviso }) {
     }
     const destino = mapa[clave];
     if (!destino) return false;
+    usa(entrada);
     if (destino.startsWith('rango:')) {
       if (tipo === 0xb0) mover(destino, d2);
       return true;
@@ -354,5 +365,5 @@ export function crearControlador({ aviso }) {
     return true;
   }
 
-  return { alternar, ajustes, mensaje, activo: () => activo };
+  return { alternar, ajustes, mensaje, activo: () => activo, equipos: () => (Object.keys(mapa).length ? equipos : []) };
 }
