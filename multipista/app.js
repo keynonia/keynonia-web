@@ -13,6 +13,7 @@ import { crearMapaMidi } from './mapamidi.js';
 import { crearCompases, crearRueda, pegar } from './compases.js';
 import { ESPECTRO, FADERS } from './iconos-movil.js';
 import * as delegacion from './delegado.js';
+import { crearOpcionesRep } from './opciones-rep.js';
 import * as difusion from './difusion.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
@@ -1899,6 +1900,7 @@ async function subirRepertorio() {
     r.filas = claveFilas(await rep.filas(r.id));
     r.firma = firma;
     await guardarRep();
+    await opcionesRep?.subir().catch(() => {});
   } catch (e) {
     aviso(`El repertorio no subió: ${e.message}`, 6000);
     await new Promise((ok) => setTimeout(ok, 30000));
@@ -1914,6 +1916,7 @@ async function enviarRepertorio() {
   try {
     repertorio_.id = await rep.crear(repertorio_.org, repertorio_);
     await guardarRep();
+    opcionesRep?.sembrar();   // las transiciones que ya se eligieron quedan en el repertorio
     await subirRepertorio();
     aviso('Repertorio enviado a Keynonia', 4000);
     return true;
@@ -1967,6 +1970,7 @@ $('#repFecha').onchange = async () => {
     onclick: async () => {
       repertorio_ = sello({ org: $('#repOrg').value, id: r.id, titulo: r.titulo, fecha, mias: [] });
       await guardarRep();
+      opcionesRep?.sembrar();
       $('#dRep').close();
       pintarRep();
     } })));
@@ -2004,6 +2008,7 @@ const cerrarRepertorioSinVelo = async () => {
   canalRep?.postMessage(repertorio_.rev);
   $('#dSalir').close();
   await soltarTonosDeRepertorio();
+  await opcionesRep?.soltar();   // las transiciones eran de ese repertorio: las canciones quedan limpias
   if (puesto) {
     // Las que quedaron sin audios ni nada marcado se vuelven a crear al abrirlo otra vez.
     for (const x of await datos.todas()) if (x.sinAudios && !x.aMano && !x.tracks.length && !x.sections.length) await datos.borrar(x.id);
@@ -2053,8 +2058,8 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
   abriendoRep = true;
   const listaDeAntes = canciones;
   try {
-    const filas = await nube.cancionesDeRep(r.id);
-    const catalogo = await nube.catalogo();
+    const [filas, catalogo, transiciones] = await Promise.all([nube.cancionesDeRep(r.id), nube.catalogo(), opcionesRep.leer(r.id).catch(() => null)]);
+    const mismoRep = repertorio_?.id === r.id;
     const guardadas = await datos.todas();
     const lista = [], mapa = {}, tonos0 = {};
     let primera = null;
@@ -2116,6 +2121,7 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
         const d = (((hasta - desde) % 12) + 12) % 12;
         c.tono = desde < 0 || hasta < 0 ? 0 : d > TONO_MAX ? d - 12 : d;
       } else c.tono = 0;
+      opcionesRep.alAbrir(c, r.id, m.id, transiciones, mismoRep);
       await datos.guardar(c);
       mapa[c.id] = m.id;
       tonos0[c.id] = c.tono;
@@ -2130,6 +2136,7 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
       ids: lista.map((x) => x.id), filas: claveFilas(filas.filter((x) => x.mis_canciones).map((x) => ({ cancion_id: x.mis_canciones.id, tono_override: x.tono_override }))) });
     repertorio_.firma = JSON.stringify(paraKeynonia());
     await guardarRep();
+    await opcionesRep.soltar(lista);   // las que no son de este repertorio no se quedan con transiciones de otro
     actual = null;
     picos = [];
     const ir = primera || lista.find((x) => x.id === antes) || lista[0];
@@ -2140,6 +2147,8 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
     aviso(sinEspacioDe(e) ? 'No hay espacio en este equipo para descargar el repertorio: no se puede usar' : `No se pudo abrir: ${e.message}`, 7000);
     progreso(null);
     cargas.clear();
+    // Las que alcanzaron a tomar lo del otro repertorio vuelven a quedar como estaban en el que sigue puesto.
+    if (!callado) for (const x of listaDeAntes) if (!x.temporal) await datos.guardar(x).catch(() => {});
     if (canciones !== listaDeAntes) { canciones = listaDeAntes; actual = null; if (canciones[0]) await elegir(canciones[0]); else pintarTodo(); }
   } finally {
     abriendoRep = false;
@@ -2156,6 +2165,40 @@ async function refrescarRepertorio() {
 }
 cada(refrescarRepertorio, 30000);
 document.addEventListener('visibilitychange', refrescarRepertorio);
+
+// ---------- Transiciones del repertorio: las mismas para todo el equipo ----------
+// El código de cada canción en la iglesia. En un repertorio creado aquí se averigua una vez, cuando ya subió.
+const lugarEnRep = (c) => repertorio_?.mapa?.[c.id] || repertorio_?.lugares?.[c.id] || null;
+const opcionesRep = CONTROL ? null : crearOpcionesRep({
+  api: nube.api, datos, canciones: () => canciones, repertorio: () => repertorio_, lugar: lugarEnRep,
+  enLinea: () => navigator.onLine && !!nube.correo(), bloqueado: () => abriendoRep,
+  ocupada: (c) => c === enMenu && $('#menuCancion').matches(':popover-open'),
+  alCambiar: () => pintarCanciones(), avisar: (t) => aviso(t, 7000),
+});
+if (opcionesRep) datos.alGuardarCancion(opcionesRep.anotar);
+async function buscarLugares() {
+  const r = repertorio_;
+  if (!r?.id || !r.org || abriendoRep) return;
+  let nuevos = false;
+  for (const c of canciones) {
+    if (lugarEnRep(c) || !c.cancion_id) continue;
+    const mi = await rep.copiaDeOrg(r.org, c.cancion_id);
+    if (mi && repertorio_ === r) { (r.lugares ||= {})[c.id] = mi.id; nuevos = true; }
+  }
+  if (nuevos) await guardarRep();
+}
+let alDiaRep = false;
+async function ponerAlDiaTransiciones() {
+  if (!opcionesRep || alDiaRep || document.hidden || !navigator.onLine || !nube.correo()) return;
+  alDiaRep = true;
+  try {
+    await buscarLugares();
+    await opcionesRep.subir();
+    if (!motor.sonando) await opcionesRep.traer();   // con la música andando no se cambia nada por sorpresa
+  } catch { /* sin internet: en la próxima vuelta */ } finally { alDiaRep = false; }
+}
+cada(ponerAlDiaTransiciones, 15000);
+document.addEventListener('visibilitychange', ponerAlDiaTransiciones);
 const salirDeEditar = () => { editor = false; pintarSecciones(); pintarMezcla(); };
 function irASeccion(seccion) {
   if (editor) salirDeEditar();
@@ -4410,6 +4453,7 @@ $('#menuEditar').onclick = async () => {
 };
 
 async function eliminar(c, todo = false) {   // todo: también la copia descargada, no solo sacarla del Set List
+  opcionesRep?.soltarUna(c);   // las transiciones se quedan en el repertorio, no en la canción
   if (c.nube && !todo) { delete c.aMano; await datos.guardar(c); }   // sigue descargada, en «Mis canciones»
   else if (!todo && (c.tracks?.length || c.sections?.length)) { delete c.aMano; c.fueraSetList = true; await datos.guardar(c); }   // lo que hiciste se queda guardado en este equipo
   else await datos.borrar(c.id);
@@ -4886,6 +4930,7 @@ async function quitarDelRepertorio(c) {
   if (!filas.some((x) => x.cancion_id === miId)) return true;
   if (!confirm(`¿Quitar "${c.titulo}" también del repertorio «${r.titulo}»?`)) return false;
   await rep.quitar(r.id, miId);
+  await opcionesRep?.quitar(r.id, miId).catch(() => {});
   r.filas = claveFilas(await rep.filas(r.id));
   return true;
 }
@@ -5779,6 +5824,12 @@ try {
   const r = await datos.leerAjuste('repertorio').catch(() => null);
   canciones = r?.deKeynonia ? r.ids.map((id) => canciones.find((x) => x.id === id)).filter(Boolean) : canciones.filter(esPropia);
   listaPuesta = true;
+  if (opcionesRep) {
+    repertorio_ ||= r || null;
+    if ((await datos.leerAjuste('opciones-rep')) === undefined) proyectos.migrarTransiciones(await datos.todas());
+    await opcionesRep.iniciar();
+    setTimeout(ponerAlDiaTransiciones, 1500);
+  }
 } catch {
   aviso('Este navegador no permite guardar canciones (¿ventana privada?)', 8000);
 }

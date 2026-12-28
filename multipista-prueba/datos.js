@@ -1,6 +1,7 @@
 // Canciones guardadas en este equipo (IndexedDB) y archivo .kmt para llevarlas a otro.
 import { mezclaInicial } from './engine.js';
 import { CONTROL } from './modo.js';
+import { sinOpciones } from './opciones-rep.js';
 
 // Manejando otro equipo no se lee ni se escribe nada de este: guardar una canción solo avisa qué cambió.
 export const enControl = { alGuardar: null };
@@ -61,7 +62,7 @@ export function exportar(cancion) {
 export async function importar(archivo, orden) {
   if ((await archivo.slice(0, 4).text()) !== 'KMT1') throw new Error('No es un archivo .kmt');
   const n = new DataView(await archivo.slice(4, 8).arrayBuffer()).getUint32(0);
-  const { salidasBase, salidasEn, ...meta } = JSON.parse(await archivo.slice(8, 8 + n).text());
+  const { salidasBase, salidasEn, ...meta } = sinOpciones(JSON.parse(await archivo.slice(8, 8 + n).text()));
   let desde = 8 + n;
   const tracks = meta.tracks.map(({ size, type, ...t }) => {
     const blob = archivo.slice(desde, desde + size, type);

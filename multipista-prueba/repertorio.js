@@ -1,6 +1,7 @@
 // Los repertorios se guardan donde mismo los guarda Keynonia (y con las mismas reglas).
 import { api, usuarioId } from './nube.js';
 import * as keynonia from './keynonia.js';
+import { copiarOpciones } from './opciones-rep.js';
 
 const devolver = { prefer: 'return=representation' };
 const escribir = async (ruta, method, cuerpo) => {
@@ -109,6 +110,7 @@ export async function duplicar(id) {
     const filas = (await api(`repertorio_canciones?select=*&repertorio_id=eq.${id}&order=orden`))
       .map(({ id: _id, created_at, ...f }) => ({ ...f, repertorio_id: nuevo }));
     if (filas.length) await api('repertorio_canciones', { method: 'POST', cuerpo: filas });
+    await copiarOpciones(api, id, nuevo).catch((e) => { if (e.estado !== 403) throw e; });   // quien no manda duplica solo las canciones
   } catch (e) {
     await api(`repertorios?id=eq.${nuevo}`, { method: 'DELETE' }).catch(() => {});   // no dejar una copia a medias
     throw e;

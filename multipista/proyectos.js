@@ -6,7 +6,8 @@
 // Lo que solo vale en este equipo o en esta sesión no viaja.
 const LOCALES = new Set(['id', 'orden', 'portada', 'tracks', 'aMano', 'sinAudios', 'temporal', 'nube', 'porEnviar', 'fichaLista',
   'porSincronizar', 'firmaKeynonia', 'firmaSubida', 'kids', 'plan', 'arreglo', 'keynonia', 'marcasDe',
-  'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada', 'salidasBase', 'salidasEn', 'salidaClick', 'salidaGuia']);
+  'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada', 'salidasBase', 'salidasEn', 'salidaClick', 'salidaGuia',
+  'cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo']);   // las transiciones son del repertorio (opciones-rep.js)
 // Por dónde sale cada cosa depende de la interfaz conectada, no de la canción (interfaces.js).
 const SALIDAS = new Set(['salidaClick', 'salidaGuia']);
 const PISTA_LOCAL = new Set(['blob', 'clave', 'bytes', 'id', 'salida']);
@@ -14,13 +15,16 @@ const MAX_BYTES = 300000;
 
 import { traducir } from './pistas.js';
 
+
 // JSON sin blobs ni buffers, por si algo pesado se coló.
 const sinPesados = (k, v) => (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? undefined : v);
 const limpio = (x) => JSON.parse(JSON.stringify(x, sinPesados));
 
-export function configDe(c, conSalidas = false) {
+// Antes de la 270 estas viajaban con la canción (solo sirve para reconocer lo que ya estaba igual en la nube).
+const ERAN_DE_LA_CANCION = new Set(['cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo']);
+export function configDe(c, conSalidas = false, conTransiciones = false) {
   const r = {};
-  for (const [k, v] of Object.entries(c)) if (!LOCALES.has(k) || (conSalidas && SALIDAS.has(k))) r[k] = v;
+  for (const [k, v] of Object.entries(c)) if (!LOCALES.has(k) || (conSalidas && SALIDAS.has(k)) || (conTransiciones && ERAN_DE_LA_CANCION.has(k))) r[k] = v;
   r.tracks = c.tracks.map(({ id, ...t }) => ({ id, ...Object.fromEntries(Object.entries(t).filter(([k]) => !PISTA_LOCAL.has(k) || (conSalidas && k === 'salida'))) }));
   return limpio(r);
 }
@@ -33,8 +37,8 @@ function huella(texto) {
 }
 // Borrador: la misma configuración, sin lo que solo vale en este equipo.
 const SOLO_EQUIPO = ['respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo', 'derechos'];
-export function configBorrador(c, conSalidas) {
-  const r = configDe(c, conSalidas);
+export function configBorrador(c, conSalidas, conTransiciones) {
+  const r = configDe(c, conSalidas, conTransiciones);
   for (const k of SOLO_EQUIPO) delete r[k];
   return r;
 }
@@ -298,6 +302,20 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     guardarEstado();
   }
 
+  // Las transiciones dejaron de viajar con la canción: lo mismo, en todas las cuentas que se han usado en este equipo.
+  function migrarTransiciones(lista) {
+    const llaves = Object.keys(localStorage).filter((k) => k.startsWith('km-proyectos-'));
+    for (const llaveDe of llaves) {
+      let suyo;
+      try { suyo = JSON.parse(localStorage.getItem(llaveDe) || '{}'); } catch { continue; }
+      for (const c of lista) for (const [k, f] of [[c.id, configDe], [`b:${c.id}`, configBorrador]]) {
+        if (suyo[k] && suyo[k].hash === huella(JSON.stringify(f(c, false, true)))) suyo[k].hash = huella(JSON.stringify(f(c)));
+      }
+      try { localStorage.setItem(llaveDe, JSON.stringify(suyo)); } catch { /* sin almacenamiento */ }
+    }
+    dueno = null;   // se vuelve a leer
+  }
+
   datos.alGuardarCancion(anotar);
   setInterval(subir, 3000);
   setInterval(traer, 45000);
@@ -306,5 +324,5 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
   setTimeout(traer, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer(); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
-  return { traer, subir, adoptarDelCatalogo, migrarSalidas, pendientes: () => pendientes.size + pendientesB.size };
+  return { traer, subir, adoptarDelCatalogo, migrarSalidas, migrarTransiciones, pendientes: () => pendientes.size + pendientesB.size };
 }

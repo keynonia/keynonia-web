@@ -1,6 +1,8 @@
 // Convierte una canción del equipo en su ficha para la nube, y de vuelta.
 // Los datos para buscar van en columnas; todo lo demás va completo en "datos",
 // así lo que se agregue después a una canción también queda guardado.
+import { sinOpciones } from '../opciones-rep.js';
+
 const EXTENSION = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const COLUMNAS = ['id', 'titulo', 'artista', 'artista_id', 'cancion_id', 'version', 'etiquetas', 'tonalidad', 'bpm', 'compas', 'duracion'];
 
@@ -39,7 +41,7 @@ export function ficha(c, audios, duracion) {
 
 // bajar(clave) entrega el blob de ese archivo.
 export async function cancionDe(fila, bajar, orden) {
-  const { tracks, salidasBase, salidasEn, ...resto } = fila.datos;
+  const { tracks, salidasBase, salidasEn, ...resto } = sinOpciones(fila.datos);   // las antiguas las traían pegadas
   const columnas = Object.fromEntries(COLUMNAS.map((k) => [k, fila[k]]));
   columnas.bpm = Number(columnas.bpm);          // numeric llega como texto en algunos clientes
   columnas.duracion = Number(columnas.duracion);

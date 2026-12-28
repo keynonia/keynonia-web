@@ -5,6 +5,7 @@ import { ficha, cancionDe, faltan } from './nube/ficha.js';
 import { plano } from './colores.js';
 import { leerZip } from './zip.js';
 import { emparejar, traducir } from './pistas.js';
+import { CAMPOS_REP, sinOpciones } from './opciones-rep.js';
 import { armarDesdeZip, armarDesdeRespaldo, portadaPorDefecto } from './nube/recibir.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
@@ -288,7 +289,7 @@ export async function subir(c, motor, avance, { aMano = false } = {}) {
   }
 
   // Lo que solo importa en este equipo no viaja.
-  const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...limpia } = c;
+  const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...limpia } = sinOpciones(c);
   const { fila, archivos } = ficha({ ...limpia, artista_id: c.artista_id || artista?.id, cancion_id: c.cancion_id || acordes?.id }, audios, duracion);
   fila.datos.revisada = aprobada;
   // Quién la envió y de qué borrador viene se conservan; en una nueva de otra cuenta, se anota.
@@ -319,7 +320,7 @@ export const borradoresDe = async (ids) => (ids.length ? api(`mt_borradores?sele
 // aprobada no se tocan. Las pistas solo reciben sus datos (canal, nombre…): una pista nueva que no está en el respaldo no se inventa.
 const LOCALES_BORRADOR = ['id', 'orden', 'portada', 'tracks', 'aMano', 'sinAudios', 'temporal', 'nube', 'porEnviar', 'fichaLista', 'porSincronizar', 'firmaKeynonia',
   'firmaSubida', 'kids', 'plan', 'arreglo', 'keynonia', 'marcasDe', 'tono', 'tonoPedido', 'seguir', 'cruce', 'revisada', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
-  'derechos', 'duracion', 'artista_id', 'cancion_id', 'etiquetas', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo'];
+  'derechos', 'duracion', 'artista_id', 'cancion_id', 'etiquetas', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo', ...CAMPOS_REP];
 export function aplicarBorrador(fila, borrador) {
   const cfg = traducir(borrador.datos || {}, fila.datos.tracks);
   const cols = {};

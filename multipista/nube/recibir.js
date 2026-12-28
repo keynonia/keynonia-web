@@ -76,7 +76,8 @@ export async function armarDesdeZip(entradas, enviadoPor, buscarIds = {}) {
 const MAX_PROYECTO = 1000000;
 // Lo que solo vale en el equipo de quien lo hizo no viaja al catálogo.
 const SOLO_DEL_EQUIPO = ['tracks', 'portada', 'orden', 'revisada', 'enviadoPor', 'derechos', 'nube', 'porEnviar', 'aMano', 'fueraSetList', 'guardarEn',
-  'respaldoSeguro', 'sinAudios', 'firmaKeynonia', 'firmaSubida', 'fichaLista', 'porSincronizar', 'kids', 'duracion'];
+  'respaldoSeguro', 'sinAudios', 'firmaKeynonia', 'firmaSubida', 'fichaLista', 'porSincronizar', 'kids', 'duracion',
+  'seguir', 'cruce', 'cruceTiempos', 'platillosFinales', 'padAlFinal', 'padModo'];   // las transiciones son de cada repertorio
 const COLUMNAS_FICHA = ['id', 'titulo', 'artista', 'artista_id', 'cancion_id', 'version', 'etiquetas', 'tonalidad', 'bpm', 'compas'];
 
 // Cuánto dura un audio (todas las pistas de una canción duran lo mismo).
