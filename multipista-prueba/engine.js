@@ -70,7 +70,7 @@ export class Motor {
     const gGuia = this.ctx.createGain();               // guía propia: nombres de sección y conteo
     const pGuia = this.ctx.createStereoPanner();
     gGuia.connect(pGuia);
-    this.canal = { click: { gain, pan, medidor: this.medidor(gain) }, guia: { gain: gGuia, pan: pGuia, medidor: this.medidor(gGuia) } };
+    this.canal = { click: { gain, pan, medidor: this.medidor(gain, 2048) }, guia: { gain: gGuia, pan: pGuia, medidor: this.medidor(gGuia, 2048) } };   // golpes cortos: se escucha un tramo más largo para no perderlos
     this.voces = {};      // clave → audio de la voz
     this.durVoz = {};     // clave → segundos que dura
     this.vozSonando = []; // lo que está sonando o por sonar de la guía
@@ -135,17 +135,22 @@ export class Motor {
   }
 
   // Para dibujar cuánto suena: escucha un punto de la cadena sin cambiar nada.
-  medidor(desde) {
+  medidor(desde, tramo = 1024) {
     const m = this.ctx.createAnalyser();
-    m.fftSize = 1024;
+    m.fftSize = tramo;
     desde?.connect(m);
     return m;
   }
 
   nivelPista(id) {
     const p = this.pistas.find((x) => x.id === id);
-    return p ? pico(p.medidor) : 0;
+    if (!p) return 0;
+    // Con el clic (o la guía) propio, la pista de la canción está callada y su fader manda el propio: se muestra ese.
+    if (this.usaPropio(p.canal)) return p.callada ? 0 : pico(this.canal[p.canal].medidor);
+    return pico(p.medidor);
   }
+
+  usaPropio(canal) { return (canal === 'click' && !!this.cancion?.clickGen) || (canal === 'guia' && !!this.cancion?.guiaGen); }
 
   nivelCanal(canal) {
     let max = canal === 'click' ? pico(this.canal.click.medidor) : canal === 'guia' ? pico(this.canal.guia.medidor) : 0;
@@ -885,6 +890,7 @@ export class Motor {
       const suVol = this.valorAuto(t.id, 'vol');
       const suPan = this.valorAuto(t.id, 'pan') ?? (t.pan || 0);
       const propio = t.apagada || t.mute || (hayPistaSolo && !t.solo) || this.valorAuto(t.id, 'on') === 0 ? 0 : suVol != null ? aGanancia(suVol) : t.vol ?? 1;   // «apagada»: la pista está desactivada
+      p.callada = !propio;
       if (this.cancion.clickGen && p.canal === 'click') {
         poner(p.gain.gain, 0);   // la pista de la canción se calla
         delClic = { nivel: Math.max(delClic?.nivel ?? 0, propio), pan: suPan };

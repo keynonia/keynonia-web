@@ -1074,6 +1074,7 @@ function deslizarVolumen(c, o, id, antes, ahora) {
 }
 
 // La línea blanca dentro de cada fader: cuánto está sonando ese canal ahora. Sube al instante y baja suave.
+const retenido = { click: 0, guia: 0 };
 function pintarMedidores() {
   const poner = (fader, sonido) => {
     const antes = fader.nivel || 0;
@@ -1091,6 +1092,8 @@ function pintarMedidores() {
     if (!fader) continue;
     poner(fader, !aqui ? 0 : canal.pista ? motor.nivelPista(canal.pista.id) : motor.nivelCanal(canal.dataset.canal));
   }
+  // Un golpe de clic dura menos que lo que tarda en irse cada estado al celular: se guarda el más alto entre uno y otro.
+  if (!CONTROL) for (const k of ['click', 'guia']) retenido[k] = Math.max(retenido[k], pico(motor.canal[k].medidor));
   poner($('#faderPad'), CONTROL ? motor.nivelPad() : pico(pad.medidor));
   poner($('#master'), motor.nivelMaster());
 }
@@ -6085,12 +6088,14 @@ addEventListener('pointerdown', mantenerPantalla, true);
       const ng = {};
       for (const k of Object.keys(motor.cancion?.mix || {})) { const v = dos(motor.nivelGrupo(k)); if (v !== 1) ng[k] = v; }
       const texto = $('#aviso').textContent;
+      const propio = { click: Math.max(retenido.click, pico(motor.canal.click.medidor)), guia: Math.max(retenido.guia, pico(motor.canal.guia.medidor)) };
+      retenido.click = retenido.guia = 0;
       return {
         id: c?.id || null, suena: motor.sonando, pos: suya ? dos(motor.posicion()) : 0, dur: c ? dos(duracion(c)) : 0,
         cola: motor.enCola || null, rep: motor.repetir || null, una: motor.repetirUna || null, baj: !!motor.bajada, abajo: !!motor.musicaAbajo,
         gr: [...motor.grupos], ng, nm: dos(motor.nivelMusica()), pad: hayPad, padVol: Number($('#faderPad').value), master: Number($('#master').value),
-        nv: motor.sonando || hayPad ? { m: n(motor.nivelMaster()), p: n(pico(pad.medidor)), c: n(pico(motor.canal.click.medidor)), g: n(pico(motor.canal.guia.medidor)),
-          t: suya ? c.tracks.map((t) => n(motor.nivelPista(t.id))) : [] } : null,
+        nv: motor.sonando || hayPad ? { m: n(motor.nivelMaster()), p: n(pico(pad.medidor)), c: n(propio.click), g: n(propio.guia),
+          t: suya ? c.tracks.map((t) => { const v = motor.nivelPista(t.id); return n(v && motor.usaPropio(t.ch) ? Math.max(v, propio[t.ch]) : v); }) : [] } : null,
         carga: caja && !caja.hidden ? { t: caja.querySelector('span').textContent, v: caja.querySelector('progress').hasAttribute('value') ? dos(caja.querySelector('progress').value) : -1 } : null,
         aviso: texto.includes('está manejando este equipo') || !$('#aviso').checkVisibility({ opacityProperty: true }) ? '' : texto,
       };
