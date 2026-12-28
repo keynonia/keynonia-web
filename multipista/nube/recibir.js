@@ -1,6 +1,8 @@
 // Revisa y ordena lo que llega en el .zip de una canción enviada a la nube de Keynonia (hecho por copia.js).
 // Lo que viene de otra persona NO se toma por bueno: de la ficha solo se usan campos conocidos y los nombres
 // de los archivos del catálogo se arman aquí, nunca se copian del zip.
+import { limpiarBases } from '../base.js';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PISTA = /^[a-z0-9_-]{1,60}$/;
 const TIPO = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
@@ -63,7 +65,7 @@ export async function armarDesdeZip(entradas, enviadoPor, buscarIds = {}) {
     version: texto(f.version, 80), etiquetas: Array.isArray(f.etiquetas) ? f.etiquetas.map((x) => texto(x, 40)).filter(Boolean).slice(0, 12) : [],
     tonalidad, bpm, compas, duracion: Math.round(duracion * 100) / 100,
     portada_key: portadaClave,
-    datos: { ...otros, tracks, revisada: false, enviadoPor: texto(enviadoPor, 120) },
+    datos: limpiarBases({ ...otros, tracks, revisada: false, enviadoPor: texto(enviadoPor, 120) }),
     bytes: archivos.reduce((s, a) => s + a.blob.size, 0),
   };
   if (JSON.stringify(fila.datos).length > MAX_FICHA) throw new Error('La ficha del zip es demasiado grande');
@@ -174,7 +176,7 @@ export async function armarDesdeRespaldo(entradas, enviadoPor, { buscarIds = {},
     version: texto(p.version, 80), etiquetas: Array.isArray(p.etiquetas) ? p.etiquetas.map((x) => texto(x, 40)).filter(Boolean).slice(0, 12) : [],
     tonalidad, bpm, compas, duracion: Math.round(duracion * 100) / 100,
     portada_key: portadaClave,
-    datos: { ...otros, tracks, revisada: false, enviadoPor: texto(enviadoPor, 120), desdeRespaldo: true, ...(derechos ? { derechos } : {}) },
+    datos: limpiarBases({ ...otros, tracks, revisada: false, enviadoPor: texto(enviadoPor, 120), desdeRespaldo: true, ...(derechos ? { derechos } : {}) }),
     bytes: archivos.reduce((s, a) => s + a.blob.size, 0),
   };
   if (JSON.stringify(fila.datos).length > MAX_FICHA) throw new Error('El proyecto del respaldo es demasiado grande');

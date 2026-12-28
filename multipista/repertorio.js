@@ -2,6 +2,7 @@
 import { api, usuarioId } from './nube.js';
 import * as keynonia from './keynonia.js';
 import { copiarOpciones } from './opciones-rep.js';
+import { copiarAjustes, sinTablaAjustes } from './ajustes-rep.js';
 
 const devolver = { prefer: 'return=representation' };
 const escribir = async (ruta, method, cuerpo) => {
@@ -111,6 +112,7 @@ export async function duplicar(id) {
       .map(({ id: _id, created_at, ...f }) => ({ ...f, repertorio_id: nuevo }));
     if (filas.length) await api('repertorio_canciones', { method: 'POST', cuerpo: filas });
     await copiarOpciones(api, id, nuevo).catch((e) => { if (e.estado !== 403) throw e; });   // quien no manda duplica solo las canciones
+    await copiarAjustes(api, id, nuevo).catch((e) => { if (e.estado !== 403 && !sinTablaAjustes(e)) throw e; });
   } catch (e) {
     await api(`repertorios?id=eq.${nuevo}`, { method: 'DELETE' }).catch(() => {});   // no dejar una copia a medias
     throw e;

@@ -1,5 +1,6 @@
 // Proyecto de cada canción: solo la configuración (secciones, mezcla, tono, MIDI, cortes…), nunca el audio.
-//  · Cuenta maestra: lo que cambia en una canción del catálogo queda en el catálogo, para todos.
+//  · Cuenta maestra: mientras la canción está «por revisar», lo que cambia sube solo al catálogo. Ya autorizada, queda en este
+//    equipo y al salir de la canción se le pregunta si actualiza el catálogo global.
 //  · Cualquier otra cuenta: queda en el proyecto de su organización (tabla mt_proyectos), para todo su equipo.
 // Los cambios se guardan solos, poco después de hacerlos. Sin internet quedan en espera y suben al volver.
 
@@ -13,7 +14,9 @@ const SALIDAS = new Set(['salidaClick', 'salidaGuia']);
 const PISTA_LOCAL = new Set(['blob', 'clave', 'bytes', 'id', 'salida']);
 const MAX_BYTES = 300000;
 
-import { traducir } from './pistas.js';
+import { traducir, emparejar } from './pistas.js';
+import { escalaNueva } from './escala.js';
+import { normalizar, fundirBase, limpiarBases } from './base.js';
 
 
 // JSON sin blobs ni buffers, por si algo pesado se coló.
@@ -44,16 +47,58 @@ export function configBorrador(c, conSalidas, conTransiciones) {
 }
 export const huellaDe = (c) => huella(JSON.stringify(configDe(c)));
 
+// Lo que, si no viene, es porque allá ya no está. (La base ausente vale 1; las listas nunca se borran.)
+const SE_QUITAN = ['ajusteVol', 'padNota', 'clickGen', 'guiaGen', 'auto', 'tempos', 'compases', 'compasDen', 'conteo', 'fin', 'enBucle'];
+const SE_QUITAN_PISTA = ['vol', 'pan', 'mute', 'solo', 'apagada', 'clips'];
+
 // Pone la configuración recibida sobre la canción del equipo. Los audios no se tocan.
-export function aplicarConfig(c, cfg) {
-  const { tracks, ...resto } = traducir(cfg, c.tracks);
+// «exacto»: la canción queda igual que lo recibido (para seguir al catálogo o volver a él).
+export function aplicarConfig(c, cfg, { exacto = false } = {}) {
+  const { tracks, ...resto } = traducir(limpiarBases(JSON.parse(JSON.stringify(cfg))), c.tracks);
+  for (const k of ['baseVol', ...(exacto ? SE_QUITAN : [])]) if (!(k in resto)) delete c[k];
   for (const [k, v] of Object.entries(resto)) if (!LOCALES.has(k)) c[k] = v;
   for (const t of tracks || []) {
     const mia = c.tracks.find((x) => x.id === t.id);
     if (!mia) continue;                        // una pista que aquí no está no se puede inventar
+    for (const k of ['base', ...(exacto ? SE_QUITAN_PISTA : [])]) if (!(k in t)) delete mia[k];
     for (const [k, v] of Object.entries(t)) if (!PISTA_LOCAL.has(k)) mia[k] = v;
   }
 }
+
+// ---------- Qué cambió una persona ----------
+// Se comparan resúmenes que no miran lo que el programa cambia solo, ni los «solo» (escuchar una pista es cosa del momento).
+const INTERNOS = new Set(['grupos', 'escala', 'tonoAudioOk', 'tonalidadManual', 'artista_id', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
+  'derechos', 'firmaCatalogo', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'duracion', 'tracks', 'mix', 'sections', 'remix', 'fin', 'lyrics',
+  'bpm', 'compas', 'compasDen', 'tempos', 'compases', 'ajusteVol', 'baseVol']);
+const NOMBRES = { volumenes: 'volúmenes', muteos: 'muteos', marcas: 'marcas', tempo: 'tempo', otros: 'otros' };
+const vacio = (v) => v === undefined || v === null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length);
+const canon = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().filter((k) => !vacio(v[k])).map((k) => [k, v[k]])) : v));
+const num = (x, d) => Math.round(Number(x ?? d) * 1e6) / 1e6;
+export function resumen(c) {
+  const cfg = configDe(c);
+  escalaNueva(cfg);
+  const pistas = [...cfg.tracks].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const mix = Object.entries(cfg.mix || {}).sort(([a], [b]) => a.localeCompare(b));
+  const nivel = (o) => [num(o.vol, 1), num(o.base, 1), num(o.pan, 0)];
+  const movido = ([, v]) => v[0] !== 1 || v[1] !== 1 || v[2] !== 0;
+  const resto = Object.fromEntries(Object.entries(cfg).filter(([k]) => !INTERNOS.has(k)));
+  if (resto.midi) resto.midi = resto.midi.map(({ salida, ...m }) => m);
+  const partes = {
+    volumenes: [pistas.map((t) => [t.id, nivel(t)]).filter(movido), mix.map(([k, m]) => [k, nivel(m)]).filter(movido), cfg.ajusteVol || 0, cfg.baseVol || 0],
+    muteos: [pistas.filter((t) => t.mute || t.apagada).map((t) => [t.id, !!t.mute, !!t.apagada]), mix.filter(([, m]) => m.mute).map(([k]) => k)],
+    marcas: [[...(cfg.sections || [])].sort((a, b) => a.t - b.t).map((x) => [x.name, num(x.t, 0)]), cfg.remix || [], cfg.fin ?? null, cfg.lyrics || []],
+    tempo: [num(cfg.bpm, 0), num(cfg.compas, 0), cfg.compasDen || 0, cfg.tempos || 0, cfg.compases || 0],
+    otros: [resto, pistas.map(({ id, vol, base, pan, mute, solo, apagada, ...t }) => [id, t]),
+      mix.map(([k, { vol, base, pan, mute, solo, ...m }]) => [k, m]).filter(([, m]) => Object.values(m).some(Boolean)),
+      c.portada ? [c.portada.size, c.portada.type] : null],
+  };
+  return Object.fromEntries(Object.entries(partes).map(([k, v]) => [k, huella(canon(v))]));
+}
+const iguales = (a, b) => !!a && !!b && Object.keys(NOMBRES).every((k) => a[k] === b[k]);
+// Si cambia algo de esto, la canción abierta hay que volver a cargarla.
+const firmaSonido = (c) => JSON.stringify([c.tracks.map((t) => [t.id, t.ch, t.clips || 0]), c.arreglo || 0, c.bpm, c.compas, c.compasDen || 0,
+  c.tempos || 0, c.compases || 0, c.auto?.master?.tempo || 0, c.fin ?? null]);
 
 // La ficha del catálogo (columnas + datos) vuelve a ser configuración.
 function configDeCatalogo(fila) {
@@ -71,10 +116,14 @@ const COLUMNAS_VALIDAS = {
   compas: (v) => v >= 2 && v <= 12,
 };
 
-export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = () => {} }) {
+// ocupada(c, abierta): no se le puede poner nada encima. «abierta» = se acepta actualizar la que está a la vista.
+// publicar(c): sube la ficha completa como versión oficial. alAplicar(c, { audio }): la canción cambió desde la nube.
+export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = () => {}, publicar, alAplicar = () => {} }) {
   const llave = () => `km-proyectos-${nube.correo()}`;
   const leer = () => { try { return JSON.parse(localStorage.getItem(llave()) || '{}'); } catch { return {}; } };
-  let estado = {};          // id → { hash: lo último que quedó igual en la nube, visto: versión del proyecto, cat: versión del catálogo }
+  // id → { hash: lo último que quedó igual en la nube, ref: su resumen, visto: versión del proyecto, cat: versión del catálogo,
+  //        baseCat: versión del catálogo de la que salió el 0 dB, aqui: resumen que se dejó solo aquí, duda y publicar: preguntas en espera }
+  let estado = {};
   let dueno = null;
   const guardarEstado = () => { try { localStorage.setItem(llave(), JSON.stringify(estado)); } catch { /* sin almacenamiento */ } };
   const cargarEstado = () => { if (dueno !== nube.correo()) { dueno = nube.correo(); estado = leer(); } };
@@ -119,24 +168,63 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     if (!nube.correo() || !elegible(c) || aplicando.has(c.id)) return;
     cargarEstado();
     const hash = huellaDe(c);
-    if (!estado[c.id]) { estado[c.id] = { hash }; guardarEstado(); return; }   // primera vez: así está en la nube, no se sube nada
-    if (hash !== estado[c.id].hash) pendientes.set(c.id, { t: Date.now(), c });
-    else pendientes.delete(c.id);
+    const e = estado[c.id];
+    if (!e) { estado[c.id] = { hash, ref: resumen(c) }; guardarEstado(); return; }   // primera vez: así está en la nube, no se sube nada
+    if (hash === e.hash && !e.ref) { e.ref = resumen(c); guardarEstado(); }
+    // La carátula no entra en el hash: a la cuenta maestra igual hay que preguntarle.
+    if (hash !== e.hash || (esMaestra() && !e.aqui && !iguales(resumen(c), e.ref))) pendientes.set(c.id, { t: Date.now(), c });
+    else { pendientes.delete(c.id); if (e.duda) { delete e.duda; guardarEstado(); } }
   }
 
-  async function aplicar(c, cfg) {
+  const esMaestra = () => rolCache?.correo === nube.correo() && rolCache.valor === 'admin';
+  const buscar = async (id) => canciones().find((x) => x.id === id) || (await datos.todas()).find((x) => x.id === id);
+  // Quedó igual que en la nube.
+  function igualar(c, extra = {}) {
+    const { duda, aqui, ...e } = estado[c.id] || {};
+    estado[c.id] = { ...e, hash: huellaDe(c), ref: resumen(c), ...extra };
+    guardarEstado();
+  }
+  // Un cambio que hace el programa solo (no la persona): si estaba al día, sigue al día y no se pregunta nada.
+  function automatico(c, cambiar) {
+    if (!nube.correo() || !elegible(c)) return cambiar();
+    cargarEstado();
+    const e = estado[c.id];
+    const antes = e?.ref && resumen(c);
+    const r = cambiar();
+    if (antes) {
+      if (iguales(antes, e.ref)) e.ref = resumen(c);
+      else if (iguales(antes, e.aqui)) e.aqui = resumen(c);
+      else return r;
+      guardarEstado();
+    }
+    return r;
+  }
+  // Qué partes cambió la persona y todavía no están en el catálogo.
+  function diferencias(c, e) {
+    const r = resumen(c);
+    if (iguales(r, e.aqui)) return [];
+    if (!e.ref) return [NOMBRES.otros];
+    return Object.keys(NOMBRES).filter((k) => r[k] !== e.ref[k]).map((k) => NOMBRES[k]);
+  }
+
+  // Cambia la canción con lo que llega de la nube. Devuelve el aviso a la pantalla, para darlo cuando el estado ya esté anotado.
+  async function aplicar(c, cambiar) {
+    const antes = huellaDe(c), sonido = firmaSonido(c);
     aplicando.add(c.id);
     try {
-      aplicarConfig(c, cfg);
+      cambiar();
       await datos.guardar(c);
     } finally { aplicando.delete(c.id); }
+    return () => { if (huellaDe(c) !== antes) alAplicar(c, { audio: firmaSonido(c) !== sonido }); };
   }
 
   // ---------- Subir ----------
-  async function subirAlCatalogo(c) {
+  // Sin «forzar», una canción ya autorizada no se toca: se devuelve { aprobada } para preguntar.
+  async function subirAlCatalogo(c, forzar = false) {
     if (c.arreglo?.length) return null;        // partes repetidas solo de este equipo: no van al catálogo
     const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${c.id}`);
     if (!fila) return null;                    // todavía no está en el catálogo
+    if (!forzar && String(fila.datos?.revisada) !== 'false') return { aprobada: true, fila };
     const cfg = traducir(configDe(c), fila.datos?.tracks);
     const { tracks = [], ...resto } = cfg;
     const columnas = {};
@@ -149,6 +237,7 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
       ...fila.datos, ...propias,
       tracks: (fila.datos.tracks || []).map((p) => ({ ...(porId.get(p.id) || {}), ...(p.salida && { salida: p.salida }), clave: p.clave, bytes: p.bytes, id: p.id })),
     };
+    for (const k of [...SE_QUITAN, 'baseVol']) if (!(k in propias)) delete nuevos[k];
     if (JSON.stringify(nuevos).length > MAX_BYTES) throw new Error('El proyecto es demasiado grande');
     const [hecha] = await nube.api(`mt_canciones?id=eq.${c.id}&select=actualizado`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { ...columnas, datos: nuevos } });
     return { cat: hecha?.actualizado };
@@ -208,68 +297,114 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     }
   }
 
-  async function subir() {
+  let cola = Promise.resolve();
+  const enFila = (f) => { const r = cola.then(f, f); cola = r.catch(() => {}); return r; };   // una subida a la vez
+  const subir = () => enFila(subirPendientes);
+  async function subirPendientes() {
     if (pendientesB.size && navigator.onLine && nube.correo()) { cargarEstado(); await subirBorradores(); }
     if (!pendientes.size || !listo()) return;
     cargarEstado();
     const admin = (await rol()) === 'admin';
-    for (const [id, { t, c }] of [...pendientes]) {
+    for (const [id, x] of [...pendientes]) {
+      const { t, c, repaso } = x;
       if (Date.now() - t < 2500) continue;          // todavía lo está tocando
-      const hash = huellaDe(c);
+      const soltar = () => { if (pendientes.get(id) === x) pendientes.delete(id); };
+      if (repaso && !admin) { soltar(); continue; }   // lo que quedó de antes solo lo revisa la cuenta maestra
+      const hash = huellaDe(c), ref = resumen(c);
       try {
         const r = admin ? await subirAlCatalogo(c) : await subirALaOrganizacion(c);
-        pendientes.delete(id);
-        estado[id] = { ...estado[id], hash, ...(r || {}) };
+        soltar();
+        if (r?.aprobada) anotarDuda(c, r.fila, repaso);
+        else {
+          const { duda, aqui, ...e } = estado[id] || {};
+          estado[id] = { ...e, hash, ref, ...(r || {}) };
+        }
         guardarEstado();
         bien();
       } catch (e) {
-        if (e.estado >= 400 && e.estado < 500) pendientes.delete(id);   // la base lo rechazó: reintentar igual no sirve
+        if (e.estado >= 400 && e.estado < 500) soltar();   // la base lo rechazó: reintentar igual no sirve
         fallo();
         return;
       }
     }
   }
+  // Canción ya autorizada: no sube. Se anota para preguntar al salir de ella.
+  function anotarDuda(c, fila, deAntes) {
+    const e = estado[c.id] ||= { hash: '' };
+    const cambios = diferencias(c, e);
+    if (!cambios.length) { e.hash = huellaDe(c); delete e.duda; return; }   // solo cambió algo del programa
+    delete e.publicar;
+    e.cat ||= fila.actualizado;
+    e.duda = { ...e.duda, cambios, ...(deAntes && { ya: true }) };   // de la vez anterior: se pregunta al tiro
+  }
+  // Sube ya lo que esté pendiente de una canción (antes de autorizarla). Si no se puede, falla.
+  const subirAhora = (id) => enFila(async () => {
+    cargarEstado();
+    const c = await buscar(id);
+    if (!c || !elegible(c)) return;
+    const e = estado[id];
+    if (!pendientes.has(id) && (!e || e.hash === huellaDe(c))) return;
+    if (c.arreglo?.length) throw new Error('Esta canción tiene partes repetidas solo en este equipo: no se puede subir');
+    const r = await subirAlCatalogo(c);
+    if (r?.aprobada) return;                 // ya estaba autorizada: se preguntará aparte
+    pendientes.delete(id);
+    igualar(c, r || {});
+  });
 
   // ---------- Traer ----------
-  const quieto = (c) => !ocupada(c) && !pendientes.has(c.id) && huellaDe(c) === estado[c.id]?.hash;
-  async function traer() {
+  const quieto = (c, abierta) => !ocupada(c, abierta) && !pendientes.has(c.id) && huellaDe(c) === estado[c.id]?.hash;
+  // Las del Set List (en memoria) y las que solo están guardadas en este equipo.
+  async function deAqui() {
+    const enMemoria = canciones();
+    const vistas = new Set(enMemoria.map((c) => c.id));
+    return [...enMemoria, ...(await datos.todas()).filter((c) => !vistas.has(c.id))].filter(elegible);
+  }
+  const datosDelCatalogo = async (id) => (await nube.api(`mt_canciones?select=datos&id=eq.${id}`))[0]?.datos;
+  let trayendo = Promise.resolve();
+  // lista: solo esas canciones (al abrir un repertorio). abierta: también la que está a la vista.
+  function traer(opciones) { const r = trayendo.then(() => traerYa(opciones)); trayendo = r.catch(() => {}); return r; }
+  async function traerYa({ lista: pedidas, abierta = false } = {}) {
     if (!listo()) return;
     cargarEstado();
     try {
-      // Las del Set List (en memoria) y las que solo están guardadas en este equipo.
-      const enMemoria = canciones();
-      const vistas = new Set(enMemoria.map((c) => c.id));
-      const todas = [...enMemoria, ...(await datos.todas()).filter((c) => !vistas.has(c.id))].filter(elegible);
+      const todas = pedidas ? pedidas.filter(elegible) : await deAqui();
       if (!todas.length) return;
       const admin = (await rol()) === 'admin';
       const orgId = admin ? null : await orgActiva();
       const lista = (xs) => xs.map((c) => c.id).join(',');
       const remotos = orgId ? await nube.api(`mt_proyectos?select=cancion_id,datos,actualizado&organizacion_id=eq.${orgId}&repertorio_id=is.null&cancion_id=in.(${lista(todas)})`) : [];
-      const sinProyecto = [];
+      // Solo la fecha: los datos completos del catálogo se piden únicamente cuando cambió.
+      const cat = await nube.api(`mt_canciones?select=id,actualizado&id=in.(${lista(todas)})`);
       for (const c of todas) {
         const r = remotos.find((x) => x.cancion_id === c.id);
-        const e = estado[c.id];
-        if (!r) { sinProyecto.push(c); continue; }
-        if (e?.visto === r.actualizado) continue;
-        if (e && !quieto(c)) continue;                // tiene cambios propios sin subir, o la está usando
-        if (!e && ocupada(c)) continue;
-        await aplicar(c, r.datos);
-        estado[c.id] = { ...e, hash: huellaDe(c), visto: r.actualizado };
-      }
-      // Sin proyecto propio, se sigue al catálogo: si la cuenta maestra lo actualizó, llega acá.
-      if (sinProyecto.length) {
-        const cat = await nube.api(`mt_canciones?select=id,actualizado&id=in.(${lista(sinProyecto)})`);
-        for (const c of sinProyecto) {
-          const f = cat.find((x) => x.id === c.id);
-          const e = estado[c.id] ||= { hash: huellaDe(c) };
-          if (!f) continue;
-          if (!e.cat) { e.cat = f.actualizado; continue; }   // primera vez: lo que hay ya es lo del catálogo
-          if (e.cat === f.actualizado || !quieto(c)) continue;
-          const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${c.id}`);
-          if (!fila) continue;
-          await aplicar(c, configDeCatalogo(fila));
-          Object.assign(e, { cat: f.actualizado, hash: huellaDe(c) });
+        const f = cat.find((x) => x.id === c.id);
+        let e = estado[c.id];
+        if (r) {
+          // Con proyecto de la organización: manda él, y el 0 dB de lo que no movieron sale del catálogo.
+          const otroProyecto = e?.visto !== r.actualizado && (e ? quieto(c, abierta) : !ocupada(c, abierta));
+          const otraBase = !!f && e?.baseCat !== f.actualizado && (otroProyecto || quieto(c, abierta));
+          if (!otroProyecto && !otraBase) continue;
+          const antes = huellaDe(c);
+          const base = f ? await datosDelCatalogo(c.id) : null;
+          if (huellaDe(c) !== antes) continue;       // la tocaron mientras llegaba
+          const copia = JSON.parse(JSON.stringify({ ...c, portada: null, tracks: c.tracks.map(({ blob, ...t }) => t) }));
+          if (!otroProyecto && !(base && fundirBase(copia, base))) { e.baseCat = f.actualizado; continue; }
+          const pintar = await aplicar(c, () => { if (otroProyecto) aplicarConfig(c, r.datos); if (base) fundirBase(c, base); });
+          estado[c.id] = { ...e, hash: huellaDe(c), ref: resumen(c), ...(otroProyecto && { visto: r.actualizado }), ...(base && { baseCat: f.actualizado }) };
+          pintar();
+          continue;
         }
+        // Sin proyecto propio, se sigue al catálogo: si la cuenta maestra lo actualizó, llega acá.
+        e = estado[c.id] ||= { hash: huellaDe(c), ref: resumen(c) };
+        if (!f) continue;
+        if (!e.cat) { e.cat = f.actualizado; continue; }   // primera vez: lo que hay ya es lo del catálogo
+        if (e.cat === f.actualizado || e.aqui || !quieto(c, abierta)) continue;
+        const antes = huellaDe(c);
+        const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${c.id}`);
+        if (!fila || huellaDe(c) !== antes) continue;
+        const pintar = await aplicar(c, () => aplicarConfig(c, configDeCatalogo(fila), { exacto: true }));
+        Object.assign(e, { cat: f.actualizado, hash: huellaDe(c), ref: resumen(c) });
+        pintar();
       }
       guardarEstado();
       bien();
@@ -280,15 +415,130 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
   // para que sus propios cambios guardados antes no lo pisen de vuelta.
   async function adoptarDelCatalogo(id) {
     cargarEstado();
-    const c = canciones().find((x) => x.id === id) || (await datos.todas()).find((x) => x.id === id);
+    const c = await buscar(id);
     if (!c || !elegible(c)) return false;
     const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${id}`);
     if (!fila) return false;
     pendientes.delete(id);
-    await aplicar(c, configDeCatalogo(fila));
-    estado[id] = { ...estado[id], hash: huellaDe(c), cat: fila.actualizado };
-    guardarEstado();
+    const pintar = await aplicar(c, () => aplicarConfig(c, configDeCatalogo(fila), { exacto: true }));
+    delete estado[id]?.publicar;
+    igualar(c, { cat: fila.actualizado });
+    pintar();
     return true;
+  }
+
+  // ---------- Preguntas a la cuenta maestra ----------
+  // Lo que quedó sin responder (o sin subir) al cerrar el programa: se vuelve a mirar al abrirlo.
+  async function repasar() {
+    if (!nube.correo()) return;
+    cargarEstado();
+    for (const c of await deAqui()) {
+      const e = estado[c.id];
+      if (!e) continue;
+      if (huellaDe(c) === e.hash) e.ref ||= resumen(c);
+      else pendientes.set(c.id, { t: 0, c, repaso: true });
+    }
+    for (const e of Object.values(estado)) for (const p of [e.duda, e.publicar]) if (p) p.ya = true;
+    guardarEstado();
+  }
+  // Una canción nueva de la cuenta maestra subió y quedó por revisar.
+  function porRevisar(c) {
+    cargarEstado();
+    (estado[c.id] ||= { hash: huellaDe(c), ref: resumen(c) }).publicar = {};
+    pendientes.set(c.id, { t: 0, c });   // por si se tocó algo mientras subían los audios
+    guardarEstado();
+  }
+  // La que está a la vista: al volver a ella se puede preguntar de nuevo la próxima vez que se salga.
+  function enPantalla(id) {
+    if (!nube.correo()) return;
+    cargarEstado();
+    for (const p of [estado[id]?.duda, estado[id]?.publicar]) if (p?.despues) { delete p.despues; guardarEstado(); }
+  }
+
+  async function consulta(id, pedida) {
+    const e = estado[id];
+    const c = await buscar(id);
+    const [fila] = c && elegible(c) ? await nube.api(`mt_canciones?select=actualizado,revisada:datos->>revisada&id=eq.${id}`) : [];
+    if (!fila) { if (e) { delete e.duda; delete e.publicar; guardarEstado(); } return null; }
+    const q = { id, titulo: c.titulo, version: fila.actualizado };
+    if (String(fila.revisada) === 'false') {
+      if (e?.publicar || pedida) return { ...q, tipo: 'publicar' };
+      if (e?.duda) { delete e.duda; pendientes.set(id, { t: 0, c }); guardarEstado(); }
+      return null;
+    }
+    if (e) delete e.publicar;
+    const cambios = e ? diferencias(c, pedida ? { ...e, aqui: null } : e) : [];
+    if (!pedida && !cambios.length) { if (e) { delete e.duda; if (iguales(resumen(c), e.ref)) e.hash = huellaDe(c); guardarEstado(); } return null; }
+    return { ...q, tipo: 'actualizar', cambios, cambiado: !!e?.cat && e.cat !== fila.actualizado };
+  }
+  // La pregunta que toca hacer, de a una: la de una canción de la que ya se salió (o que quedó de la vez anterior).
+  async function siguientePregunta(actualId) {
+    if (!listo() || (await rol()) !== 'admin') return null;
+    enPantalla(actualId);
+    for (const [id, e] of Object.entries(estado)) {
+      const p = e.duda || e.publicar;
+      if (!p || !(p.ya || (!p.despues && id !== actualId))) continue;
+      const q = await consulta(id);
+      if (q) return q;
+    }
+    guardarEstado();
+    return null;
+  }
+  // La misma pregunta, pedida desde el menú de la canción.
+  async function preguntar(id) {
+    if (!nube.correo() || (await rol()) !== 'admin') return null;
+    cargarEstado();
+    return consulta(id, true);
+  }
+
+  // respuesta: 'subir' | 'aqui' | 'volver' (ya autorizada), 'publicar' | 'todavia' (por revisar), 'nada' (cerró sin elegir).
+  // Devuelve 'cambio' si el catálogo cambió desde que se preguntó: hay que avisar antes de reemplazar.
+  async function responder(q, respuesta) {
+    cargarEstado();
+    const { id } = q;
+    const e = estado[id] ||= { hash: '' };
+    if (respuesta === 'nada' || respuesta === 'todavia') {
+      const p = q.tipo === 'publicar' ? e.publicar : e.duda;
+      if (p) { p.despues = true; delete p.ya; guardarEstado(); }
+      return 'ok';
+    }
+    if (respuesta === 'publicar') {
+      await subirAhora(id);
+      await nube.aprobar(id);
+      delete estado[id]?.publicar;
+      guardarEstado();
+      await adoptarDelCatalogo(id);
+      return 'ok';
+    }
+    const c = await buscar(id);
+    if (!c) return 'ok';
+    if (respuesta === 'aqui') {
+      if (e.ref && iguales(resumen(c), e.ref)) delete e.aqui; else e.aqui = resumen(c);
+      e.hash = huellaDe(c);
+      delete e.duda;
+      pendientes.delete(id);
+      guardarEstado();
+      return 'ok';
+    }
+    const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${id}`);
+    if (!fila) throw new Error('Esa canción ya no está en el catálogo');
+    if (respuesta === 'volver') {
+      pendientes.delete(id);
+      const pintar = await aplicar(c, () => aplicarConfig(c, configDeCatalogo(fila), { exacto: true }));
+      igualar(c, { cat: fila.actualizado });
+      pintar();
+      return 'ok';
+    }
+    if (q.version && fila.actualizado !== q.version) return 'cambio';
+    if (c.arreglo?.length) throw new Error('Tiene partes repetidas solo para este equipo');
+    const pintar = await aplicar(c, () => normalizar(c));
+    pintar();
+    // Si los códigos de pista de esta copia son otros, se sube solo la configuración (traducida).
+    await enFila(() => (!publicar || emparejar(c.tracks, fila.datos.tracks) ? subirAlCatalogo(c, true) : publicar(c)));
+    pendientes.delete(id);
+    const [nueva] = await nube.api(`mt_canciones?select=actualizado&id=eq.${id}`);
+    igualar(c, { cat: nueva?.actualizado });
+    return 'ok';
   }
 
   // Las salidas dejaron de viajar con la canción: las que ya estaban iguales a la nube se siguen dando por iguales,
@@ -318,11 +568,12 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
 
   datos.alGuardarCancion(anotar);
   setInterval(subir, 3000);
-  setInterval(traer, 45000);
+  setInterval(() => traer(), 45000);
   setInterval(sembrarBorradores, 20000);
   setTimeout(sembrarBorradores, 5000);
-  setTimeout(traer, 4000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer(); } });
+  setTimeout(() => traer({ abierta: true }), 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer({ abierta: true }); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
-  return { traer, subir, adoptarDelCatalogo, migrarSalidas, migrarTransiciones, pendientes: () => pendientes.size + pendientesB.size };
+  return { traer, subir, adoptarDelCatalogo, migrarSalidas, migrarTransiciones, automatico, repasar, porRevisar, enPantalla,
+    siguientePregunta, preguntar, responder, subirAhora, rol, esMaestra, pendientes: () => pendientes.size + pendientesB.size };
 }

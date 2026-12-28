@@ -14,6 +14,7 @@ import { crearCompases, crearRueda, pegar } from './compases.js';
 import { ESPECTRO, FADERS } from './iconos-movil.js';
 import * as delegacion from './delegado.js';
 import { crearOpcionesRep } from './opciones-rep.js';
+import { crearAjustesRep } from './ajustes-rep.js';
 import * as difusion from './difusion.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
@@ -195,6 +196,9 @@ document.addEventListener('keydown', (e) => {
   else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); rehacer(); }
 });
 
+// Lo que el programa acomoda solo no cuenta como un cambio de la persona (no se le pregunta a la cuenta maestra).
+const sinPreguntar = (c, cambiar) => (CONTROL ? cambiar() : proyectos.automatico(c, cambiar));
+
 // ---------- Canciones ----------
 // Una sola vez por canción: lo que había quedado en Loop o Fondos pasa a su grupo correcto.
 function reagrupar(c) {
@@ -253,8 +257,7 @@ async function ver(c) {
   historial.abrir(c);
   pintarHistorial();
   c.mix = { ...mezclaInicial(), ...c.mix };
-  escalaNueva(c);
-  reagrupar(c);
+  sinPreguntar(c, () => { escalaNueva(c); reagrupar(c); });
   cursor = 0;
   ultimoGesto = performance.now();
   huincha.hasta = 0;
@@ -304,9 +307,9 @@ async function elegir(c, { cargar = false } = {}) {
   historial.abrir(c);
   pintarHistorial();
   if (c.tono > TONO_MAX) c.tono -= 12;        // +6 y −6 son la misma nota
-  reagrupar(c);
+  sinPreguntar(c, () => reagrupar(c));
   // Regla del sistema: si el audio empieza antes de la primera sección, siempre hay un «Comienzo» en 0.
-  if ([escalaNueva(c), asegurarComienzo(c)].some(Boolean)) datos.guardar(c).catch(() => {});
+  if (sinPreguntar(c, () => [escalaNueva(c), asegurarComienzo(c)].some(Boolean))) datos.guardar(c).catch(() => {});
   pintarTodo();
   // La barra solo aparece si la canción todavía no está en memoria.
   const enCurso = motor.enMemoria(c);
@@ -1598,7 +1601,7 @@ async function traerMarcas(c) {
         id = iguales[0].id;
         // Con nombre y artista iguales queda enlazada. Sin artista, o si está en el repertorio abierto, solo se leen sus marcas.
         if (artista && !(repertorio_?.id && repertorio_.ids?.includes(c.id))) {
-          Object.assign(c, { cancion_id: id, artista_id: iguales[0].artista_id });
+          sinPreguntar(c, () => Object.assign(c, { cancion_id: id, artista_id: iguales[0].artista_id }));
           delete c.marcasDe;
           await datos.guardar(c);
         }
@@ -1615,7 +1618,7 @@ async function traerMarcas(c) {
     for (const x of c.sections) {
       if (x.kid === undefined && x.k === undefined) continue;
       const k = nuevas.findIndex((y) => y.id === (x.kid ?? antes[x.k]?.id));
-      if (k < 0) delete x.k; else x.k = k;
+      if (k < 0) delete x.k; else x.k = k;   // los números de sección no entran en la pregunta al catálogo
     }
     c.keynonia = { secciones: nuevas };
     await datos.guardar(c);
@@ -1917,6 +1920,7 @@ async function enviarRepertorio() {
     repertorio_.id = await rep.crear(repertorio_.org, repertorio_);
     await guardarRep();
     opcionesRep?.sembrar();   // las transiciones que ya se eligieron quedan en el repertorio
+    ajustesRep?.sembrar();
     await subirRepertorio();
     aviso('Repertorio enviado a Keynonia', 4000);
     return true;
@@ -1971,6 +1975,7 @@ $('#repFecha').onchange = async () => {
       repertorio_ = sello({ org: $('#repOrg').value, id: r.id, titulo: r.titulo, fecha, mias: [] });
       await guardarRep();
       opcionesRep?.sembrar();
+      ajustesRep?.sembrar();
       $('#dRep').close();
       pintarRep();
     } })));
@@ -2024,6 +2029,7 @@ const cerrarRepertorioSinVelo = async () => {
   repertorio_.n = canciones.length;
   await datos.guardarAjuste('repertorio', repertorio_);
   pintarRep();
+  ajustesRep?.aplicar();   // vuelve lo de este equipo
 };
 const cerrarRepertorio = () => conVelo(cerrarRepertorioSinVelo);
 
@@ -2099,7 +2105,7 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
       if (c?.tracks.length) {
         // Un hueco vacío que hubiera quedado de antes ya no hace falta.
         for (const v of guardadas.filter((y) => y !== c && y.sinAudios && !y.tracks.length && !y.sections.length && formas.some((f) => f(y)))) await datos.borrar(v.id);
-        if (!c.cancion_id && m.origen_cancion_id) c.cancion_id = m.origen_cancion_id;
+        if (!c.cancion_id && m.origen_cancion_id) sinPreguntar(c, () => { c.cancion_id = m.origen_cancion_id; });
       }
       const audio = catalogo.find((a) => !!m.origen_cancion_id && a.cancion_id === m.origen_cancion_id) || catalogo.find(mismaQue(m.titulo, artistaDe(m)));
       if (!c?.tracks.length && audio) {
@@ -2137,6 +2143,8 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
     repertorio_.firma = JSON.stringify(paraKeynonia());
     await guardarRep();
     await opcionesRep.soltar(lista);   // las que no son de este repertorio no se quedan con transiciones de otro
+    // Antes de mostrarlo listo llega lo que preparó el equipo (mezcla, muteos, pad). Con la red lenta no se espera más.
+    await conTope(Promise.all([proyectos.traer({ lista, abierta: true }), ajustesRep?.ponerAlDia()]));
     actual = null;
     picos = [];
     const ir = primera || lista.find((x) => x.id === antes) || lista[0];
@@ -2154,6 +2162,8 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
     abriendoRep = false;
   }
 }
+
+const conTope = (p, ms = 4000) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((ok) => setTimeout(ok, ms))]);
 
 // Si en Keynonia cambiaron las canciones o el orden, se refleja aquí.
 async function refrescarRepertorio() {
@@ -2176,6 +2186,24 @@ const opcionesRep = CONTROL ? null : crearOpcionesRep({
   alCambiar: () => pintarCanciones(), avisar: (t) => aviso(t, 7000),
 });
 if (opcionesRep) datos.alGuardarCancion(opcionesRep.anotar);
+
+// El volumen del pad y «Volumen parejo» también son del repertorio; lo de este equipo se guarda aparte.
+let parejoEquipo = motor.parejo;
+function guardarEnEquipo({ padVol, parejo }) {
+  if (padVol !== undefined) { volEquipo = padVol; guardarAjustesPad(true); }
+  if (parejo === undefined) return;
+  parejoEquipo = parejo;
+  try { localStorage.setItem('km-parejo', parejo ? '1' : '0'); } catch { /* sin almacenamiento */ }
+}
+function ponerAjustesRep({ padVol, parejo }) {
+  if (padVol !== ajustesPad.vol) { ajustesPad.vol = padVol; pad.volumen(padVol); deslizar($('#faderPad'), aDeslizador(padVol)); }
+  if (parejo !== motor.parejo) { motor.parejo = parejo; motor.aplicarMezcla(); pintarParejo(); }
+}
+const ajustesRep = CONTROL ? null : crearAjustesRep({
+  api: nube.api, datos, repertorio: () => repertorio_, enLinea: () => navigator.onLine && !!nube.correo(),
+  ocupado: () => motor.sonando || pad.activa() !== null || $('#faderPad').matches(':active'),
+  equipo: { leer: () => ({ padVol: volEquipo, parejo: parejoEquipo }), guardar: guardarEnEquipo, poner: ponerAjustesRep },
+});
 async function buscarLugares() {
   const r = repertorio_;
   if (!r?.id || !r.org || abriendoRep) return;
@@ -2191,6 +2219,7 @@ let alDiaRep = false;
 async function ponerAlDiaTransiciones() {
   if (!opcionesRep || alDiaRep || document.hidden || !navigator.onLine || !nube.correo()) return;
   alDiaRep = true;
+  ajustesRep?.ponerAlDia().catch(() => {});
   try {
     await buscarLugares();
     await opcionesRep.subir();
@@ -2322,7 +2351,8 @@ async function subirCambios(c) {
 }
 
 // ---------- Los audios suben solos ----------
-// Comprimidos. Solo los sube la cuenta maestra. Lo suyo queda aprobado; lo que cargó otra cuenta en este equipo queda «por revisar».
+// Comprimidos. Solo los sube la cuenta maestra. Todo lo nuevo queda «por revisar» hasta que ella lo publique; una ya
+// autorizada no se actualiza sola (se le pregunta al salir de la canción).
 let avisadaMaestra = false;
 const firmaAudios = (c) => JSON.stringify([c.titulo, c.artista, c.version, c.tonalidad, c.bpm, c.compas, c.cancion_id,
   c.tracks.map((t) => t.id), c.sections.map((x) => [x.name, Math.round(x.t * 10)])]);
@@ -2345,7 +2375,11 @@ async function subirSola() {
     if (!canciones.includes(c)) return;   // la borraron mientras subía
     c.firmaSubida = firma;
     await datos.guardar(c);
-    if (primera) aviso(salida === 'revisar' ? `«${c.titulo}» quedó por revisar: Librería → Catálogo → Autorizar` : `«${c.titulo}» ya está en el catálogo`, salida === 'revisar' ? 12000 : 7000);
+    if (salida === 'pendiente') return;
+    const mia = salida === 'revisar' && !nube.deOtraCuenta(c);
+    if (primera && mia) proyectos.porRevisar(c);
+    if (primera) aviso(mia ? `«${c.titulo}» subió. Todavía no la ven los demás: al salir de la canción te pregunto si publicarla`
+      : salida === 'revisar' ? `«${c.titulo}» quedó por revisar: Librería → Catálogo → Autorizar` : `«${c.titulo}» ya está en el catálogo`, salida === 'revisar' ? 12000 : 7000);
     if (primera && salida === 'revisar' && pestana === 'catalogo') pintarCatalogo();   // aparece con sus botones
   } catch (e) {
     esperar.set(`audios-${c.id}`, Date.now() + 300000);
@@ -2371,6 +2405,8 @@ cada(async () => {
   await ofrecerRepertorio();
   await traerMarcas(canciones.find((c) => c.tracks.length && !c.temporal && !c.cancion_id && !marcasAlDia.has(c.id)));
   subirSola();
+  ajustesRep?.aplicar();   // lo que llegó mientras sonaba
+  if (!CONTROL) { proyectos.enPantalla(actual?.id); preguntarCatalogo(); }
 }, 2000);
 document.addEventListener('visibilitychange', async () => {
   if (!CONTROL && document.hidden && actual) { await anotar(actual); await subirCambios(actual); }
@@ -2378,7 +2414,90 @@ document.addEventListener('visibilitychange', async () => {
 // El proyecto de cada canción descargada (secciones, mezcla, tono, MIDI, cortes…) se guarda solo en la nube:
 // la cuenta maestra en el catálogo, las demás en el proyecto de su organización. Nunca sube audio.
 const proyectos = crearProyectos({ nube, datos, canciones: () => canciones, org: () => leerOrg(),
-  ocupada: (c) => c === actual || (motor.sonando && motor.cancion === c), avisar: (t) => aviso(t, 5000) });
+  // Manejando otro equipo no se trae nada: eso lo hace el de allá. A la que está a la vista solo al abrir o al volver.
+  ocupada: (c, abierta) => !!CONTROL || (motor.sonando && motor.cancion === c)
+    || (c === actual && (!abierta || editor || !!document.querySelector('dialog[open], #menuCancion:popover-open'))),
+  avisar: (t) => aviso(t, 5000), publicar: publicarEnCatalogo, alAplicar: llegoDeLaNube });
+
+// Lo que llegó de la nube se ve y se oye. Si cambió algo del audio se vuelve a cargar.
+function llegoDeLaNube(c, { audio }) {
+  if (c !== actual && c !== motor.cancion) return pintarCanciones();
+  c.mix = { ...mezclaInicial(), ...c.mix };
+  if (audio && !motor.sonando) {
+    picosGuardados.delete(c.id);
+    if (c === actual) return void elegir(c, { cargar: true }).catch(() => {});
+  }
+  if (motor.cancion === c) { motor.medida = motor.medirCancion(); motor.aplicarMezcla(); }
+  pintarTodo();
+}
+
+// ---------- La cuenta maestra decide qué llega al catálogo ----------
+// Sube la ficha completa como versión oficial (faders en 0 dB, sonando igual).
+async function publicarEnCatalogo(c) {
+  if (subiendo) throw new Error('Espera: ya se está subiendo una canción');
+  subiendo = true;
+  try {
+    await nube.subir(c, motor, (t) => aviso(t, 0), { aMano: true });
+    if (!c.nube) c.firmaSubida = firmaAudios(c);
+    await datos.guardar(c);
+  } finally { subiendo = false; }
+}
+// Nunca se autoriza una versión vieja: primero sube lo que este equipo tenga pendiente.
+async function antesDeAutorizar(id) {
+  if (subiendo) throw new Error('Espera: ya se está subiendo una canción');
+  const c = canciones.find((y) => y.id === id) || (await datos.todas()).find((y) => y.id === id);
+  if (c && !c.nube && c.firmaSubida && c.firmaSubida !== firmaAudios(c)) {
+    subiendo = true;
+    try {
+      await nube.subir(c, motor, (t) => aviso(t, 0));
+      c.firmaSubida = firmaAudios(c);
+      await datos.guardar(c);
+    } finally { subiendo = false; }
+  }
+  await proyectos.subirAhora(id);
+}
+let preguntandoCat = false, preguntarDesde = 0;
+const libreParaPreguntar = () => !CONTROL && !motor.sonando && !abriendoRep && !subiendo && !document.querySelector('dialog[open], :popover-open');
+function dialogoCatalogo(q) {
+  const d = $('#dCatalogo'), nueva = q.tipo === 'publicar';
+  $('#catTitulo').textContent = nueva ? `¿Publicar «${q.titulo}» en el catálogo con esta mezcla?` : `¿Actualizar «${q.titulo}» en el catálogo global?`;
+  $('#catCambios').textContent = nueva ? '' : q.cambios.length ? `Cambió: ${q.cambios.join(', ')}` : 'Sin cambios nuevos';
+  $('#catAviso').textContent = !nueva && q.cambiado ? 'Ojo: el catálogo cambió desde otro equipo. Si actualizas, se reemplaza.' : '';
+  for (const b of d.querySelectorAll('button')) b.hidden = b.dataset.para !== q.tipo;
+  d.returnValue = '';
+  return new Promise((ok) => { d.addEventListener('close', () => ok(d.returnValue || 'nada'), { once: true }); d.showModal(); });
+}
+// De a una canción. `pedida`: la del menú; sin ella, la que esté en espera.
+async function preguntarCatalogo(pedida) {
+  if (preguntandoCat || !libreParaPreguntar() || (!pedida && Date.now() < preguntarDesde)) return;
+  preguntandoCat = true;
+  try {
+    let q = pedida ? await proyectos.preguntar(pedida) : await proyectos.siguientePregunta(actual?.id);
+    if (!q && pedida) aviso('Esa canción todavía no está en el catálogo', 5000);
+    while (q && libreParaPreguntar()) {
+      const r = await dialogoCatalogo(q);
+      try {
+        if (r === 'publicar') await antesDeAutorizar(q.id);
+        if (await proyectos.responder(q, r) === 'cambio') {
+          q = await proyectos.preguntar(q.id);
+          if (q) q.cambiado = true;
+          continue;
+        }
+        if (r === 'subir') aviso(`«${q.titulo}» actualizada en el catálogo`, 5000);
+        if (r === 'publicar') aviso(`«${q.titulo}» publicada: ya está para todos`, 5000);
+      } catch (e) {
+        aviso(`No se pudo: ${e.message}`, 8000);
+        await proyectos.responder(q, q.tipo === 'publicar' ? 'todavia' : 'nada').catch(() => {});
+      }
+      break;
+    }
+  } catch (e) {
+    preguntarDesde = Date.now() + 30000;   // sin internet: queda pendiente
+    if (pedida) aviso(`No se pudo: ${e.message}`, 6000);
+  } finally {
+    preguntandoCat = false;
+  }
+}
 datos.leerAjuste('repertorio').then((r) => {
   repertorio_ = r || null;
   if (!r?.id && !r?.titulo) soltarTonosDeRepertorio().then(() => pintarTodo()).catch(() => {});   // sin repertorio, cada canción en su tono original
@@ -2562,7 +2681,7 @@ async function verificarTono(c) {
   if (c.tonoAudioOk || (!escrita && !oida)) return;
   const ficha = c.tonalidad;
   const coincide = ficha && oida && (notaDe(ficha) === notaDe(oida) || notaRelativa(ficha) === notaRelativa(oida));
-  if (escrita || !ficha || coincide) return aplicarTonoAudio(c, escrita || (coincide ? ficha : oida));
+  if (escrita || !ficha || coincide) return aplicarTonoAudio(c, escrita || (coincide ? ficha : oida), true);
   if (motor.sonando || actual !== c || document.querySelector('dialog[open]')) return;
   tonoPreguntado.add(c.id);
   $('#tonoAudioTexto').textContent = `«${tituloVisible(c)}»: el audio suena en ${oida}, pero la ficha dice ${ficha}.`;
@@ -2572,9 +2691,9 @@ async function verificarTono(c) {
   $('#tonoDeFicha').onclick = () => { $('#dTonoAudio').close(); aplicarTonoAudio(c, ficha); };
   $('#dTonoAudio').showModal();
 }
-async function aplicarTonoAudio(c, tono) {
+async function aplicarTonoAudio(c, tono, automatico) {
   const antes = c.tono || 0;
-  fijarTonoAudio(c, tono);
+  if (automatico) sinPreguntar(c, () => fijarTonoAudio(c, tono)); else fijarTonoAudio(c, tono);
   await datos.guardar(c);
   pintarCanciones();
   if (c.tono !== antes && motor.cancion === c && !motor.sonando) await elegir(c, { cargar: true });
@@ -2594,7 +2713,7 @@ async function ponerTonalidad(c) {
   }
   if (!tono) return sinResultado.add(`${c.id} ${clave}`);
   if (c.tonalidad || c.tonalidadManual) return;
-  c.tonalidad = tono;
+  sinPreguntar(c, () => { c.tonalidad = tono; });
   await datos.guardar(c);
   pintarCanciones();
 }
@@ -3273,7 +3392,7 @@ const abrirConfiguraciones = () => {
 function pintarParejo() { pintarSw($('#parejo'), motor.parejo); }
 $('#parejo').onclick = () => {
   motor.parejo = !motor.parejo;
-  try { localStorage.setItem('km-parejo', motor.parejo ? '1' : '0'); } catch { /* sin almacenamiento */ }
+  if (!ajustesRep?.cambiar('parejo', motor.parejo)) guardarEnEquipo({ parejo: motor.parejo });
   motor.aplicarMezcla();
   pintarParejo();
 };
@@ -3992,12 +4111,14 @@ function pintarLista() {
         el('small', { className: 'dicRevisar', textContent: 'Tócala: se abre en el Set List para revisar audios y marcas antes de decidir' }), el('div', { className: 'revisar' },
         el('button', { className: 'tecla activo', textContent: 'Autorizar',
           onclick: async () => {
-            if (!confirm(`¿Autorizar «${x.titulo}»?\n\nQueda en el catálogo y cualquier persona podrá descargarla.`)) return;
+            if (!confirm(`¿Autorizar «${x.titulo}»?\n\nQueda en el catálogo y cualquier persona podrá descargarla. La mezcla que dejaste será el 0 dB.`)) return;
             try {
+              await antesDeAutorizar(x.id);
               await nube.aprobar(x.id);
               x.revisada = 'true';
               pintarLista();
               aviso(`«${x.titulo}» autorizada: ya está para todos`, 5000);
+              await proyectos.adoptarDelCatalogo(x.id);
             } catch (e) { aviso(e.message, 6000); }
           } }),
         el('button', { className: 'tecla', textContent: 'No autorizar',
@@ -4318,6 +4439,9 @@ $('#fichaNube').onsubmit = async (e) => {
   try {
     await nube.subir(cancion, motor, (t) => aviso(t, 0), { aMano: true });
     aviso(`«${cancion.titulo}» ya está en el catálogo`, 6000);
+    if (!cancion.nube) cancion.firmaSubida = firmaAudios(cancion);
+    await datos.guardar(cancion);
+    await proyectos.adoptarDelCatalogo(cancion.id).catch(() => {});   // aquí también quedan los faders en 0
   } catch (err) {
     aviso(`No se subió: ${err.message}`, 8000);
   } finally {
@@ -4443,6 +4567,13 @@ $('#importar').onchange = async (e) => {
   } catch (err) {
     aviso(`No se pudo cargar: ${err.message}`, 6000);
   }
+};
+$('#menuCatalogo').onclick = () => {
+  const c = enMenu;
+  $('#menuCancion').hidePopover();
+  if (!c) return;
+  if (motor.sonando) return aviso('Detén la música primero', 4000);
+  preguntarCatalogo(c.id);
 };
 $('#menuEditar').onclick = async () => {
   const c = enMenu;
@@ -4733,6 +4864,7 @@ function opcionesCancion(c, ancla) {
   pintarVol(c);
   $('#menuVol').hidden = soloMidi(c);
   $('#menuKeynonia').disabled = $('#menuEnviar').disabled = soloMidi(c);     // un proyecto MIDI no va a Keynonia
+  $('#menuCatalogo').hidden = !!CONTROL || !proyectos.esMaestra() || !(c.nube || c.firmaSubida);
   $('#menuEstado').textContent = estadoDeSubida(c);
   menu.showPopover();
   lugarMenu = ancla.getBoundingClientRect();
@@ -5230,10 +5362,17 @@ try {
   if (guardado && !guardado.escala && guardado.vol === 0.5) guardado.vol = 1;   // el volumen de partida ahora es 0 dB
   Object.assign(ajustesPad, guardado);
 } catch { /* valores de partida */ }
+let volEquipo = ajustesPad.vol;   // el de este equipo; con un repertorio puesto puede sonar el del repertorio
 const guardarAjustesPad = (soloVolumen) => {
   // Manejando otro equipo, los ajustes son los de allá.
   if (CONTROL) { if (!soloVolumen) { motor.tocado.set('padAjustes', performance.now()); motor.seguido('padAjustes', () => motor.orden('padAjustes', fichaPad())); } return; }
-  try { localStorage.setItem('km-pad', JSON.stringify(ajustesPad)); } catch { /* sin almacenamiento */ } };
+  try { localStorage.setItem('km-pad', JSON.stringify({ ...ajustesPad, vol: volEquipo })); } catch { /* sin almacenamiento */ } };
+function ponerVolPad(g) {
+  ajustesPad.vol = g;
+  pad.volumen(g);
+  if (CONTROL) return guardarAjustesPad(true);
+  if (!ajustesRep?.cambiar('padVol', g)) guardarEnEquipo({ padVol: g });
+}
 pad.modo(ajustesPad.modo);
 pad.volumen(ajustesPad.vol);
 pad.fundidos(ajustesPad.entrada, ajustesPad.salida);
@@ -5300,7 +5439,7 @@ $('#bPad').onclick = async () => {
   try { await pad.poner(n); } catch (e) { errorPad(e); }
   pintarPad();
 };
-$('#faderPad').oninput = (e) => { ajustesPad.vol = aGanancia(Number(e.target.value)); pad.volumen(ajustesPad.vol); guardarAjustesPad(true); };
+$('#faderPad').oninput = (e) => ponerVolPad(aGanancia(Number(e.target.value)));
 $('#faderPad').ondblclick = (e) => { e.target.value = CERO; $('#faderPad').oninput(e); };
 
 // Los tres puntitos: el menú sale a la derecha del botón.
@@ -5828,8 +5967,11 @@ try {
     repertorio_ ||= r || null;
     if ((await datos.leerAjuste('opciones-rep')) === undefined) proyectos.migrarTransiciones(await datos.todas());
     await opcionesRep.iniciar();
+    await ajustesRep.iniciar();
+    ajustesRep.aplicar();
     setTimeout(ponerAlDiaTransiciones, 1500);
   }
+  if (!CONTROL) await proyectos.repasar();   // lo que quedó sin subir o sin responder
 } catch {
   aviso('Este navegador no permite guardar canciones (¿ventana privada?)', 8000);
 }
@@ -6218,7 +6360,7 @@ addEventListener('pointerdown', mantenerPantalla, true);
         if (si) await puedeSonar();
         await $('#bPad').onclick();
       },
-      padVol({ v }) { const x = Math.max(0, Math.min(TOPE, Number(v) || 0)); ajustesPad.vol = aGanancia(x); pad.volumen(ajustesPad.vol); guardarAjustesPad(true); deslizar($('#faderPad'), x); },
+      padVol({ v }) { const x = Math.max(0, Math.min(TOPE, Number(v) || 0)); ponerVolPad(aGanancia(x)); deslizar($('#faderPad'), x); },
       master({ v }) { const x = Math.max(0, Math.min(TOPE, Number(v) || 0)); motor.volumenGeneral(aGanancia(x)); deslizar($('#master'), x); },
       // Mientras se ajusta se oye enseguida; queda guardado con «Listo».
       padPrueba({ modo, perillas }) { if ($('#dPad').open) return; probando = { modo: modo === 'personalizado' ? modo : 'ambiental', perillas: lasPerillas(perillas) }; sonarPad(); probando = null; },

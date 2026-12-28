@@ -793,14 +793,14 @@ export class Motor {
   medirCancion() {
     const pistas = this.pistas.filter((p) => !SIEMPRE.has(p.canal) && p.original?.rms).map((p) => {
       const t = this.cancion.tracks.find((x) => x.id === p.id);
-      return { rms: p.original.rms, pico: p.original.pico, peso: p.ver.peso || 1, vol: t?.mute || t?.apagada ? 0 : t?.vol ?? 1 };
+      return { rms: p.original.rms, pico: p.original.pico, peso: p.ver.peso || 1, vol: t?.mute || t?.apagada ? 0 : (t?.vol ?? 1) * (t?.base ?? 1) };
     }).filter((p) => p.vol > 0);
     return intensidad(pistas);
   }
 
   // Lo que se le sube o baja a la música de esta canción. Se sube solo hasta donde no sature.
   gananciaPareja() {
-    const propio = this.cancion?.ajusteVol || 0;       // lo que se le puso a mano en ⋮: vale siempre
+    const propio = (this.cancion?.baseVol || 0) + (this.cancion?.ajusteVol || 0);   // lo que se le puso a mano en ⋮ (y su base): vale siempre
     if (!this.parejo || !this.medida) return 10 ** (propio / 20);
     let db = Math.max(-18, Math.min(6, SONORIDAD - this.medida.db));
     if (db > 0) db = Math.min(db, Math.max(0, -2.5 - this.medida.cima));
@@ -816,11 +816,11 @@ export class Motor {
     const solos = c.tracks.some((x) => x.solo && !x.apagada), canalSolo = Object.values(c.mix).some((m) => m.solo);
     const deCanal = (id) => {
       const m = c.mix[id], av = this.valorAuto(id, 'vol');
-      return !m || m.mute || (canalSolo && !m.solo) || this.valorAuto(id, 'on') === 0 ? 0 : av != null ? aGanancia(av) : m.vol;
+      return !m || m.mute || (canalSolo && !m.solo) || this.valorAuto(id, 'on') === 0 ? 0 : (av != null ? aGanancia(av) : m.vol) * (m.base ?? 1);
     };
     const dePista = (x) => {
       const av = this.valorAuto(x.id, 'vol');
-      return x.apagada || x.mute || (solos && !x.solo) || this.valorAuto(x.id, 'on') === 0 ? 0 : av != null ? aGanancia(av) : x.vol ?? 1;
+      return x.apagada || x.mute || (solos && !x.solo) || this.valorAuto(x.id, 'on') === 0 ? 0 : (av != null ? aGanancia(av) : x.vol ?? 1) * (x.base ?? 1);
     };
     const musica = this.pistas.filter((p) => !SIEMPRE.has(p.canal) && p.original?.rms && porId.has(p.id))
       .map((p) => ({ canal: p.canal, rms: p.original.rms, pico: p.original.pico, peso: p.ver.peso || 1, vol: dePista(porId.get(p.id)) * deCanal(p.canal) }))
@@ -857,7 +857,7 @@ export class Motor {
     const nivelDe = (id) => {
       const m = mix[id];
       const av = this.valorAuto(id, 'vol');
-      let nivel = m.mute || (haySolo && !m.solo) || this.valorAuto(id, 'on') === 0 ? 0 : av != null ? aGanancia(av) : m.vol;
+      let nivel = m.mute || (haySolo && !m.solo) || this.valorAuto(id, 'on') === 0 ? 0 : (av != null ? aGanancia(av) : m.vol) * (m.base ?? 1);
       nivel *= this.nivelGrupo(id);   // solo de grupo: lo que no es del grupo baja o sube poco a poco
       // Si falla ASIO todo cae a los parlantes de Windows: el clic y la guía no deben oírse ahí.
       if ((id === 'click' || id === 'guia') && this.guiasCalladas?.()) nivel = 0;
@@ -873,7 +873,7 @@ export class Motor {
       // La pista puede tener sus propias líneas (se dibujan en el DAW): mandan sobre su volumen y suman al paneo.
       const suVol = this.valorAuto(t.id, 'vol');
       const suPan = this.valorAuto(t.id, 'pan') ?? (t.pan || 0);
-      const propio = t.apagada || t.mute || (hayPistaSolo && !t.solo) || this.valorAuto(t.id, 'on') === 0 ? 0 : suVol != null ? aGanancia(suVol) : t.vol ?? 1;   // «apagada»: la pista está desactivada
+      const propio = t.apagada || t.mute || (hayPistaSolo && !t.solo) || this.valorAuto(t.id, 'on') === 0 ? 0 : (suVol != null ? aGanancia(suVol) : t.vol ?? 1) * (t.base ?? 1);   // «apagada»: la pista está desactivada
       p.callada = !propio;
       if (this.cancion.clickGen && p.canal === 'click') {
         poner(p.gain.gain, 0);   // la pista de la canción se calla

@@ -482,8 +482,8 @@ body.daw #canciones, body.daw #visor, body.daw #consola { display: none; }
 #repBarra { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 4px 12px; }
 #repBarra[hidden], #repEnviar[hidden] { display: none; }
 #repBarra .tecla { padding: 6px 14px; }
-#dRep, #dSalir, #dCambio { width: min(420px, 92vw); }
-#dRep input, #dRep select, #dRep textarea, #dRep .tecla, #dSalir .tecla, #dCambio .tecla { display: block; width: 100%; margin-top: 8px; padding: 12px; }
+#dRep, #dSalir, #dCambio, #dCatalogo { width: min(420px, 92vw); }
+#dRep input, #dRep select, #dRep textarea, #dRep .tecla, #dSalir .tecla, #dCambio .tecla, #dCatalogo .tecla { display: block; width: 100%; margin-top: 8px; padding: 12px; }
 #repOrg[hidden] { display: none !important; }
 #repError { color: #ff6b6b; margin: 4px 0 0; }
 #repError:empty { display: none; }

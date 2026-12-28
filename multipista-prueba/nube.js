@@ -7,6 +7,7 @@ import { leerZip } from './zip.js';
 import { emparejar, traducir } from './pistas.js';
 import { CAMPOS_REP, sinOpciones } from './opciones-rep.js';
 import { armarDesdeZip, armarDesdeRespaldo, portadaPorDefecto } from './nube/recibir.js';
+import { normalizar, limpiarBases } from './base.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
 const CLAVE = 'sb_publishable_POJ4tKW3DWWo3BZvT0MiGw_0ag53ZEv';   // es pública
@@ -244,10 +245,11 @@ export const deOtraCuenta = (c) => {
   const quien = String(c.derechos?.correo || '').trim().toLowerCase();
   return quien && quien !== String(correo() || '').trim().toLowerCase() ? c.derechos.correo : null;
 };
-// ¿Queda aprobada al subir? A mano, sí. Sola: se respeta lo que ya se decidió, y lo nuevo de otra cuenta queda por revisar.
-export const quedaAprobada = (previa, autor, aMano) => aMano || (previa ? String(previa.datos.revisada) !== 'false' : !autor);
+// ¿Queda aprobada al subir? A mano, sí. Sola: se respeta lo que ya se decidió, y todo lo nuevo queda por revisar.
+export const quedaAprobada = (previa, aMano) => !!aMano || (!!previa && String(previa.datos.revisada) !== 'false');
 
-// Devuelve 'subida', 'revisar' (quedó esperando «Autorizar») o 'dejar' (no se tocó nada).
+// Devuelve 'subida', 'revisar' (quedó esperando «Autorizar»), 'pendiente' (ya autorizada: sus cambios no suben solos,
+// se preguntan al salir) o 'dejar' (no se tocó nada).
 export async function subir(c, motor, avance, { aMano = false } = {}) {
   const sin = faltan(c);
   if (sin.length) throw new Error(`Falta: ${sin.join(', ')}`);
@@ -267,9 +269,10 @@ export async function subir(c, motor, avance, { aMano = false } = {}) {
   // Si los audios ya están arriba, solo se actualiza la ficha.
   const [previa] = await api(`mt_canciones?select=datos,duracion&id=eq.${c.id}`);
   const autor = deOtraCuenta(c);
-  // De otra cuenta: si ya llegó por el respaldo no se pisa, y si se decidió no autorizarla no vuelve sola.
-  if (autor && !aMano && !!previa !== !!c.firmaSubida) return 'dejar';
-  const aprobada = quedaAprobada(previa, autor, aMano);
+  // De otra cuenta, si ya llegó por el respaldo no se pisa; y lo que se decidió no autorizar no vuelve solo.
+  if (!aMano && ((autor && previa && !c.firmaSubida) || (!previa && c.firmaSubida))) return 'dejar';
+  const aprobada = quedaAprobada(previa, aMano);
+  if (!aMano && aprobada) return 'pendiente';
   const arriba = new Map((previa?.datos.tracks || []).map((t) => [t.id, t]));
   const yaSubidos = c.tracks.every((t) => arriba.has(t.id));
   let audios, duracion;
@@ -291,6 +294,10 @@ export async function subir(c, motor, avance, { aMano = false } = {}) {
   // Lo que solo importa en este equipo no viaja.
   const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...limpia } = sinOpciones(c);
   const { fila, archivos } = ficha({ ...limpia, artista_id: c.artista_id || artista?.id, cancion_id: c.cancion_id || acordes?.id }, audios, duracion);
+  // A mano queda como la versión oficial: los faders en 0 dB, sonando igual (en una copia, sin tocar la de este equipo).
+  if (aMano) fila.datos = normalizar(JSON.parse(JSON.stringify(fila.datos)));
+  for (const k of ['tonoPedido', 'fueraSetList', 'aMano', 'guardarEn', 'respaldoSeguro']) delete fila.datos[k];   // cosas de este equipo
+  if (aMano && previa) { if (previa.datos.tono === undefined) delete fila.datos.tono; else fila.datos.tono = previa.datos.tono; }
   fila.datos.revisada = aprobada;
   // Quién la envió y de qué borrador viene se conservan; en una nueva de otra cuenta, se anota.
   for (const k of ['enviadoPor', 'desdeRespaldo', 'borradorDe']) if (previa?.datos[k] !== undefined) fila.datos[k] = previa.datos[k];
@@ -333,8 +340,12 @@ export function aplicarBorrador(fila, borrador) {
   const porId = new Map((cfg.tracks || []).map((t) => [t.id, t]));
   datos.tracks = (fila.datos.tracks || []).map((t) => {
     const { id: _i, clave: _c, bytes: _b, blob: _bl, ...nuevo } = porId.get(t.id) || {};
-    return { ...t, ...nuevo, id: t.id, clave: t.clave, bytes: t.bytes };
+    const antes = { ...t };
+    if (porId.has(t.id)) delete antes.base;   // su fader y su base van juntos
+    return { ...antes, ...nuevo, id: t.id, clave: t.clave, bytes: t.bytes };
   });
+  if ((cfg.mix || 'ajusteVol' in cfg) && !('baseVol' in cfg)) delete datos.baseVol;
+  limpiarBases(datos);
   datos.borradorDe = borrador.actualizado;
   return { ...cols, datos };
 }
@@ -351,9 +362,11 @@ export async function traerBorrador(id) {
   return borrador.actualizado;
 }
 
+// Autorizar: la mezcla que quedó pasa a ser el «0 dB» de todos (faders en cero, sonando igual).
 export async function aprobar(id) {
   const [fila] = await api(`mt_canciones?select=datos&id=eq.${id}`);
-  const hecho = fila && await api(`mt_canciones?id=eq.${id}&select=id`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { datos: { ...fila.datos, revisada: true } } });
+  const datos = fila && normalizar(JSON.parse(JSON.stringify(fila.datos)));
+  const hecho = fila && await api(`mt_canciones?id=eq.${id}&select=id`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { datos: { ...datos, revisada: true } } });
   if (!hecho?.length) throw new Error('No se pudo aprobar');
 }
 
