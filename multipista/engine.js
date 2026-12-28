@@ -63,7 +63,7 @@ export class Motor {
     const mando = () => { const c = this.ctx.createConstantSource(); c.offset.value = 1; c.start(); return c; };
     this.mandoMaster = mando();
     this.mandoMusica = mando();
-    this.musica = this.controlado(this.mandoMusica);   // efectos (platillo), siguen a la música
+    this.musica = this.ctx.createGain();   // el platillo de la transición: no le afecta «Bajar música», para que suene entero aunque la música esté abajo
     const gain = this.ctx.createGain();                // metrónomo generado
     const pan = this.ctx.createStereoPanner();
     gain.connect(pan);
