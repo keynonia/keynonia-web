@@ -7,7 +7,7 @@ import { crearInterfaces, sincronizar, limpiarNombre, SIN_NOMBRE, CUENTA } from 
 import { faltan } from './nube/ficha.js';
 import * as datos from './datos.js';
 import { crearPad, NOTAS } from './pad.js';
-import { leerAls } from './ableton.js';
+import { armarDesdeAbleton, asignarAudios, leerAls } from './ableton.js';
 import { crearDaw } from './daw.js';
 import { crearMapaMidi } from './mapamidi.js';
 import { crearCompases, crearRueda, pegar } from './compases.js';
@@ -3418,14 +3418,14 @@ $('#nuevaAbletonArchivo').onchange = (e) => {
 async function abrirProyecto(als, tono, raices, handle = null) {
   esperando('Leyendo el proyecto');
   try {
-    ableton = { p: await leerAls(als), titulo: als.name.replace(/\.als$/i, ''), tono, encontrados: [], faltan: [], handle, derechos: false };
+    ableton = { p: await leerAls(als), titulo: als.name.replace(/\.als$/i, ''), tono, faltan: [], handle, derechos: false };
   } catch (err) {
     progreso(null);
     return aviso(`No se pudo leer el proyecto: ${err.message}`, 8000);
   }
-  ableton.faltan = [...ableton.p.audio];
+  ableton.faltan = [...ableton.p.archivos];
   if (!ableton.faltan.length) {
-    if (ableton.p.midi.length) return crearDesdeAbleton([]);       // solo MIDI: sin audios no hay derechos que declarar
+    if (ableton.p.midi.length) return crearDesdeAbleton();       // solo MIDI: sin audios no hay derechos que declarar
     progreso(null);
     return aviso('Ese proyecto no tiene audios ni notas MIDI en la vista Arreglo de Ableton', 8000);
   }
@@ -3439,11 +3439,10 @@ async function buscarEn(raices) {
   esperando('Buscando los audios');
   for (const raiz of raices) {
     if (!ableton.faltan.length) break;
-    ableton.encontrados.push(...await buscarAudios(raiz, ableton.faltan));
-    const tengo = new Set(ableton.encontrados.map((f) => minus(f.name)));
-    ableton.faltan = ableton.p.audio.filter((a) => !tengo.has(minus(a.archivo)));
+    await buscarAudios(raiz, ableton.faltan);
+    ableton.faltan = ableton.p.archivos.filter((a) => !a.file);
   }
-  if (!ableton.faltan.length) return crearDesdeAbleton(ableton.encontrados);
+  if (!ableton.faltan.length) return crearDesdeAbleton();
   progreso(null);
   pedirCarpeta();
 }
@@ -3451,14 +3450,14 @@ async function buscarEn(raices) {
 function pedirCarpeta() {
   const ruta = ableton.faltan[0].ruta.replace(/[\\/][^\\/]*$/, '');
   const n = ableton.faltan.length;
-  $('#pasoAudios').textContent = ableton.handle && !ableton.encontrados.length
+  $('#pasoAudios').textContent = ableton.handle && !ableton.p.archivos.some((a) => a.file)
     ? 'Para leer los audios, elige la carpeta del proyecto (se abre donde está el archivo)'
     : `${n === 1 ? 'Falta 1 audio' : `Faltan ${n} audios`}. Elige la carpeta donde está${n === 1 ? '' : 'n'}`;
   $('#rutaAudios').textContent = ruta;
   $('#rutaAudios').hidden = !ruta;
   $('#usarRaiz').hidden = !puedeRecordar;
   $('#otraCarpeta').hidden = puedeRecordar;
-  $('#sinFaltantes').hidden = !ableton.encontrados.length;
+  $('#sinFaltantes').hidden = !ableton.p.archivos.some((a) => a.file);
   $('#dAudiosAbleton').showModal();
 }
 
@@ -3474,21 +3473,21 @@ $('#usarRaiz').onclick = async () => {
 };
 $('#sinFaltantes').onclick = () => {
   $('#dAudiosAbleton').close();
-  crearDesdeAbleton(ableton.encontrados);
+  crearDesdeAbleton();
 };
 $('#carpetaAbleton').onchange = (e) => {
   const archivos = [...e.target.files];
   e.target.value = '';
   if (!archivos.length) return;
   $('#dAudiosAbleton').close();
-  crearDesdeAbleton([...ableton.encontrados, ...archivos]);
+  asignarAudios(ableton.p.archivos.filter((a) => !a.file), archivos.map((f) => ({ f, ruta: f.webkitRelativePath || f.name })));
+  crearDesdeAbleton();
 };
 
 // Primero sigue la ruta que guardó Ableton desde el nombre de la carpeta recordada;
 // lo que no aparezca así se busca por nombre de archivo dentro de ella.
 async function buscarAudios(raiz, audio) {
-  const encontrados = [];
-  const faltan = new Set();
+  const faltan = [];
   for (const a of audio) {
     const partes = a.ruta.split(/[\\/]/).filter(Boolean);
     const k = partes.findIndex((p) => p.toLowerCase() === raiz.name.toLowerCase());
@@ -3500,32 +3499,44 @@ async function buscarAudios(raiz, audio) {
         f = await (await dir.getFileHandle(partes.at(-1))).getFile();
       } catch { /* no está en esa ruta */ }
     }
-    if (f) encontrados.push(f); else faltan.add(a.archivo.toLowerCase());
+    if (f) a.file = f; else faltan.push(a);
   }
-  await recorrer(raiz, faltan, encontrados, 0);
-  return encontrados;
+  if (!faltan.length) return;
+  const candidatos = [];
+  await recorrer(raiz, faltan, candidatos, raiz.name, 0);
+  asignarAudios(faltan, candidatos);
 }
 
-async function recorrer(dir, nombres, salida, nivel) {
-  if (!nombres.size || nivel > 6) return;
+async function recorrer(dir, audio, salida, ruta, nivel) {
+  // Se deja de buscar cuando cada nombre apareció; si dos audios distintos se llaman igual, se siguen juntando todos.
+  const listo = () => audio.every((a) => salida.some((c) => minus(c.f.name) === minus(a.archivo)
+    && (c.f.size === a.bytes || !audio.some((b) => b !== a && minus(b.archivo) === minus(a.archivo)))));
+  if (nivel > 6 || listo()) return;
   for await (const h of dir.values()) {
-    const nombre = h.name.toLowerCase();
-    if (h.kind === 'file' && nombres.has(nombre)) {
-      salida.push(await h.getFile());
-      nombres.delete(nombre);
+    if (h.kind === 'file' && audio.some((a) => minus(a.archivo) === minus(h.name))) {
+      salida.push({ f: await h.getFile(), ruta: `${ruta}/${h.name}` });
+      if (listo()) return;
     } else if (h.kind === 'directory' && !/^(backup$|\.)/i.test(h.name)) {
-      await recorrer(h, nombres, salida, nivel + 1);
+      await recorrer(h, audio, salida, `${ruta}/${h.name}`, nivel + 1);
     }
-    if (!nombres.size) return;
   }
 }
 
-async function crearDesdeAbleton(archivos) {
+async function crearDesdeAbleton() {
   const sinAudio = !ableton?.p.audio.length;
   if (!sinAudio && !ableton?.derechos && !(await pedirDerechos())) { progreso(null); return; }
   const donde = dondeGuardar();
   const { p, titulo } = ableton;
-  const porNombre = new Map(archivos.map((f) => [f.name.toLowerCase(), f]));
+  let pistas = [];
+  if (!sinAudio) {
+    if (motor.sonando) { progreso(null); return aviso('No se cargaron los audios: detén la música para cargar audios', 10000); }
+    try {
+      pistas = await armarDesdeAbleton(p, (i, n) => progreso(i, n, `Aplicando los cortes de Ableton ${i + 1} de ${n}`));
+    } catch (e) {
+      progreso(null);
+      return aviso(`No se pudieron leer los audios del proyecto: ${e.message}`, 10000);
+    }
+  }
   // En una canción de repertorio se conserva su ficha de Keynonia.
   const ya = destino && canciones.includes(destino) ? destino : null;
   const base = ya || datos.cancionNueva(titulo, Date.now());
@@ -3541,13 +3552,15 @@ async function crearDesdeAbleton(archivos) {
   if (p.compasDen) c.compasDen = p.compasDen; else delete c.compasDen;
   if (!reemplazo || !c.sections.length) c.sections = p.locators.map((l) => ({ id: datos.nuevoId(), name: l.nombre, t: l.t }));
   if (!reemplazo || p.midi.length) c.midi = p.midi;
-  const faltan = [];
-  for (const pista of p.audio) {
-    const f = porNombre.get(pista.archivo.toLowerCase());
-    if (!f) { faltan.push(pista.archivo); continue; }
-    const nueva = { id: datos.nuevoId(), ch: grupoDe(pista.nombre, f.name), name: pista.nombre, blob: f };
+  const faltan = p.archivos.filter((a) => !a.file).map((a) => a.archivo);
+  for (const pista of pistas) {
+    const f = pista.blob;
+    const nueva = { id: datos.nuevoId(), ch: grupoDe(pista.nombre, pista.archivo), name: pista.nombre, blob: f };
     const k = reemplazo ? c.tracks.findIndex((t) => t.name?.toLowerCase() === pista.nombre.toLowerCase()) : -1;
-    if (k >= 0) c.tracks[k] = { ...c.tracks[k], id: nueva.id, blob: f }; else c.tracks.push(nueva);
+    if (k >= 0) {
+      c.tracks[k] = { ...c.tracks[k], id: nueva.id, blob: f };
+      if (pista.armada) delete c.tracks[k].clips;   // los recortes hechos aquí eran sobre el audio sin cortar
+    } else c.tracks.push(nueva);
   }
   reemplazoDe = null;
   if (sinAudio) {
@@ -3574,9 +3587,16 @@ async function crearDesdeAbleton(archivos) {
   }
   await elegir(base);
   if (!ya) despuesDeCrear(base, donde);
+  const armadas = pistas.filter((x) => x.armada).length;
+  const revisar = pistas.filter((x) => x.revisar).map((x) => x.nombre);
+  const conTono = p.audio.some((a) => a.trozos.some((x) => Math.abs(x.tono) > 0.01));
   const notas = p.midi.reduce((n, m) => n + m.notas.length, 0);
   aviso(`${c.tracks.length} audios · ${c.sections.length} secciones · ${p.midi.length} pistas MIDI (${notas} notas)`
-    + (faltan.length ? ` · Faltan: ${faltan.join(', ')}` : ''), 9000);
+    + (armadas ? ` · ${armadas} con los cortes de Ableton` : '')
+    + (revisar.length ? ` · Escucha estas, en Ableton les cambiaron la velocidad: ${revisar.join(', ')}` : '')
+    + (conTono ? ' · En Ableton hay pistas con el tono cambiado: elige el tono aquí' : '')
+    + (p.largo ? ' · Este proyecto trae varias canciones: sus cortes no se aplican. Sube un proyecto por canción' : '')
+    + (faltan.length ? ` · Faltan: ${faltan.join(', ')}` : ''), revisar.length || conTono || p.largo || faltan.length ? 16000 : 9000);
   if (p.avisos.length) console.warn(p.avisos.join('\n'));
 }
 
