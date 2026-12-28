@@ -75,3 +75,34 @@ export function intensidad(lista) {
   const corte = media(suenan) / 10;
   return { db: 10 * Math.log10(media(suenan.filter((x) => x >= corte))), cima: 10 * Math.log10(cima) };
 }
+
+// Cuán fuerte se siente lo que suena justo antes del segundo t: los últimos 12 s en que de verdad toca.
+// Si ahí casi no toca, se busca más atrás. Nunca se aleja demasiado de cómo suena en toda la canción.
+export function intensidadCerca(lista, t) {
+  const toda = intensidad(lista);
+  if (!toda) return null;
+  const VENTANA = 12, PASO = 6;
+  for (let fin = t; fin > 0.4; fin -= PASO) {
+    const a = Math.round(Math.max(0, fin - VENTANA) * ENV), b = Math.round(fin * ENV);
+    const m = intensidad(lista.map((p) => ({ ...p, rms: p.rms.subarray(a, b), pico: p.pico.subarray(a, b) })));
+    if (m && m.db > toda.db - 15) return Math.max(toda.db - 9, Math.min(toda.db + 6, m.db));
+  }
+  return toda.db;
+}
+
+// El momento más fuerte de un audio corto (ventanas de 0,4 s), como lo siente el oído, en dB.
+export function cimaOida(canales, sr) {
+  const filtro = filtroOido(sr), paso = Math.max(1, Math.round(sr * 0.2)), partes = new Float64Array(Math.ceil(canales[0].length / paso));
+  for (const d of canales) {
+    const [[a0, a1, a2, a3, a4], [b0, b1, b2, b3, b4]] = filtro;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const x = d[i], y = a0 * x + a1 * x1 + a2 * x2 - a3 * y1 - a4 * y2, z = b0 * y + b1 * y1 + b2 * y2 - b3 * z1 - b4 * z2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y; z2 = z1; z1 = z;
+      partes[Math.floor(i / paso)] += (z * z) / (2 * paso * canales.length);
+    }
+  }
+  let mayor = 0;
+  for (let n = 0; n < partes.length; n++) mayor = Math.max(mayor, partes[n] + (partes[n + 1] || 0));
+  return 10 * Math.log10(mayor || 1e-12);
+}

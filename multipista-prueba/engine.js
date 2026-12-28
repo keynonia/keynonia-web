@@ -1,4 +1,4 @@
-import { pesoOido, intensidad } from './intensidad.js';
+import { pesoOido, intensidad, intensidadCerca, cimaOida } from './intensidad.js';
 import { segundosWav } from './pistas.js';
 import { avisos } from './estructura.js';
 import { ENVELOPE_VOCES } from './tono.js';
@@ -45,7 +45,7 @@ export const mezclaInicial = () =>
 // Un proyecto solo MIDI no trae audio: lleva una pista de puro silencio, que le da su duración.
 export const soloMidi = (c) => !!c?.tracks?.length && c.tracks.every((t) => t.silencio > 0);
 const SONORIDAD = -19.5;   // dB, como los siente el oído: a este nivel quedan todas las canciones con «Volumen parejo»
-const PLATILLO_BAJO_BATERIA = 4;   // dB: el momento más fuerte del platillo queda esto por debajo de la batería
+const PLATILLO_BATERIA = 2;   // dB del momento más fuerte del platillo respecto de la batería, como los siente el oído
 
 export class Motor {
   constructor() {
@@ -788,24 +788,6 @@ export class Motor {
     return turno === this.turno;
   }
 
-  // Cuán fuerte suena la música de la canción tal como viene (sin clic ni guía y sin mirar los faders).
-  // Los silencios y las partes muy suaves no cuentan, para que no engañen la medida.
-  sonoridad(musica = this.pistas.filter((p) => !SIEMPRE.has(p.canal) && p.original?.rms), peso = () => 1) {
-    const largo = Math.max(0, ...musica.map((p) => p.original.rms.length));
-    const fuerzas = [];
-    let cima = 0;
-    for (let i = 0; i < largo; i++) {
-      let fuerza = 0, alto = 0;
-      for (const p of musica) { fuerza += ((p.original.rms[i] || 0) * peso(p)) ** 2; alto += ((p.original.pico[i] || 0) * peso(p)) ** 2; }
-      cima = Math.max(cima, alto);
-      if (fuerza > 1e-6) fuerzas.push(fuerza);
-    }
-    const media = (l) => l.reduce((a, b) => a + b, 0) / l.length;
-    if (!fuerzas.length) return null;
-    const corte = media(fuerzas) / 10;
-    return { db: 10 * Math.log10(media(fuerzas.filter((x) => x >= corte))), cima: 10 * Math.log10(cima) };
-  }
-
   // Cuán fuerte se siente la música de esta canción, con los faders de sus pistas como están ahora: una voz casi apagada
   // no hace creer que la canción suena fuerte. Los faders de grupo no cuentan: moverlos es una decisión de quien toca.
   medirCancion() {
@@ -825,40 +807,42 @@ export class Motor {
     return 10 ** ((db + propio) / 20);
   }
 
-  // A qué nivel suena la batería de esta canción, con sus faders y el volumen parejo. Sin batería, se estima con toda la música.
-  nivelBateria() {
+  // Cuán fuerte se siente la batería justo antes del segundo t, tal como se está escuchando: con sus faders, su automatización
+  // y el volumen parejo. Lo silenciado no cuenta: si la batería no suena (toca alguien en vivo) o no hay, se estima con la música.
+  nivelBateria(t) {
     const c = this.cancion;
     if (!c) return null;
-    const musica = this.pistas.filter((p) => !SIEMPRE.has(p.canal) && p.original?.rms);
+    const porId = new Map(c.tracks.map((x) => [x.id, x]));
+    const solos = c.tracks.some((x) => x.solo && !x.apagada), canalSolo = Object.values(c.mix).some((m) => m.solo);
+    const deCanal = (id) => {
+      const m = c.mix[id], av = this.valorAuto(id, 'vol');
+      return !m || m.mute || (canalSolo && !m.solo) || this.valorAuto(id, 'on') === 0 ? 0 : av != null ? aGanancia(av) : m.vol;
+    };
+    const dePista = (x) => {
+      const av = this.valorAuto(x.id, 'vol');
+      return x.apagada || x.mute || (solos && !x.solo) || this.valorAuto(x.id, 'on') === 0 ? 0 : av != null ? aGanancia(av) : x.vol ?? 1;
+    };
+    const musica = this.pistas.filter((p) => !SIEMPRE.has(p.canal) && p.original?.rms && porId.has(p.id))
+      .map((p) => ({ canal: p.canal, rms: p.original.rms, pico: p.original.pico, peso: p.ver.peso || 1, vol: dePista(porId.get(p.id)) * deCanal(p.canal) }))
+      .filter((p) => p.vol > 0);
     const bateria = musica.filter((p) => p.canal === 'bateria');
-    const volumen = (p) => (c.tracks.find((t) => t.id === p.id)?.vol ?? 1) * (c.mix?.[p.canal]?.vol ?? 1);
-    const medida = this.sonoridad(bateria.length ? bateria : musica, volumen);
-    if (!medida) return null;
-    return medida.db + 20 * Math.log10(this.gananciaPareja()) - (bateria.length ? 0 : 6);
+    let db = bateria.length ? intensidadCerca(bateria, t) : null;
+    if (db == null) { db = intensidadCerca(musica, t); if (db != null) db -= 6; }
+    return db == null ? null : db + 20 * Math.log10(this.gananciaPareja());
   }
 
-  // El momento más fuerte de un audio corto (ventanas de 0,4 s), en dB. Se mide una sola vez.
+  // El momento más fuerte de un platillo, como lo siente el oído. Se mide una sola vez, al cargarlo.
   cimaDe(audio) {
     this.cimas ||= new WeakMap();
-    if (!this.cimas.has(audio)) {
-      const d = audio.getChannelData(0), ventana = Math.max(1, Math.round(audio.sampleRate * 0.4));
-      let mayor = 0;
-      for (let a = 0; a < d.length; a += ventana >> 1) {
-        let suma = 0;
-        const b = Math.min(d.length, a + ventana);
-        for (let i = a; i < b; i++) suma += d[i] * d[i];
-        mayor = Math.max(mayor, suma / ventana);
-      }
-      this.cimas.set(audio, 10 * Math.log10(mayor || 1e-12));
-    }
+    if (!this.cimas.has(audio)) this.cimas.set(audio, cimaOida(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)), audio.sampleRate));
     return this.cimas.get(audio);
   }
 
-  // Volumen de un platillo grabado: acompaña a la batería, no se destaca. Nunca más fuerte que el «tope».
-  nivelPlatillo(audio, tope = 2.4) {
-    const bateria = this.nivelBateria();
+  // Volumen de un platillo grabado: acompaña a la batería que venía sonando hasta el segundo t. Nunca más fuerte que el «tope».
+  nivelPlatillo(audio, t, tope = 2.4) {
+    const bateria = this.nivelBateria(t);
     if (bateria == null) return tope / 3;
-    return Math.min(tope, 10 ** ((bateria - PLATILLO_BAJO_BATERIA - this.cimaDe(audio)) / 20));
+    return Math.min(tope, 10 ** ((bateria + PLATILLO_BATERIA - this.cimaDe(audio)) / 20));
   }
 
   aplicarMezcla() {
@@ -1164,10 +1148,10 @@ export class Motor {
   prepararPlatillo() {
     // El platillo de verdad (grabado en Ableton: 4 compases, sube 2 y cae en el compás 3). Si falta, queda el calculado.
     fetch(new URL('./platillo/entrada.mp3', import.meta.url)).then((x) => x.arrayBuffer()).then((x) => this.ctx.decodeAudioData(x))
-      .then((b) => { this.platilloReal = b; }).catch((e) => registrar('PLATILLO', `sin el platillo real: ${e.message}`));
+      .then((b) => { this.platilloReal = b; this.cimaDe(b); }).catch((e) => registrar('PLATILLO', `sin el platillo real: ${e.message}`));
     // «Platillos finales»: suena entre una canción y la siguiente y no se corta al cambiar.
     fetch(new URL('./platillo/finales.mp3', import.meta.url)).then((x) => x.arrayBuffer()).then((x) => this.ctx.decodeAudioData(x))
-      .then((b) => { this.platilloFinal = b; }).catch((e) => registrar('PLATILLO', `sin los platillos finales: ${e.message}`));
+      .then((b) => { this.platilloFinal = b; this.cimaDe(b); }).catch((e) => registrar('PLATILLO', `sin los platillos finales: ${e.message}`));
     try {
       const w = new Worker(new URL('./platillo-worker.js', import.meta.url), { type: 'module' });
       w.onmessage = ({ data: { sr, piezas } }) => {
@@ -1195,7 +1179,7 @@ export class Motor {
     const inicio = desde == null ? this.aCtx(t) - CIMA_FINAL : this.aCtx(desde);
     const f = this.ctx.createBufferSource(), g = this.ctx.createGain();
     f.buffer = b;
-    g.gain.value = this.nivelPlatillo(b);
+    g.gain.value = this.nivelPlatillo(b, desde ?? t - CIMA_FINAL);
     f.connect(g).connect(this.salidaA(''));
     if (inicio >= ahora) f.start(inicio); else f.start(ahora, Math.min(b.duration - 0.1, ahora - inicio));   // si ya va tarde, entra por la mitad
     this.finales = { f, g, trans: this.aCtx(t) };
@@ -1229,7 +1213,7 @@ export class Motor {
     const f = this.ctx.createBufferSource(), g = this.ctx.createGain();
     f.buffer = b;
     f.playbackRate.value = rapidez;
-    g.gain.value = this.nivelPlatillo(b);                  // según la batería de la canción
+    g.gain.value = this.nivelPlatillo(b, this.posicion()); // según la batería que viene sonando
     f.connect(g).connect(this.musica);
     // Si se aprieta con menos de dos compases, entra por la mitad: llega igual al punto más alto en el cambio.
     if (inicio >= t) f.start(inicio); else f.start(t, (t - inicio) * rapidez);
