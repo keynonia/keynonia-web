@@ -238,7 +238,16 @@ async function conCupo(trabajo) {
 }
 
 // ---------- Subir (solo la cuenta maestra) ----------
-export async function subir(c, motor, avance) {
+// La canción la cargó otra cuenta en este mismo equipo: no es de la cuenta maestra, así que pasa por revisión.
+export const deOtraCuenta = (c) => {
+  const quien = String(c.derechos?.correo || '').trim().toLowerCase();
+  return quien && quien !== String(correo() || '').trim().toLowerCase() ? c.derechos.correo : null;
+};
+// ¿Queda aprobada al subir? A mano, sí. Sola: se respeta lo que ya se decidió, y lo nuevo de otra cuenta queda por revisar.
+export const quedaAprobada = (previa, autor, aMano) => aMano || (previa ? String(previa.datos.revisada) !== 'false' : !autor);
+
+// Devuelve 'subida', 'revisar' (quedó esperando «Autorizar») o 'dejar' (no se tocó nada).
+export async function subir(c, motor, avance, { aMano = false } = {}) {
   const sin = faltan(c);
   if (sin.length) throw new Error(`Falta: ${sin.join(', ')}`);
   if (c.arreglo?.length) throw new Error('Tiene partes repetidas solo para este equipo');
@@ -256,6 +265,10 @@ export async function subir(c, motor, avance) {
 
   // Si los audios ya están arriba, solo se actualiza la ficha.
   const [previa] = await api(`mt_canciones?select=datos,duracion&id=eq.${c.id}`);
+  const autor = deOtraCuenta(c);
+  // De otra cuenta: si ya llegó por el respaldo no se pisa, y si se decidió no autorizarla no vuelve sola.
+  if (autor && !aMano && !!previa !== !!c.firmaSubida) return 'dejar';
+  const aprobada = quedaAprobada(previa, autor, aMano);
   const arriba = new Map((previa?.datos.tracks || []).map((t) => [t.id, t]));
   const yaSubidos = c.tracks.every((t) => arriba.has(t.id));
   let audios, duracion;
@@ -277,8 +290,10 @@ export async function subir(c, motor, avance) {
   // Lo que solo importa en este equipo no viaja.
   const { nube, porEnviar, fichaLista, porSincronizar, firmaKeynonia, firmaSubida, kids, plan, arreglo, ...limpia } = c;
   const { fila, archivos } = ficha({ ...limpia, artista_id: c.artista_id || artista?.id, cancion_id: c.cancion_id || acordes?.id }, audios, duracion);
-  // Aquí solo llega la cuenta maestra (se comprobó arriba): lo que ella sube queda aprobado de inmediato.
-  fila.datos.revisada = true;
+  fila.datos.revisada = aprobada;
+  // Quién la envió y de qué borrador viene se conservan; en una nueva de otra cuenta, se anota.
+  for (const k of ['enviadoPor', 'desdeRespaldo', 'borradorDe']) if (previa?.datos[k] !== undefined) fila.datos[k] = previa.datos[k];
+  if (autor && !fila.datos.enviadoPor) fila.datos.enviadoPor = autor;
   const porSubir = archivos.filter((a) => !yaSubidos || a.clave.includes('/portada.'));
   for (const [i, a] of porSubir.entries()) {
     avance(`Subiendo ${i + 1} de ${porSubir.length}`);
@@ -291,12 +306,14 @@ export async function subir(c, motor, avance) {
     }
   }
   await api('mt_canciones?on_conflict=id', { cuerpo: fila, headers: { prefer: 'resolution=merge-duplicates' } });
+  return aprobada ? 'subida' : 'revisar';
 }
 
 // ---------- Borradores de quien envía una canción ----------
-// Lo último que esa persona guardó de su canción (marcas, tempo, mezcla…; sin audio). La cuenta maestra los ve todos.
-export const borradorDe = async (id) => (await api(`mt_borradores?select=titulo,artista,datos,actualizado&id=eq.${id}&order=actualizado.desc&limit=1`))[0] || null;
-export const borradoresDe = async (ids) => (ids.length ? api(`mt_borradores?select=id,actualizado&id=in.(${ids.join(',')})`) : []);
+// Lo último que esa persona guardó de su canción (marcas, tempo, mezcla…; sin audio). La cuenta maestra los ve todos;
+// los suyos propios no cuentan: aquí se busca lo de quien la envió.
+export const borradorDe = async (id) => (await api(`mt_borradores?select=titulo,artista,datos,actualizado&id=eq.${id}&user_id=neq.${await usuarioId()}&order=actualizado.desc&limit=1`))[0] || null;
+export const borradoresDe = async (ids) => (ids.length ? api(`mt_borradores?select=id,actualizado&id=in.(${ids.join(',')})&user_id=neq.${await usuarioId()}&order=actualizado.desc`) : []);
 
 // Pone lo último del borrador sobre una fila del catálogo: marcas, tempo, mezcla… Los audios, quién la envió y si está
 // aprobada no se tocan. Las pistas solo reciben sus datos (canal, nombre…): una pista nueva que no está en el respaldo no se inventa.

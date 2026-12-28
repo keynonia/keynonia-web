@@ -2276,7 +2276,7 @@ async function subirCambios(c) {
 }
 
 // ---------- Los audios suben solos ----------
-// Comprimidos. Solo los sube la cuenta maestra, y quedan aprobados en el catálogo.
+// Comprimidos. Solo los sube la cuenta maestra. Lo suyo queda aprobado; lo que cargó otra cuenta en este equipo queda «por revisar».
 let avisadaMaestra = false;
 const firmaAudios = (c) => JSON.stringify([c.titulo, c.artista, c.version, c.tonalidad, c.bpm, c.compas, c.cancion_id,
   c.tracks.map((t) => t.id), c.sections.map((x) => [x.name, Math.round(x.t * 10)])]);
@@ -2294,11 +2294,13 @@ async function subirSola() {
       return esperar.set(`audios-${c.id}`, Infinity);
     }
     const primera = !c.firmaSubida, firma = firmaAudios(c);
-    await nube.subir(c, motor, (t) => primera && aviso(t, 0));
+    const salida = await nube.subir(c, motor, (t) => primera && aviso(t, 0));
+    if (salida === 'dejar') return esperar.set(`audios-${c.id}`, Infinity);
     if (!canciones.includes(c)) return;   // la borraron mientras subía
     c.firmaSubida = firma;
     await datos.guardar(c);
-    if (primera) aviso(`«${c.titulo}» ya está en el catálogo`, 7000);
+    if (primera) aviso(salida === 'revisar' ? `«${c.titulo}» quedó por revisar: Librería → Catálogo → Autorizar` : `«${c.titulo}» ya está en el catálogo`, salida === 'revisar' ? 12000 : 7000);
+    if (primera && salida === 'revisar' && pestana === 'catalogo') pintarCatalogo();   // aparece con sus botones
   } catch (e) {
     esperar.set(`audios-${c.id}`, Date.now() + 300000);
     aviso(`No subió «${c.titulo}»: ${e.message}`, 8000);
@@ -4268,7 +4270,7 @@ $('#fichaNube').onsubmit = async (e) => {
   subiendo = true;
   const cancion = actual;
   try {
-    await nube.subir(cancion, motor, (t) => aviso(t, 0));
+    await nube.subir(cancion, motor, (t) => aviso(t, 0), { aMano: true });
     aviso(`«${cancion.titulo}» ya está en el catálogo`, 6000);
   } catch (err) {
     aviso(`No se subió: ${err.message}`, 8000);
