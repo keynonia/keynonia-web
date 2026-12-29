@@ -16,6 +16,7 @@ import * as delegacion from './delegado.js';
 import { crearOpcionesRep } from './opciones-rep.js';
 import { crearAjustesRep } from './ajustes-rep.js';
 import * as difusion from './difusion.js';
+import { crearPuesto } from './puesto.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
 import { prepararTempo, faltaTempo } from './tempoprep.js';
@@ -201,7 +202,7 @@ const sinPreguntar = (c, cambiar) => (CONTROL ? cambiar() : proyectos.automatico
 
 // ---------- Canciones ----------
 // Una sola vez por canción: lo que había quedado en Loop o Fondos pasa a su grupo correcto.
-function reagrupar(c) {
+function reagrupar(c, guardar = true) {
   if (c.grupos >= 3) return;
   for (const t of c.tracks) {
     const nuevo = grupoDe(t.name, t.blob.name);
@@ -209,7 +210,7 @@ function reagrupar(c) {
     if (t.ch === 'piano' && nuevo === 'teclas') t.ch = 'teclas';   // órganos y keys salen del piano al grupo Teclas
   }
   c.grupos = 3;
-  datos.guardar(c);
+  if (guardar) datos.guardar(c);
 }
 // Barra de avance sobre la línea de tiempo. null la esconde.
 const cargas = new Map();   // lo que se está bajando: canción → { hechas, total }
@@ -1836,6 +1837,7 @@ $('#eOk').onclick = async () => {
 // computador hasta «Guardar y enviar», y desde ahí cada cambio sube solo.
 let repertorio_ = null;       // { org, id, titulo, fecha, horario, descripcion, mias, firma } u { omitido }
 let subiendoRep = false;
+let repLeido = false;         // ya se leyó cuál quedó puesto la vez anterior
 // Cada apertura o cierre lleva su hora («rev»). Una ventana con un estado más viejo nunca pisa a otra más nueva:
 // así un repertorio cerrado en una ventana no vuelve a aparecer ni a subir canciones desde otra.
 const sello = (o) => ({ ...o, rev: Date.now() });
@@ -2417,7 +2419,8 @@ const proyectos = crearProyectos({ nube, datos, canciones: () => canciones, org:
   // Manejando otro equipo no se trae nada: eso lo hace el de allá. A la que está a la vista solo al abrir o al volver.
   ocupada: (c, abierta) => !!CONTROL || (motor.sonando && motor.cancion === c)
     || (c === actual && (!abierta || editor || !!document.querySelector('dialog[open], #menuCancion:popover-open'))),
-  avisar: (t) => aviso(t, 5000), publicar: publicarEnCatalogo, alAplicar: llegoDeLaNube });
+  avisar: (t) => aviso(t, 5000), publicar: publicarEnCatalogo, alAplicar: llegoDeLaNube,
+  acomodar: (c) => { reagrupar(c, false); escalaNueva(c); asegurarComienzo(c); } });
 
 // Lo que llegó de la nube se ve y se oye. Si cambió algo del audio se vuelve a cargar.
 function llegoDeLaNube(c, { audio }) {
@@ -2484,6 +2487,8 @@ async function preguntarCatalogo(pedida) {
           continue;
         }
         if (r === 'subir') aviso(`«${q.titulo}» actualizada en el catálogo`, 5000);
+        if (r === 'aqui') aviso(`«${q.titulo}» queda así solo en este equipo`, 5000);
+        if (r === 'volver') aviso(`«${q.titulo}» volvió a la del catálogo`, 5000);
         if (r === 'publicar') aviso(`«${q.titulo}» publicada: ya está para todos`, 5000);
       } catch (e) {
         aviso(`No se pudo: ${e.message}`, 8000);
@@ -2500,6 +2505,7 @@ async function preguntarCatalogo(pedida) {
 }
 datos.leerAjuste('repertorio').then((r) => {
   repertorio_ = r || null;
+  repLeido = true;
   if (!r?.id && !r?.titulo) soltarTonosDeRepertorio().then(() => pintarTodo()).catch(() => {});   // sin repertorio, cada canción en su tono original
   pintarRep();
   if (borrador()) $('#dSalir').showModal();   // quedó sin enviar la vez anterior
@@ -3180,6 +3186,17 @@ cada(() => {
   avisadaPos.id = c.id;
   const i = canciones.indexOf(c);
   if (i >= 0) difusion.avisarCancion(repertorio_, { posicion: i + 1, total: canciones.length, cancionId: c.cancion_id, titulo: c.titulo });
+}, 300);
+// El proyectero abre, cambia y cierra junto con Multipista: se cuenta qué repertorio está puesto y qué canción está abierta.
+// Por ahora SOLO en la versión de Pruebas: en la real y en el programa instalado no hace nada (Matías, 29-12-2026).
+const mirarPuesto = esPrueba && !CONTROL ? crearPuesto({ api: nube.api, difundir: nube.difundir, manda: difusion.manda }) : null;
+if (mirarPuesto) cada(() => {
+  if (!listaPuesta || !repLeido || abriendoRep || !nube.correo()) return;
+  const r = repertorio_?.id && repertorio_.org ? repertorio_ : null, c = canciones.includes(motor.cancion) ? motor.cancion : null;
+  if (r && !c && canciones.length) return;   // la canción todavía se está abriendo
+  // Al ordenar, Keynonia se entera de inmediato (sin esto, en la próxima vuelta de 2 segundos).
+  if (r?.deKeynonia && r.ids && r.ids.length === canciones.length && canciones.every((x) => r.ids.includes(x.id)) && canciones.some((x, i) => x.id !== r.ids[i])) subirRepertorio();
+  mirarPuesto(r && { org: r.org, rep: r.id, cancion: c && lugarEnRep(c), filas: r.filas || r.firma });
 }, 300);
 // Una canción sin secciones de Keynonia no tiene nada que avisar: se dice, en vez de callar.
 let sonabaAntes = null;

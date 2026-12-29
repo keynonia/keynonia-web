@@ -24,6 +24,15 @@ async function alDia(org) {
   await delegacion.cargarDelegado(org);
 }
 
+// ¿Esta cuenta manda en esa organización? Falla si todavía no se pudo averiguar.
+export async function manda(org) {
+  if (!nube.correo()) return false;
+  await alDia(org);
+  const d = delegacion.delegado();
+  if (!d.cargado || d.org !== org) throw new Error('sin conexión');
+  return delegacion.puedeMandar();
+}
+
 // Sin repertorio de En Vivo (canción abierta desde Mis canciones): el aviso sale por un canal propio de esta cuenta,
 // que Keynonia escucha al abrir una canción de Mis canciones. Solo lo oye quien tiene la misma sesión.
 function avisarBiblioteca(nota, en) {

@@ -70,7 +70,7 @@ export function aplicarConfig(c, cfg, { exacto = false } = {}) {
 const INTERNOS = new Set(['grupos', 'escala', 'tonoAudioOk', 'tonalidadManual', 'artista_id', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
   'derechos', 'firmaCatalogo', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'duracion', 'tracks', 'mix', 'sections', 'remix', 'fin', 'lyrics',
   'bpm', 'compas', 'compasDen', 'tempos', 'compases', 'ajusteVol', 'baseVol']);
-const NOMBRES = { volumenes: 'volúmenes', muteos: 'muteos', marcas: 'marcas', tempo: 'tempo', otros: 'otros' };
+const NOMBRES = { volumenes: 'volúmenes', muteos: 'muteos', marcas: 'marcas', tempo: 'tempo', otros: 'datos de la canción' };
 const vacio = (v) => v === undefined || v === null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length);
 const canon = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.keys(v).sort().filter((k) => !vacio(v[k])).map((k) => [k, v[k]])) : v));
@@ -118,7 +118,7 @@ const COLUMNAS_VALIDAS = {
 
 // ocupada(c, abierta): no se le puede poner nada encima. «abierta» = se acepta actualizar la que está a la vista.
 // publicar(c): sube la ficha completa como versión oficial. alAplicar(c, { audio }): la canción cambió desde la nube.
-export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = () => {}, publicar, alAplicar = () => {} }) {
+export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = () => {}, publicar, alAplicar = () => {}, acomodar = () => {} }) {
   const llave = () => `km-proyectos-${nube.correo()}`;
   const leer = () => { try { return JSON.parse(localStorage.getItem(llave()) || '{}'); } catch { return {}; } };
   // id → { hash: lo último que quedó igual en la nube, ref: su resumen, visto: versión del proyecto, cat: versión del catálogo,
@@ -199,11 +199,22 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     }
     return r;
   }
+  // Las canciones que ya estaban en el equipo antes de existir el resumen no tienen con qué compararse: se comparan con el
+  // catálogo de verdad. Nunca se supone que cambiaron. Lo que el programa acomoda solo se acomoda también en la copia.
+  function asegurarRef(c, e, fila) {
+    if (e.ref) return;
+    const copia = { ...JSON.parse(JSON.stringify({ ...c, portada: null, tracks: c.tracks.map(({ blob, ...t }) => t) })), portada: c.portada };
+    aplicarConfig(copia, configDeCatalogo(fila), { exacto: true });
+    for (const k of ['cancion_id', 'artista_id']) if (c[k] !== undefined) copia[k] = c[k];
+    copia.tracks.forEach((t, i) => { t.blob = c.tracks[i].blob; });
+    acomodar(copia);
+    e.ref = resumen(copia);
+    e.cat = fila.actualizado;
+  }
   // Qué partes cambió la persona y todavía no están en el catálogo.
   function diferencias(c, e) {
     const r = resumen(c);
     if (iguales(r, e.aqui)) return [];
-    if (!e.ref) return [NOMBRES.otros];
     return Object.keys(NOMBRES).filter((k) => r[k] !== e.ref[k]).map((k) => NOMBRES[k]);
   }
 
@@ -331,11 +342,12 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
   // Canción ya autorizada: no sube. Se anota para preguntar al salir de ella.
   function anotarDuda(c, fila, deAntes) {
     const e = estado[c.id] ||= { hash: '' };
+    asegurarRef(c, e, fila);
     const cambios = diferencias(c, e);
     if (!cambios.length) { e.hash = huellaDe(c); delete e.duda; return; }   // solo cambió algo del programa
     delete e.publicar;
     e.cat ||= fila.actualizado;
-    e.duda = { ...e.duda, cambios, ...(deAntes && { ya: true }) };   // de la vez anterior: se pregunta al tiro
+    e.duda = { ...e.duda, cambios, ...(deAntes && { despues: true }) };   // de la vez anterior: se pregunta al volver a salir de ella
   }
   // Sube ya lo que esté pendiente de una canción (antes de autorizarla). Si no se puede, falla.
   const subirAhora = (id) => enFila(async () => {
@@ -438,7 +450,8 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
       if (huellaDe(c) === e.hash) e.ref ||= resumen(c);
       else pendientes.set(c.id, { t: 0, c, repaso: true });
     }
-    for (const e of Object.values(estado)) for (const p of [e.duda, e.publicar]) if (p) p.ya = true;
+    // No se preguntan todas en fila al abrir: cada una, cuando se vuelva a salir de ella (o desde su menú ⋮).
+    for (const e of Object.values(estado)) for (const p of [e.duda, e.publicar]) if (p) { p.despues = true; delete p.ya; }
     guardarEstado();
   }
   // Una canción nueva de la cuenta maestra subió y quedó por revisar.
@@ -467,17 +480,22 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
       return null;
     }
     if (e) delete e.publicar;
+    if (e && !e.ref) {
+      const [completa] = await nube.api(`mt_canciones?select=*&id=eq.${id}`);
+      if (!completa) return null;
+      asegurarRef(c, e, completa);
+    }
     const cambios = e ? diferencias(c, pedida ? { ...e, aqui: null } : e) : [];
     if (!pedida && !cambios.length) { if (e) { delete e.duda; if (iguales(resumen(c), e.ref)) e.hash = huellaDe(c); guardarEstado(); } return null; }
     return { ...q, tipo: 'actualizar', cambios, cambiado: !!e?.cat && e.cat !== fila.actualizado };
   }
-  // La pregunta que toca hacer, de a una: la de una canción de la que ya se salió (o que quedó de la vez anterior).
+  // La pregunta que toca hacer, de a una: la de una canción de la que ya se salió.
   async function siguientePregunta(actualId) {
     if (!listo() || (await rol()) !== 'admin') return null;
     enPantalla(actualId);
     for (const [id, e] of Object.entries(estado)) {
       const p = e.duda || e.publicar;
-      if (!p || !(p.ya || (!p.despues && id !== actualId))) continue;
+      if (!p || p.despues || id === actualId) continue;
       const q = await consulta(id);
       if (q) return q;
     }
@@ -499,7 +517,7 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     const e = estado[id] ||= { hash: '' };
     if (respuesta === 'nada' || respuesta === 'todavia') {
       const p = q.tipo === 'publicar' ? e.publicar : e.duda;
-      if (p) { p.despues = true; delete p.ya; guardarEstado(); }
+      if (p) { p.despues = true; guardarEstado(); }
       return 'ok';
     }
     if (respuesta === 'publicar') {
