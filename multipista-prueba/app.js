@@ -2039,6 +2039,7 @@ const cerrarRepertorio = () => conVelo(cerrarRepertorioSinVelo);
 const claveFilas = (filas) => filas.map((f) => `${f.cancion_id}:${f.tono_override || ''}`).join();
 let listaPuesta = false;   // hasta que se carga la lista, no se anota su orden
 let abriendoRep = false;
+let abriendoPuesto = null;    // { org, id }: el que se está abriendo, para avisarlo sin esperar los audios
 
 // Una canción del repertorio de la que todavía no hay multitrack: con su ficha de Keynonia y sin audios.
 async function sinAudios(m, orden) {
@@ -2064,6 +2065,7 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
   if (borrador()) return $('#dSalir').showModal();
   if (abriendoRep) return;
   abriendoRep = true;
+  if (!callado) abriendoPuesto = { org, id: r.id };
   const listaDeAntes = canciones;
   try {
     const [filas, catalogo, transiciones] = await Promise.all([nube.cancionesDeRep(r.id), nube.catalogo(), opcionesRep.leer(r.id).catch(() => null)]);
@@ -2162,6 +2164,7 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
     if (canciones !== listaDeAntes) { canciones = listaDeAntes; actual = null; if (canciones[0]) await elegir(canciones[0]); else pintarTodo(); }
   } finally {
     abriendoRep = false;
+    abriendoPuesto = null;
   }
 }
 
@@ -3191,8 +3194,12 @@ cada(() => {
 // Por ahora SOLO en la versión de Pruebas: en la real y en el programa instalado no hace nada (Matías, 29-12-2026).
 const mirarPuesto = esPrueba && !CONTROL ? crearPuesto({ api: nube.api, difundir: nube.difundir, manda: difusion.manda }) : null;
 if (mirarPuesto) cada(() => {
-  if (!listaPuesta || !repLeido || abriendoRep || !nube.correo()) return;
-  const r = repertorio_?.id && repertorio_.org ? repertorio_ : null, c = canciones.includes(motor.cancion) ? motor.cancion : null;
+  if (!listaPuesta || !repLeido || !nube.correo()) return;
+  if (abriendoPuesto) return void mirarPuesto({ org: abriendoPuesto.org, rep: abriendoPuesto.id });
+  if (abriendoRep) return;
+  // Con la música detenida vale la que se acaba de tocar, aunque sus audios todavía se estén cargando.
+  const abierta = motor.sonando ? motor.cancion : actual;
+  const r = repertorio_?.id && repertorio_.org ? repertorio_ : null, c = canciones.includes(abierta) ? abierta : null;
   if (r && !c && canciones.length) return;   // la canción todavía se está abriendo
   // Al ordenar, Keynonia se entera de inmediato (sin esto, en la próxima vuelta de 2 segundos).
   if (r?.deKeynonia && r.ids && r.ids.length === canciones.length && canciones.every((x) => r.ids.includes(x.id)) && canciones.some((x, i) => x.id !== r.ids[i])) subirRepertorio();
