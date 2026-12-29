@@ -13,19 +13,22 @@
   const INDICACION = /^\((intro|interludio|instrumental|solo|outro|final)( (de )?(guitarra|piano|teclado|bajo|bater[ií]a|sintetizador|instrumental))*\)$/i;
   const lineasDe = s => String(s?.contenido ?? '').split(/\r?\n/).map(linea).filter(Boolean);
   const tope = n => [1, 2, 3, 4].includes(n) ? n : 1;
+  // El número que se ve: siempre seguido (1, 2, 3…) dentro de cada sección, tenga las líneas que tenga cada slide. Si se borra uno, el que sigue toma su lugar.
+  // «slide» y «hasta» son otra cosa: qué líneas de la sección abarca. Se usan por dentro, para encontrar marcas y al agrupar.
+  const contar = ds => { let n = 0; return ds.map(d => ({ ...d, n: n = d.slide === 1 ? 1 : n + 1 })); };
   // Identidad de cada línea: «sección#número» según nació en la canción. Viaja con ella al dividir, unir, mover o corregir, y se guarda con la edición:
   // así una marca de Multipista no se cambia de slide. Al que no trae (nuevo, copiado o de una edición antigua) se le pone una libre, siempre la misma.
   function conIds(ds) {
     const usados = new Set(), l = ds.map(d => { const ids = (Array.isArray(d.ids) ? d.ids : []).filter(x => typeof x === 'string' && x && !usados.has(x) && usados.add(x)); return { ...d, ids }; });
-    for (const d of l) if (!d.ids.length) { let x = (d.seccion?.id ?? '') + '#' + (d.slide || 1); while (usados.has(x)) x += "'"; usados.add(x); d.ids = [x]; } return l;
+    for (const d of l) if (!d.ids.length) { let x = (d.seccion?.id ?? '') + '#' + (d.slide || 1); while (usados.has(x)) x += "'"; usados.add(x); d.ids = [x]; } return contar(l);
   }
   // grupo: { n: para toda la canción, secciones: { id: n } }
   function diapositivas(secciones, grupo) {
-    return (Array.isArray(secciones) ? secciones : []).flatMap(s => {
+    return contar((Array.isArray(secciones) ? secciones : []).flatMap(s => {
       const seccion = { id: String(s.id ?? ''), nombre: String(s.nombre ?? '').trim() || 'Sección', nota: Number.isInteger(s.midiNote) ? s.midiNote : null }, ls = lineasDe(s), n = tope(grupo?.secciones?.[seccion.id] ?? grupo?.n);
       if (!ls.length) return [{ etiqueta: seccion.nombre, lineas: [], seccion, slide: 1, hasta: 1, ids: [seccion.id + '#1'] }]; // Intro, Interludio…: un slide vacío, el 1. Se proyecta solo el fondo
       const r = []; for (let i = 0; i < ls.length; i += n) r.push({ etiqueta: i ? null : seccion.nombre, lineas: ls.slice(i, i + n), seccion, slide: i + 1, hasta: Math.min(i + n, ls.length), ids: ls.slice(i, i + n).map((_, k) => seccion.id + '#' + (i + k + 1)) }); return r;
-    });
+    }));
   }
   // Agrupar de nuevo lo que ya está armado, sin volver a pedir la letra.
   function reagrupar(ds, grupo) {
@@ -37,7 +40,7 @@
     }));
   }
   // Única numeración: la usan la vista previa, el editor y lo que se guarda. Un slide con nombre empieza sección y parte de 1;
-  // uno sin nombre sigue en la sección de arriba. Con líneas juntas, el número es el de su primera línea. Un slide vacío también cuenta uno.
+  // uno sin nombre sigue en la sección de arriba. Un slide vacío también cuenta uno.
   // Cada slide queda también en su sección de Keynonia, porque por ahí lo sigue Multipista.
   function acomodar(ds, secciones = []) {
     const igual = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase(), nueva = n => ({ id: 'x:' + n, nombre: n || 'Sección', nota: null }); let ult = null, antes = null, cuenta = 0;
@@ -48,7 +51,7 @@
       if (e) cuenta = 0; ult = s; antes = mia?.id ?? s.id; const n = d.lineas.filter(l => l.trim()).length || 1, r = { ...d, seccion: s, slide: cuenta + 1, hasta: cuenta + n }; cuenta += n; return r;
     }));
   }
-  const numero = (d, i) => d.seccion ? d.slide || 1 : i + 1;
+  const numero = (d, i) => d.seccion ? d.n || 1 : i + 1;
   // Dónde queda una marca: el grupo que contiene esa línea.
   const buscar = (ds, seccion, slide) => ds.findIndex(d => d.seccion?.id === seccion && Math.max(1, slide) <= Math.max(1, d.hasta));
   // Los slides de una canción, como quedan de verdad. Función única para el proyectero y Multipista.
