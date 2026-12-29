@@ -3465,6 +3465,7 @@ const pedirAudios = (c) => {
   $('#filaTono').hidden = !!c?.tonalidad;
   $('#nuevaNube').hidden = !!c;
   $('#nuevaVivo').hidden = !!c;
+  $('#nuevaMias').hidden = !!c;
   $('#dNueva').showModal();
 };
 $('#nueva').onclick = () => pedirAudios(null);
@@ -3798,6 +3799,48 @@ $('#nuevaNube').onclick = () => {
   pestanaLibreria = 'catalogo';
   irA('libreria');
 };
+// ➕ Desde «Mis canciones»: la que se toca queda al final del Set List y, si hay un repertorio abierto, también en él.
+let agregando = false;        // se llegó con el «+»: tocar una que falta la descarga y la pone, sin un segundo toque
+$('#nuevaMias').onclick = async () => {
+  $('#dNueva').close();
+  if (!(await puedeArmarRep())) return;
+  abrirPanel('nube');
+  pestanaLibreria = 'mias';
+  irA('libreria', true);
+};
+// Con un repertorio abierto, agregar canciones es cosa del administrador (los delegados lo tocan, no lo arman).
+const armadores = new Map();   // organización → ¿la administro?, lo último que se supo
+async function puedeArmarRep() {
+  const r = repertorio_;
+  if (!r?.id) return true;
+  try { armadores.set(r.org, (await nube.rol()) === 'admin' || await nube.esAdminDe(r.org)); } catch { /* sin internet: vale lo último */ }
+  if (armadores.get(r.org)) return true;
+  aviso(armadores.has(r.org) ? 'Solo el administrador puede agregar canciones al repertorio' : 'Sin internet: no se pudo comprobar si puedes agregar canciones', 6000);
+  return false;
+}
+// Mientras la canción se preparaba se abrió, cerró o cambió el repertorio: ya no se pone, para que no caiga en otro.
+const otroRep = (id) => abriendoRep || repertorio_?.id !== id;
+// La canción entra al repertorio abierto con su copia de la iglesia (m), en su tono original y sin transiciones de otro.
+function entrarAlRep(c, m) {
+  const r = repertorio_;
+  if (!r?.id || canciones.includes(c)) return;
+  delete c.tonoPedido;
+  c.tono = 0;
+  (r.tonos0 ||= {})[c.id] = 0;
+  if (m && equipoDe === r.org) (r.mapa ||= {})[c.id] = m.id;
+  else if (r.mapa) delete r.mapa[c.id];
+  opcionesRep?.soltarUna(c);
+}
+// Ya está puesta en el Set List: sube al repertorio de Keynonia, de donde la toman Cantacorde y el proyectero.
+async function subirAlRep(c) {
+  const r = repertorio_;
+  if (!r?.id) return;
+  await guardarRep();
+  if (!c.cancion_id && !r.mapa?.[c.id]) return aviso(`«${c.titulo}» no está en Keynonia: queda solo en este Set List`, 7000);
+  if (!navigator.onLine) return aviso(`«${c.titulo}» agregada aquí. Llega a Keynonia cuando vuelva internet`, 7000);
+  await subirRepertorio();
+  if (repertorio_ === r && r.firma === JSON.stringify(paraKeynonia())) aviso(`«${c.titulo}» agregada a «${r.titulo}»`, 5000);
+}
 const ICONO_BAJAR = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M6 20h12"/></svg>';
 const ICONO_LISTA = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 let enCatalogo = [];
@@ -3836,7 +3879,7 @@ async function pintarCatalogo() {
   for (const b of $('#pestanas').children) b.classList.toggle('activo', b.dataset.pestana === pestana);
   $('#pestanas').hidden = !sesion || seccion !== 'libreria';
   $('#barraBuscar').hidden = !sesion || seccion === 'cuenta';
-  $('#buscarNube').placeholder = seccion === 'envivo' ? 'Buscar repertorio' : 'Buscar canción o artista';
+  $('#buscarNube').placeholder = seccion === 'envivo' ? 'Buscar repertorio' : agregando && repertorio_?.id ? `Agregar a «${repertorio_.titulo}»` : 'Buscar canción o artista';
   $('#catalogo').classList.remove('kx', 'cuenta');
   if (!sesion) {
     return mensajeNube('Entra con tu cuenta de Keynonia', el('button', { className: 'tecla', textContent: 'Entrar con Google', onclick: () => nube.entrar() }));
@@ -3856,7 +3899,8 @@ async function pintarCatalogo() {
       const orgs = await nube.organizaciones();
       if (turno !== pedido) return;
       if (!orgs.length) return mensajeNube('Tu cuenta no tiene una organización en Keynonia', botonPlan());
-      const elegida = orgs.find((o) => o.id === leerOrg()) || orgs[0];
+      // Al agregar, las canciones son las de la iglesia del repertorio abierto.
+      const elegida = (agregando && orgs.find((o) => o.id === repertorio_?.org)) || orgs.find((o) => o.id === leerOrg()) || orgs[0];
       equipoDe = elegida.id;
       delegacion.cargarDelegado(elegida.id);
       lista = await (pestana === 'mias' ? nube.misCanciones(elegida.id) : nube.repertorios(elegida.id));
@@ -3918,7 +3962,8 @@ async function traerRecibidas() {
 const leerOrg = () => { try { return localStorage.getItem('km-org'); } catch { return null; } };
 const seccionDe = (p) => (p === 'repertorios' ? 'envivo' : p === 'cuenta' ? 'cuenta' : 'libreria');
 let pestanaLibreria = 'catalogo';
-function irA(seccion) {
+function irA(seccion, paraAgregar = false) {
+  agregando = paraAgregar;
   pestana = seccion === 'envivo' ? 'repertorios' : seccion === 'cuenta' ? 'cuenta' : pestanaLibreria;
   repertorio = null;
   $('#buscarNube').value = '';
@@ -3963,7 +4008,7 @@ async function pintarCuenta(turno) {
     if (turno === pedido) pintar(el('p', { textContent: navigator.onLine ? e.message : 'Sin internet' }));
   }
 }
-for (const b of $('#pestanas').querySelectorAll('[data-pestana]')) b.onclick = () => { pestana = pestanaLibreria = b.dataset.pestana; repertorio = null; pintarCatalogo(); };
+for (const b of $('#pestanas').querySelectorAll('[data-pestana]')) b.onclick = () => { pestana = pestanaLibreria = b.dataset.pestana; repertorio = null; if (pestana !== 'mias') agregando = false; pintarCatalogo(); };
 $('#irSetlist').onclick = () => { abrirPanel(null); verVista('setlist'); };
 
 // El audio de una canción de la organización: el del catálogo que sea la misma canción de Keynonia.
@@ -4072,24 +4117,43 @@ const tarjetaDeMia = (m, tono) => {
   });
 };
 // Tocar una canción de «Mis canciones» la abre, tenga o no audios: sin audios sirve para subirlos, marcar secciones, etc.
-function abrirMia(m) {
-  const audio = audioDe(m);
+async function abrirMia(m) {
+  const audio = audioDe(m), poner = agregando, repDe = repertorio_?.id;
+  if (audio && !estaBajada(audio.id) && !poner) return descargar(audio);
+  if (!(await puedeArmarRep())) return;
+  // Ya está en el repertorio: se abre esa, no se repite.
+  const puesta = repDe && canciones.find((y) => (equipoDe === repertorio_.org && lugarEnRep(y) === m.id) || (!!m.origen_cancion_id && y.cancion_id === m.origen_cancion_id));
+  if (puesta) {
+    abrirPanel(null);
+    aviso(`«${m.titulo}» ya está en el repertorio`, 5000);
+    return elegir(puesta);
+  }
   if (!audio) return abrirSinAudios(m);
-  return estaBajada(audio.id) ? ponerEnSetList(audio.id) : descargar(audio);
+  if (!estaBajada(audio.id)) {
+    await descargar(audio, true);
+    // Mientras bajaba se salió de aquí o se cambió de repertorio: queda descargada y no se pone sola.
+    if (!estaBajada(audio.id) || !agregando || repertorio_?.id !== repDe || !$('#nube').classList.contains('activo')) return;
+  }
+  return ponerEnSetList(audio.id, m);
 }
+async function abrirSuelta(y) { if (await puedeArmarRep()) return ponerEnSetList(y.id); }
 async function abrirSinAudios(m) {
   if (abriendoDeLibreria) return;
   abriendoDeLibreria = true;
+  const repDe = repertorio_?.id;
   abrirPanel(null);
   try {
     const formas = [(y) => !!m.origen_cancion_id && y.cancion_id === m.origen_cancion_id, mismaQue(m.titulo, artistaDe(m))];
     let c = canciones.find((y) => formas.some((f) => f(y))) || (await datos.todas()).find((y) => formas.some((f) => f(y)));
     if (!c) c = await sinAudios(m, Date.now());
+    if (otroRep(repDe)) return;
     if (!canciones.includes(c)) {
       Object.assign(c, { aMano: true, orden: Date.now() });   // aMano: no se limpia solo al cerrar un repertorio
       delete c.fueraSetList;
+      entrarAlRep(c, m);
       await datos.guardar(c);
       canciones.push(c);
+      await subirAlRep(c);
     }
     await elegir(c);
   } catch (e) {
@@ -4163,7 +4227,7 @@ function pintarLista() {
     const sueltas = !conAcceso ? [] : [...bajadas.values()].filter((y) => !yaPuestas.has(y.id) && calza(y.titulo || '', y.artista || ''));
     const tarjetas = [...lista.map((m) => conMenuMia(m)), ...sueltas.map((y) => tarjetaNube({
       titulo: y.titulo, artista: y.artista || '', audio: { id: y.id }, portada: y.portada && urlPortada(y.portada),
-      detalle: [y.tonalidad, y.bpm && `${textoBpm(y.bpm)} bpm`].filter(Boolean).join(' · '), onclick: () => ponerEnSetList(y.id),
+      detalle: [y.tonalidad, y.bpm && `${textoBpm(y.bpm)} bpm`].filter(Boolean).join(' · '), onclick: () => abrirSuelta(y),
     }))];
     return tarjetas.length ? poner(tarjetas) : vacio('Todavía no hay canciones. Descárgalas desde el Catálogo');
   }
@@ -4239,18 +4303,21 @@ async function descargar(x, paraAbrir = false) {
 }
 // Desde «Mis canciones»: se pone al final del Set List y se abre.
 let abriendoDeLibreria = false;
-async function ponerEnSetList(id) {
+async function ponerEnSetList(id, m) {
   if (abriendoDeLibreria) return;   // un solo toque abre la canción: los demás, mientras carga, no hacen nada
   abriendoDeLibreria = true;
   // Al tiro se vuelve al Set List y se ve cómo carga; la librería no queda abierta esperando.
   abrirPanel(null);
-  try { await abrirDeLibreria(id); } finally { abriendoDeLibreria = false; }
+  try { await abrirDeLibreria(id, m); } finally { abriendoDeLibreria = false; }
 }
-async function abrirDeLibreria(id) {
+async function abrirDeLibreria(id, m) {
+  const repDe = repertorio_?.id;
   let c = canciones.find((y) => y.id === id);
   if (!c) {
     c = (await datos.todas()).find((y) => y.id === id && y.tracks.length);
     if (!c) return aviso('Esa canción ya no está descargada', 5000);
+    if (otroRep(repDe)) return;
+    entrarAlRep(c, m);
     progreso(0, 1, `«${c.titulo}»: descargando en este equipo`);
     try {
       await motor.conTono(c, c.tono);
@@ -4260,9 +4327,12 @@ async function abrirDeLibreria(id) {
       return aviso(sinEspacioDe(e) ? `No hay espacio en este equipo para descargar «${c.titulo}»: no se puede usar` : 'No se pudo preparar esa canción', 7000);
     }
     progreso(null);
+    if (otroRep(repDe)) return aviso(`«${c.titulo}» quedó en Mis canciones: cambió el repertorio mientras se preparaba`, 6000);
     Object.assign(c, { aMano: true, orden: Date.now() });
     await datos.guardar(c);
     canciones.push(c);
+    await subirAlRep(c);
+    if (repertorio_?.id) await conTope(proyectos.traer({ lista: [c], abierta: true }));   // llega con la mezcla que preparó el equipo
   }
   await elegir(c);
 }

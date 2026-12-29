@@ -1513,3 +1513,5 @@ body.movil .bucleMidi { right: 4px; width: 28px; height: 28px; }
 #bAjustes[data-midi=cortado]::after { background: var(--rojo); box-shadow: 0 0 0 3px #e74c3c55; }
 #maReconectar { color: var(--rojo); font-weight: 700; }
 #maReconectar[hidden] { display: none; }
+/* Cinco formas de agregar una canción: en pantallas anchas, en una sola fila. */
+@media (min-width: 700px) { #dNueva { width: min(740px, 94vw); } #dNueva .opciones { grid-template-columns: repeat(5, 1fr); gap: 12px; } #dNueva .opcion { font-size: 16px; } }
