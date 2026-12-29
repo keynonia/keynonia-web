@@ -5854,7 +5854,7 @@ compasCues = crearCompases({
   alRitmo: (m, ancla) => abrirRitmoCompas(m, ancla),
 });
 slides = crearSlides({
-  $, el, api: nube.api, completa: keynonia.completa, datos, motor, cancion: () => actual, aqui, mirando, reloj, aviso, sigla, tituloVisible,
+  $, el, api: nube.api, completa: keynonia.completa, enVivo: nube.enVivo, datos, motor, cancion: () => actual, aqui, mirando, reloj, aviso, sigla, tituloVisible,
   lugar: (c) => (repertorio_?.id && canciones.includes(c) ? { org: repertorio_.org, rep: repertorio_.id, copia: lugarEnRep(c) } : { org: leerOrg() }),
   guardar: async (c) => { await datos.guardar(c); pintarHistorial(); },
   alAbrir: () => { if (editor) salirDeEditar(); abrirPanel(null); document.body.classList.remove('vistaFaders'); },

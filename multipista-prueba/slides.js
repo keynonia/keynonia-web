@@ -1,14 +1,17 @@
 // Vista «Proyectero»: la línea de tiempo arriba y, abajo, los slides de la canción tal como están en el proyectero.
 // Con «Editar» se marca, mientras suena, dónde empieza cada slide; al tocar, el proyectero los recibe un tiempo antes.
-import { componer, hallarMarca, numero, marcaDe, ordenar, poner, vigente, adelante, traer } from './slides-datos.js';
+import { componer, hallarMarca, numero, marcaDe, conIdentidad, ordenar, poner, vigente, adelante, traer, ediciones } from './slides-datos.js';
 import { colorDe } from './colores.js';
+import { crearOido } from './letra-red.js';
+const CADA = 5000, COMPLETA = 60000;       // cada cuánto se vuelve a leer lo editado, y la letra entera
 
-export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar, aqui, mirando, reloj, guardar, aviso, sigla, tituloVisible, alAbrir, alCambiar }) {
+export function crearSlides({ $, el, api, completa, enVivo, datos, motor, cancion, lugar, aqui, mirando, reloj, guardar, aviso, sigla, tituloVisible, alAbrir, alCambiar }) {
   let abierta = false;
   let ds = [], de = null, estado = '';       // slides a la vista, de qué canción son y qué decir si no hay
   let edicion = null;                        // { c, marcas, sig, antes, pila }
   let ultimaPos = 0;
   let pedido = 0, visto = '', preguntando = false;
+  let base = null, ocupado = false, otraVez = '', leida = 0;   // lo último leído de la base, para volver a leer solo lo que cambia
 
   const lista = () => (edicion ? edicion.marcas : ordenar(cancion()?.slides || []));
   const nombreDe = (i) => { for (let k = i; k >= 0; k--) if (ds[k].etiqueta) return ds[k].etiqueta; return ds[i]?.seccion?.nombre || ''; };
@@ -16,22 +19,73 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
 
   async function cargar() {
     const c = cancion(), n = ++pedido;
+    ocupado = false; otraVez = '';
     if (!c) { ds = []; de = null; estado = 'Elige una canción en el Set List'; return pintar(); }
-    if (de !== c.id) { ds = []; de = c.id; estado = 'Cargando la letra…'; pintar(); }
+    if (de !== c.id) { ds = []; base = null; de = c.id; estado = 'Cargando la letra…'; pintar(); }
     const l = lugar(c);
     if (!c.cancion_id && !l.copia) { estado = 'Esta canción no está enlazada con Keynonia: no tiene letra'; return pintar(); }
+    oido?.oir(l.org ? `mt-puesto-${l.org}` : null);
     let x = null, sinRed = false;
+    ocupado = true;
     try {
       x = await traer({ api, completa }, { ...l, cancionId: c.cancion_id });
       if (x) datos.guardarAjuste(claveDe(c, l), x).catch(() => {});
     } catch { sinRed = true; x = await datos.leerAjuste(claveDe(c, l)).catch(() => null); }
-    if (n !== pedido || cancion() !== c) return;
-    // Mientras se marca no se cambian los slides debajo de la mano.
-    if (edicion && ds.length) return;
-    ds = x ? componer(x).diapositivas : [];
-    estado = ds.length ? '' : sinRed ? 'Sin internet y sin letra guardada de esta canción' : 'Esta canción no tiene letra en Keynonia';
+    if (n !== pedido) return;
+    ocupado = false;
+    if (cancion() !== c) return;
+    base = x && { ...x, c, org: l.org, rep: l.rep };
+    leida = sinRed ? 0 : Date.now();
+    cambiar(x ? componer(x).diapositivas : [], sinRed ? 'Sin internet y sin letra guardada de esta canción' : 'Esta canción no tiene letra en Keynonia');
+    if (otraVez) releer(otraVez);
+  }
+
+  // Pone los slides nuevos. Si se está marcando, el próximo por marcar sigue siendo el mismo aunque haya cambiado de lugar.
+  function cambiar(nuevos, siNoHay) {
+    const sigue = edicion && edicion.sig >= 0 && ds[edicion.sig] ? marcaDe(ds[edicion.sig], 0) : null;
+    ds = nuevos;
+    estado = ds.length ? '' : siNoHay;
+    if (edicion) {
+      edicion.sig = sigue ? hallarMarca(ds, sigue) : -1;
+      edicion.pila = edicion.pila.map((p) => ({ ...p, sig: null }));     // los números de antes ya no valen
+      if (edicion.sig < 0) alMover();
+    }
     pintar();
   }
+
+  // Con la vista abierta: se vuelve a leer y se pinta solo si algo cambió. Sin internet se deja lo que hay.
+  async function releer(que = 'ediciones') {
+    if (!abierta) return;
+    if (ocupado) { otraVez = que === 'todo' || otraVez === 'todo' ? 'todo' : que; return; }
+    const c = cancion(), l = c && lugar(c);
+    if (!c || !l.org || de !== c.id || (!c.cancion_id && !l.copia)) return;
+    const n = ++pedido;
+    ocupado = true; otraVez = '';
+    try {
+      const entera = que === 'todo' || !base?.clave || base.c !== c || base.org !== l.org || base.rep !== l.rep || Date.now() - leida > COMPLETA;
+      const x = entera ? await traer({ api, completa }, { ...l, cancionId: c.cancion_id }) : { ...base, ...await ediciones({ api }, base) };
+      if (n !== pedido || cancion() !== c) return;
+      if (entera) leida = Date.now();
+      if (x) {
+        const nuevos = componer(x).diapositivas;
+        const { clave, secciones, propias, siempre, repertorio } = x, guardada = { clave, secciones, propias, siempre, repertorio };
+        base = { ...guardada, c, org: l.org, rep: l.rep };
+        if (JSON.stringify(nuevos) !== JSON.stringify(ds)) {
+          cambiar(nuevos, 'Esta canción no tiene letra en Keynonia');
+          datos.guardarAjuste(claveDe(c, l), guardada).catch(() => {});
+        }
+      }
+    } catch { /* se intenta en la próxima vuelta */ }
+    finally { if (n === pedido) { ocupado = false; if (otraVez) releer(otraVez); } }
+  }
+  const oido = enVivo && crearOido({
+    ...enVivo(),
+    alUnirse: () => releer('todo'),      // por si algo cambió mientras no había conexión
+    alAviso: ({ cancion_id, repertorio_id }) => { if (!base?.clave || (cancion_id === base.clave && (!repertorio_id || repertorio_id === base.rep))) releer(); },
+  });
+  setInterval(() => { if (abierta && !document.hidden && navigator.onLine) releer(); }, CADA);
+  addEventListener('online', () => releer('todo'));
+  addEventListener('focus', () => releer('todo'));
 
   function pintar() {
     if (!abierta) return;
@@ -120,7 +174,10 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
   const guardarPaso = () => edicion.pila.push({ marcas: edicion.marcas, sig: edicion.sig });
   function deshacer() {
     const p = edicion?.pila.pop();
-    if (p) { Object.assign(edicion, p); pintar(); }
+    if (!p) return;
+    Object.assign(edicion, p);
+    if (p.sig === null) { edicion.sig = -1; alMover(); }     // la letra cambió desde entonces: sigue el que toca en la línea
+    pintar();
   }
   // Al mover la canción a mano, sigue el slide que viene después del último marcado hasta ahí.
   function alMover() {
@@ -150,7 +207,7 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
     if (edicion) return terminar();
     if (!c || !ds.length) return aviso(estado || 'Esta canción no tiene slides');
     if (mirando()) return aviso('Está sonando otra canción: detenla para marcar esta');
-    const marcas = ordenar(c.slides || []);
+    const marcas = conIdentidad(ds, ordenar(c.slides || []));      // queda guardada cuando se guarde un cambio
     edicion = { c, marcas, sig: 0, antes: JSON.stringify(marcas), pila: [] };
     alMover();
     pintar();
@@ -195,7 +252,8 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
     if (!abierta) return;
     if (edicion && !(await terminar({ obligado }))) return;
     abierta = false;
-    pedido++;
+    pedido++; ocupado = false; otraVez = '';
+    oido?.oir(null);
     $('#slMenu').hidden = true;
     document.body.classList.remove('slides', 'marcandoSlides');
     $('#proyectero').hidden = $('#slCabeza').hidden = true;

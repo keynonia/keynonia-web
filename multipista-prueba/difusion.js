@@ -90,9 +90,9 @@ export function avisarCancion(rep, { posicion, total, cancionId, titulo }) {
 }
 
 // El slide del proyectero que toca ahora. Usa el mismo contador que «cancion»: así allá se descarta lo que llegue atrasado.
-export function avisarSlide(rep, { cancionId, miId, titulo, seccion, slide, texto }) {
+export function avisarSlide(rep, { cancionId, miId, titulo, seccion, slide, texto, id }) {
   if (!rep?.id || !rep.org || !nube.correo()) return;
-  const carga = { cancion_id: cancionId || null, mi_id: miId || null, titulo: titulo || '', seccion, slide, texto, rev: ++revision, de: 'multipista' };
+  const carga = { cancion_id: cancionId || null, mi_id: miId || null, titulo: titulo || '', seccion, slide, texto, ...(id && { id }), rev: ++revision, de: 'multipista' };
   (async () => {
     try {
       await alDia(rep.org);

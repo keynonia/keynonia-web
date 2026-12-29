@@ -4,11 +4,22 @@ import * as archivo from './partes.js';
 import { rejilla } from './tempo.js';
 export const { componer, hallarMarca, numero } = globalThis.Partes ?? archivo.default.Partes;
 
-// Marca guardada en la canción (c.slides): { t, seccion, slide, texto }. El texto sirve para reconocer el slide si la letra cambia de lugar.
+// Marca guardada en la canción (c.slides): { t, seccion, slide, texto, id }. El «id» es la identidad del slide: la marca lo sigue aunque se divida, se mueva o cambie su texto.
 export const textoDe = (d) => (d.lineas || []).map((l) => String(l).trim()).find(Boolean) || '';
-export const marcaDe = (d, t) => ({ t, seccion: d.seccion?.id ?? '', slide: Math.max(1, d.slide | 0), texto: textoDe(d) });
+export const marcaDe = (d, t) => ({ t, seccion: d.seccion?.id ?? '', slide: Math.max(1, d.slide | 0), texto: textoDe(d), ...(d.ids?.[0] && { id: d.ids[0] }) });
 export const ordenar = (l) => [...l].sort((a, b) => a.t - b.t);
-const mismo = (a, b) => a.seccion === b.seccion && a.slide === b.slide && a.texto === b.texto;
+const mismo = (a, b) => (a.id && b.id ? a.id === b.id : a.seccion === b.seccion && a.slide === b.slide && a.texto === b.texto);
+
+// A las marcas de antes, sin identidad, se les pone la de su slide, solo si el texto calza.
+export function conIdentidad(ds, marcas) {
+  const plano = (x) => String(x ?? '').trim().toLowerCase();
+  return marcas.map((m) => {
+    if (m.id) return m;
+    const d = ds[hallarMarca(ds, m)], lineas = (d?.lineas || []).map(plano).filter(Boolean);
+    const id = d && d.ids?.[plano(m.texto) ? lineas.indexOf(plano(m.texto)) : lineas.length ? -1 : 0];
+    return id ? { ...m, id } : m;
+  });
+}
 
 // Pone una marca. Si ese mismo slide ya estaba marcado justo al lado (sin otro entre medio), se corrige; si está en otra pasada, se agrega.
 export function poner(lista, nueva) {
@@ -53,7 +64,11 @@ export async function traer({ api, completa }, { org, rep, copia, cancionId }) {
   if (!mia && !cancionId) return null;
   const secciones = mia ? mia.datos?.secciones || [] : (await completa(cancionId)).datos?.secciones || [];
   const clave = mia ? mia.origen_cancion_id ?? mia.id : cancionId;
+  return { clave, secciones, propias, ...await ediciones({ api }, { org, rep, clave }) };
+}
+// Solo lo editado en el proyectero: es liviano, así que se puede volver a leer seguido.
+export async function ediciones({ api }, { org, rep, clave }) {
   const ed = await api(`proyectero_ediciones?select=repertorio_id,datos&organizacion_id=eq.${org}&cancion_id=eq.${clave}`);
   const de = (r) => ed.find((x) => (x.repertorio_id ?? null) === r)?.datos ?? null;
-  return { secciones, propias, siempre: de(null), repertorio: rep ? de(rep) : null };
+  return { siempre: de(null), repertorio: rep ? de(rep) : null };
 }
