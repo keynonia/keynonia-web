@@ -11,15 +11,15 @@ const esVolumen = (clave) => /^rango:(Volumen |master$|faderPad$)/.test(clave);
 const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 // Lo que no se mapea: los cuadros de diálogo, la propia ventana del mapa y los menús. El botón ≡ queda libre
 // porque desde ahí se enciende y se apaga este modo.
-const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, .cerrar, .archivo, .asa, .asaPista';
+const FUERA = 'dialog, #mapaPop, #mpLado, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, #bProyectero, #proyectero, #slVolver, #slCabeza, #slMarcas, #slMenu, .cerrar, .archivo, .asa, .asaPista';
 // Lo único que se puede usar mientras se asigna: el menú, la ventana y los botones que abren paneles («Pistas», «Proyectar») o cambian entre grupos y pistas.
-const LIBRE = 'dialog, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, .cerrar';
+const LIBRE = 'dialog, #mcBanner, #mcCapa, #menuVista, #bControlador, #bAjustes, #menuAjustes, [data-panel], #bGrupos, #bProyectero, #slVolver, .cerrar';
 
 export function crearControlador({ aviso, alCambiarEquipos = () => {} }) {
   let mapa = {};                       // «estado:dato» del controlador → clave del control en pantalla
   try { mapa = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { /* mapa vacío */ }
   // El botón ≡ y su menú, «Pistas» y «Proyectar» se podían asignar antes: esas asignaciones se sueltan.
-  for (const k of Object.keys(mapa)) if (/^boton:(bAjustes|ma[A-Z]\w*|Pistas|Proyectar|bGrupos)$/.test(mapa[k])) delete mapa[k];
+  for (const k of Object.keys(mapa)) if (/^boton:(bAjustes|ma[A-Z]\w*|Pistas|Proyectar|Proyectero|bGrupos|bProyectero)$/.test(mapa[k])) delete mapa[k];
   let topes = {};                      // fader → hasta dónde llega con el controlador arriba (en la escala del fader)
   try { topes = JSON.parse(localStorage.getItem(CLAVE_TOPES)) || {}; } catch { /* sin topes */ }
   let equipos = [];                    // de qué controladores (entradas MIDI) viene lo asignado, para avisar si se cortan

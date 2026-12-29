@@ -13,6 +13,7 @@
 <script>setTimeout(function () { var c = document.getElementById('cargando'); if (c) c.remove(); }, 20000);</script>
 <header>
   <div class="grupo">
+    <button id="slVolver" class="tecla" title="Volver al Set List">‹ Set List</button>
     <button id="bVista" class="tecla" title="Cambiar de vista" aria-label="Cambiar de vista" aria-haspopup="true"><span data-icono="vistas"></span>▾</button>
     <div id="tempoCaja">
       <button id="bTempo" class="tecla" title="BPM, compás y metrónomo"><b></b><small></small></button>
@@ -114,8 +115,22 @@
     <button id="mapaMas" aria-label="Agregar marca MIDI aquí" title="Agregar una marca MIDI en la línea">+</button>
     <button id="asaFin" hidden aria-label="Final de la canción" title="Arrastra para dejar la canción más corta o más larga"><span>Final</span></button>
   </div>
+  <div id="slMarcas"></div>
+  <div id="slCabeza" hidden>
+    <div id="slFicha"><span id="slCirculo"></span><b id="slNombre"></b></div>
+    <button id="slMarcar"></button>
+  </div>
   <div class="carga" role="status" hidden><span></span><progress max="1" value="0"></progress></div>
 </section>
+<section id="proyectero" hidden>
+  <div id="slBarra">
+    <b id="slTitulo"></b><span id="slAviso"></span>
+    <button id="slDeshacer" class="tecla" title="Deshacer (Ctrl+Z)" hidden>↶ Deshacer</button>
+    <button id="slBorrar" class="tecla" hidden>Borrar marcas</button>
+  </div>
+  <div id="slLista"></div>
+</section>
+<div id="slMenu" role="menu" hidden></div>
   <div id="editorBarra" hidden>
     <p id="cabezaAviso"></p>
     <button id="bCompas" class="tecla" title="Cambios de compás en la canción">Compás <span class="valorGris" id="bCompasValor">4/4</span></button>
@@ -134,9 +149,9 @@
   <div id="mezcla"></div>
   <div id="lateral">
     <button id="bVistaMovil" class="tecla" title="Ver los faders" aria-label="Ver los faders"></button>
-    <button id="bGrupos" class="tecla" title="Ver los faders por grupo">Grupos</button>
+    <button id="bProyectero" class="tecla" title="Marcar los slides de la letra">Proyectero</button>
     <button class="tecla" data-panel="pistas">Pistas</button>
-    <button class="tecla" data-panel="letras">Proyectar</button>
+    <button id="bGrupos" class="tecla" title="Ver los faders por grupo">Grupos</button>
     <button id="bucle" class="tecla" title="Repetir la sección que suena" aria-label="Repetir sección" data-icono="bucle"></button>
     <button id="platillo" class="tecla" title="Transición con platillos" aria-label="Transición con platillos" data-icono="platillo"></button>
     <button id="grupoO" class="tecla" hidden title="Solo Grupo 1" aria-label="Solo Grupo 1" data-icono="grupo1"></button>
@@ -163,23 +178,6 @@
   <div id="tiras"></div>
 </div>
 
-
-<div id="letras" class="panel">
-  <button class="cerrar" aria-label="Cerrar">✕</button>
-  <div class="barra">
-    <button id="marcarLetra" class="tecla">+ Punto de letra</button>
-    <button id="verEscritura" class="tecla">Escritura</button>
-    <button id="abrirProyector" class="tecla">Pantalla</button>
-    <label class="tecla">Fondo<input id="fondo" type="file" accept="image/*" hidden></label>
-    <button id="sinFondo" class="tecla">Quitar fondo</button>
-    <label class="mini" title="Segundos de anticipación">⏱ <input id="anticipo" type="number" min="0" max="10" step="0.5" value="1"></label>
-  </div>
-  <div id="escritura" hidden>
-    <textarea id="textoLetra" rows="7" placeholder="Pega la letra (una línea en blanco entre diapositivas)"></textarea>
-    <button id="cargarLetra" class="tecla">Crear diapositivas</button>
-  </div>
-  <ul id="listaLetras"></ul>
-</div>
 
 <div id="remix" class="panel">
   <button class="cerrar" aria-label="Cerrar">✕</button>
@@ -436,6 +434,15 @@
   <form method="dialog">
     <button class="tecla activo" value="guardar">Guardar</button>
     <button class="tecla peligro" value="eliminar">Eliminar</button>
+  </form>
+</dialog>
+
+<dialog id="dSlides">
+  <h3>¿Deseas guardar las marcas?</h3>
+  <p id="slCancion"></p>
+  <form method="dialog">
+    <button class="tecla activo" value="guardar">Sí, guardar</button>
+    <button class="tecla" value="no">No guardar</button>
   </form>
 </dialog>
 
@@ -737,8 +744,8 @@
 </dialog>
 <p id="aviso" role="status"></p>
 <!-- VERSION:inicio (lo escribe versionar.cjs) -->
-<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=277","./ajustes-rep.js":"./ajustes-rep.js?v=277","./alturas.js":"./alturas.js?v=277","./app.js":"./app.js?v=277","./asio.js":"./asio.js?v=277","./autodatos.js":"./autodatos.js?v=277","./automatizacion.js":"./automatizacion.js?v=277","./autovalor.js":"./autovalor.js?v=277","./base.js":"./base.js?v=277","./caja.js":"./caja.js?v=277","./candado.js":"./candado.js?v=277","./colores.js":"./colores.js?v=277","./compases.js":"./compases.js?v=277","./comprimir.js":"./comprimir.js?v=277","./controlador.js":"./controlador.js?v=277","./copia.js":"./copia.js?v=277","./cortes-ableton.js":"./cortes-ableton.js?v=277","./datos.js":"./datos.js?v=277","./daw.js":"./daw.js?v=277","./dawauto.js":"./dawauto.js?v=277","./delegado.js":"./delegado.js?v=277","./difusion.js":"./difusion.js?v=277","./engine.js":"./engine.js?v=277","./envivo.js":"./envivo.js?v=277","./escala.js":"./escala.js?v=277","./estirar-tempo.js":"./estirar-tempo.js?v=277","./estructura.js":"./estructura.js?v=277","./grupos.js":"./grupos.js?v=277","./guia.js":"./guia.js?v=277","./historial.js":"./historial.js?v=277","./iconos-movil.js":"./iconos-movil.js?v=277","./intensidad.js":"./intensidad.js?v=277","./interfaces.js":"./interfaces.js?v=277","./keynonia.js":"./keynonia.js?v=277","./listo.js":"./listo.js?v=277","./mapamidi.js":"./mapamidi.js?v=277","./midi-escritorio.js":"./midi-escritorio.js?v=277","./midi.js":"./midi.js?v=277","./midiarchivos.js":"./midiarchivos.js?v=277","./modo.js":"./modo.js?v=277","./motor-control.js":"./motor-control.js?v=277","./nube.js":"./nube.js?v=277","./nube/ficha.js":"./nube/ficha.js?v=277","./nube/recibir.js":"./nube/recibir.js?v=277","./nubepropia.js":"./nubepropia.js?v=277","./opciones-rep.js":"./opciones-rep.js?v=277","./pad.js":"./pad.js?v=277","./pistas.js":"./pistas.js?v=277","./platillo.js":"./platillo.js?v=277","./proyectos.js":"./proyectos.js?v=277","./prueba.js":"./prueba.js?v=277","./puente.js":"./puente.js?v=277","./puesto.js":"./puesto.js?v=277","./registro.js":"./registro.js?v=277","./remoto-red.js":"./remoto-red.js?v=277","./remoto.js":"./remoto.js?v=277","./repertorio.js":"./repertorio.js?v=277","./salidas.js":"./salidas.js?v=277","./seleccion.js":"./seleccion.js?v=277","./tempo.js":"./tempo.js?v=277","./tempomapa.js":"./tempomapa.js?v=277","./tempoprep.js":"./tempoprep.js?v=277","./tonalidad.js":"./tonalidad.js?v=277","./tono.js":"./tono.js?v=277","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=277","./voz.js":"./voz.js?v=277","./voztempo.js":"./voztempo.js?v=277","./zip.js":"./zip.js?v=277"}}</script>
-<script type="module" src="./app.js?v=277"></script>
+<script type="importmap">{"imports":{"./ableton.js":"./ableton.js?v=278","./ajustes-rep.js":"./ajustes-rep.js?v=278","./alturas.js":"./alturas.js?v=278","./app.js":"./app.js?v=278","./asio.js":"./asio.js?v=278","./autodatos.js":"./autodatos.js?v=278","./automatizacion.js":"./automatizacion.js?v=278","./autovalor.js":"./autovalor.js?v=278","./base.js":"./base.js?v=278","./caja.js":"./caja.js?v=278","./candado.js":"./candado.js?v=278","./colores.js":"./colores.js?v=278","./compases.js":"./compases.js?v=278","./comprimir.js":"./comprimir.js?v=278","./controlador.js":"./controlador.js?v=278","./copia.js":"./copia.js?v=278","./cortes-ableton.js":"./cortes-ableton.js?v=278","./datos.js":"./datos.js?v=278","./daw.js":"./daw.js?v=278","./dawauto.js":"./dawauto.js?v=278","./delegado.js":"./delegado.js?v=278","./difusion.js":"./difusion.js?v=278","./engine.js":"./engine.js?v=278","./envivo.js":"./envivo.js?v=278","./escala.js":"./escala.js?v=278","./estirar-tempo.js":"./estirar-tempo.js?v=278","./estructura.js":"./estructura.js?v=278","./grupos.js":"./grupos.js?v=278","./guia.js":"./guia.js?v=278","./historial.js":"./historial.js?v=278","./iconos-movil.js":"./iconos-movil.js?v=278","./intensidad.js":"./intensidad.js?v=278","./interfaces.js":"./interfaces.js?v=278","./keynonia.js":"./keynonia.js?v=278","./listo.js":"./listo.js?v=278","./mapamidi.js":"./mapamidi.js?v=278","./midi-escritorio.js":"./midi-escritorio.js?v=278","./midi.js":"./midi.js?v=278","./midiarchivos.js":"./midiarchivos.js?v=278","./modo.js":"./modo.js?v=278","./motor-control.js":"./motor-control.js?v=278","./nube.js":"./nube.js?v=278","./nube/ficha.js":"./nube/ficha.js?v=278","./nube/recibir.js":"./nube/recibir.js?v=278","./nubepropia.js":"./nubepropia.js?v=278","./opciones-rep.js":"./opciones-rep.js?v=278","./pad.js":"./pad.js?v=278","./partes.js":"./partes.js?v=278","./pistas.js":"./pistas.js?v=278","./platillo.js":"./platillo.js?v=278","./proyectos.js":"./proyectos.js?v=278","./prueba.js":"./prueba.js?v=278","./puente.js":"./puente.js?v=278","./puesto.js":"./puesto.js?v=278","./registro.js":"./registro.js?v=278","./remoto-red.js":"./remoto-red.js?v=278","./remoto.js":"./remoto.js?v=278","./repertorio.js":"./repertorio.js?v=278","./salidas.js":"./salidas.js?v=278","./seleccion.js":"./seleccion.js?v=278","./slides-datos.js":"./slides-datos.js?v=278","./slides.js":"./slides.js?v=278","./tempo.js":"./tempo.js?v=278","./tempomapa.js":"./tempomapa.js?v=278","./tempoprep.js":"./tempoprep.js?v=278","./tonalidad.js":"./tonalidad.js?v=278","./tono.js":"./tono.js?v=278","./vendor/rubberband/rubberband.js":"./vendor/rubberband/rubberband.js?v=278","./voz.js":"./voz.js?v=278","./voztempo.js":"./voztempo.js?v=278","./zip.js":"./zip.js?v=278"}}</script>
+<script type="module" src="./app.js?v=278"></script>
 <!-- VERSION:fin -->
 </body>
 </html>

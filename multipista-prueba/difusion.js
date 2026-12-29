@@ -50,7 +50,8 @@ function avisarBiblioteca(nota, en) {
 
 // `rep`: { id, org } del repertorio que se está tocando. `nota`: la nota MIDI de la sección.
 // `en`: en cuántos segundos suena esa nota (para que llegue junto con el MIDI).
-export function avisar(rep, nota, en = 0) {
+// `slides`: esa pasada de la sección tiene slides marcados; el proyectero espera la marca en vez de ir al slide 1.
+export function avisar(rep, nota, en = 0, slides = false) {
   if (!Number.isInteger(nota)) return;
   if (!nube.correo()) return informar('Keynonia: inicia sesión en Cuenta para avisar');
   if (!rep?.id || !rep.org) return avisarBiblioteca(nota, en);
@@ -61,7 +62,7 @@ export function avisar(rep, nota, en = 0) {
       const d = delegacion.delegado();
       if (!d.cargado || d.org !== rep.org) return informar('Keynonia: sin conexión, no se pudo avisar');
       if (!delegacion.puedeMandar()) return informar('Keynonia: no se avisa, solo el administrador o su delegado');
-      await nube.difundir(`repertorio-daw-${rep.id}`, 'midi', { note: nota });
+      await nube.difundir(`repertorio-daw-${rep.id}`, 'midi', { note: nota, ...(slides && { slides: true }) });
       informar('Keynonia: avisando los cambios ✓');
     } catch (e) {
       informar(`Keynonia: no se pudo avisar (${e.message})`);   // el MIDI local sigue funcionando
@@ -84,6 +85,22 @@ export function avisarCancion(rep, { posicion, total, cancionId, titulo }) {
       await nube.difundir(`repertorio-daw-${rep.id}`, 'cancion', carga);
     } catch (e) {
       informar(`Keynonia: no se pudo avisar la canción (${e.message})`);
+    }
+  })();
+}
+
+// El slide del proyectero que toca ahora. Usa el mismo contador que «cancion»: así allá se descarta lo que llegue atrasado.
+export function avisarSlide(rep, { cancionId, miId, titulo, seccion, slide, texto }) {
+  if (!rep?.id || !rep.org || !nube.correo()) return;
+  const carga = { cancion_id: cancionId || null, mi_id: miId || null, titulo: titulo || '', seccion, slide, texto, rev: ++revision, de: 'multipista' };
+  (async () => {
+    try {
+      await alDia(rep.org);
+      const dl = delegacion.delegado();
+      if (!dl.cargado || dl.org !== rep.org || !delegacion.puedeMandar()) return;
+      await nube.difundir(`repertorio-daw-${rep.id}`, 'slide', carga);
+    } catch (e) {
+      informar(`Proyectero: no se pudo avisar el slide (${e.message})`);
     }
   })();
 }

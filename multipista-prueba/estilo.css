@@ -1515,3 +1515,49 @@ body.movil .bucleMidi { right: 4px; width: 28px; height: 28px; }
 #maReconectar[hidden] { display: none; }
 /* Cinco formas de agregar una canción: en pantallas anchas, en una sola fila. */
 @media (min-width: 700px) { #dNueva { width: min(740px, 94vw); } #dNueva .opciones { grid-template-columns: repeat(5, 1fr); gap: 12px; } #dNueva .opcion { font-size: 16px; } }
+
+/* Vista «Proyectero»: la línea de tiempo arriba y los slides abajo, como la vista previa del proyectero */
+#bProyectero { grid-column: 1 / -1; }
+#slVolver { display: none; }
+#proyectero { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+body.slides #canciones, body.slides #consola, body.slides #editorBarra, body.slides #repBarra, body.slides .panel { display: none !important; }
+body.slides header .tecla:not(#slVolver, #bInicio, #bPlay, #bEditar), body.slides #tempoCaja, body.slides #padCaja { display: none !important; }
+body.slides #slVolver { display: flex; width: auto; padding: 0 18px; white-space: nowrap; }
+body.slides header .grupo { flex: 1; }
+body.slides header .grupo.centro { flex: none; }
+#slBarra { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; }
+#slTitulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#slAviso { flex: 1; color: #8e9097; font-weight: 400; white-space: nowrap; }
+#slBarra .tecla { min-height: 40px; }
+#slLista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 5px; padding: 2px; }
+.slVacio { margin: 24px auto; color: #8e9097; font-weight: 400; }
+.slide { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); padding: 0; overflow: hidden; border: 2px solid var(--c); border-radius: 8px; background: #2b2c30; color: #f2f3f5; text-align: left; cursor: pointer; }
+.slide > i { padding-top: 4px; font-style: normal; font-size: 13px; text-align: center; color: #8e9097; }
+.slide p { margin: 0; padding: 2px 110px 2px 8px; font-weight: 400; }
+.slide .franja { padding: 1px 8px; font-size: 13px; background: var(--c); color: #fff; text-shadow: 0 1px 2px #000a; }
+.slide time { position: absolute; right: 10px; bottom: 3px; font-size: 12px; font-weight: 400; color: #8e9097; font-variant-numeric: tabular-nums; }
+.slide.conMas { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.slide.continua { margin-top: -5px; border-top: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-top-left-radius: 0; border-top-right-radius: 0; }
+.slide.aqui { background: #2468cf; outline: 2px solid #fff; outline-offset: -2px; }
+.slide.aqui > i, .slide.aqui time { color: #fff; }
+.slide.sigue:not(.aqui) { background: color-mix(in srgb, var(--c) 24%, #2b2c30); }
+.slide.sigue > i { color: #fff; font-weight: 700; }
+#slMarcas { position: absolute; top: 0; bottom: 0; left: 0; z-index: 3; pointer-events: none; }
+.slMarca { position: absolute; bottom: 5px; min-width: 20px; height: 20px; padding: 0 4px; border: 0; border-radius: 0 6px 6px 0; background: var(--c); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-shadow: 0 1px 2px #000a; pointer-events: auto; cursor: pointer; }
+.slMarca::before { content: ''; position: absolute; left: 0; bottom: 0; width: 2px; height: 400px; background: var(--c); pointer-events: none; }
+#slCabeza { position: absolute; z-index: 4; top: 8px; left: calc(var(--cabeza, 10px) + 12px); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100% - 100px); }
+#slFicha { display: flex; align-items: center; gap: 8px; pointer-events: none; }
+#slCirculo { min-width: 38px; height: 38px; padding: 0 6px; border-radius: 19px; border: 2px solid var(--c); background: #17181c; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+#slNombre { text-shadow: 0 1px 3px #000; }
+#slMarcar { min-height: 46px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--c); color: #fff; font-size: 16px; font-weight: 700; text-shadow: 0 1px 2px #000a; cursor: pointer; }
+body.marcandoSlides #marcas { opacity: .45; }
+body.marcandoSlides #marcas button { visibility: hidden; }
+#slMenu { position: fixed; z-index: 61; width: 250px; padding: 2px 16px; display: flex; flex-direction: column; background: #1f2023; color: #f2f3f5; border-radius: 14px; box-shadow: 0 12px 40px #000c, 0 0 0 1px #ffffff14; font-size: 15px; }
+#slMenu .mpFila { min-height: 48px; }
+#slMenu .mpFila:last-child { border-bottom: 0; color: #ff6b5e; }
+body.movil.slides { display: flex; flex-direction: column; }
+body.movil.slides > #visor { flex: 0 0 116px; }
+body.movil.slides #slBarra { min-height: 32px; }
+body.movil.slides #slBarra .tecla { min-height: 32px; padding: 2px 10px; }
+body.movil.slides #slVolver { min-height: 40px; }
+.control #bProyectero { opacity: .35; }

@@ -1,0 +1,249 @@
+// Vista «Proyectero»: la línea de tiempo arriba y, abajo, los slides de la canción tal como están en el proyectero.
+// Con «Editar» se marca, mientras suena, dónde empieza cada slide; al tocar, el proyectero los recibe un tiempo antes.
+import { componer, hallarMarca, numero, marcaDe, ordenar, poner, vigente, adelante, traer } from './slides-datos.js';
+import { colorDe } from './colores.js';
+
+export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar, aqui, mirando, reloj, guardar, aviso, sigla, tituloVisible, alAbrir, alCambiar }) {
+  let abierta = false;
+  let ds = [], de = null, estado = '';       // slides a la vista, de qué canción son y qué decir si no hay
+  let edicion = null;                        // { c, marcas, sig, antes, pila }
+  let pedido = 0, visto = '', preguntando = false;
+
+  const lista = () => (edicion ? edicion.marcas : ordenar(cancion()?.slides || []));
+  const nombreDe = (i) => { for (let k = i; k >= 0; k--) if (ds[k].etiqueta) return ds[k].etiqueta; return ds[i]?.seccion?.nombre || ''; };
+  const claveDe = (c, l) => `letra-slides-${l.org || 'catalogo'}-${l.rep || ''}-${c.cancion_id || l.copia || c.id}`;
+
+  async function cargar() {
+    const c = cancion(), n = ++pedido;
+    if (!c) { ds = []; de = null; estado = 'Elige una canción en el Set List'; return pintar(); }
+    if (de !== c.id) { ds = []; de = c.id; estado = 'Cargando la letra…'; pintar(); }
+    const l = lugar(c);
+    if (!c.cancion_id && !l.copia) { estado = 'Esta canción no está enlazada con Keynonia: no tiene letra'; return pintar(); }
+    let x = null, sinRed = false;
+    try {
+      x = await traer({ api, completa }, { ...l, cancionId: c.cancion_id });
+      if (x) datos.guardarAjuste(claveDe(c, l), x).catch(() => {});
+    } catch { sinRed = true; x = await datos.leerAjuste(claveDe(c, l)).catch(() => null); }
+    if (n !== pedido || cancion() !== c) return;
+    // Mientras se marca no se cambian los slides debajo de la mano.
+    if (edicion && ds.length) return;
+    ds = x ? componer(x).diapositivas : [];
+    estado = ds.length ? '' : sinRed ? 'Sin internet y sin letra guardada de esta canción' : 'Esta canción no tiene letra en Keynonia';
+    pintar();
+  }
+
+  function pintar() {
+    if (!abierta) return;
+    const c = cancion(), marcas = lista();
+    $('#slTitulo').textContent = c ? tituloVisible(c) : '';
+    $('#slDeshacer').hidden = $('#slBorrar').hidden = !edicion;
+    if (edicion) { $('#slDeshacer').disabled = !edicion.pila.length; $('#slBorrar').disabled = !marcas.length; }
+    $('#bEditar').classList.toggle('activo', !!edicion);
+    $('#bEditar').textContent = edicion ? 'Listo' : 'Editar';
+    document.body.classList.toggle('marcandoSlides', !!edicion);
+    const tiempos = ds.map(() => []);
+    const cual = marcas.map((m) => hallarMarca(ds, m));
+    marcas.forEach((m, k) => { if (cual[k] >= 0) tiempos[cual[k]].push(m.t); });
+    const hechos = tiempos.filter((t) => t.length).length;
+    $('#slAviso').textContent = !ds.length ? '' : edicion && edicion.sig < 0 ? 'Llegaste al último slide: toca Listo' : `${hechos} de ${ds.length} marcados`;
+    $('#slLista').replaceChildren(...(ds.length ? ds.map((d, i) => {
+      const nombre = nombreDe(i), n = el('button', { type: 'button', className: 'slide', onclick: () => tocar(i) });
+      n.style.setProperty('--c', colorDe(nombre));
+      n.classList.toggle('continua', !d.etiqueta && i > 0);
+      n.classList.toggle('conMas', i + 1 < ds.length && !ds[i + 1].etiqueta);
+      const cuerpo = el('div');
+      if (d.etiqueta) cuerpo.append(el('div', { className: 'franja', textContent: d.etiqueta }));
+      cuerpo.append(...(d.lineas.length ? d.lineas : ['\u00a0']).map((l) => el('p', { textContent: l || '\u00a0' })));
+      n.append(el('i', { textContent: numero(d, i) }), cuerpo, el('time', { textContent: tiempos[i].map(reloj).join(' · ') }));
+      return n;
+    }) : [el('p', { className: 'slVacio', textContent: estado })]));
+    // Banderitas en la línea de tiempo.
+    const dur = motor.duracion;
+    $('#slMarcas').replaceChildren(...(mirando() || !dur ? [] : marcas).map((m, k) => {
+      const i = cual[k], nombre = i >= 0 ? nombreDe(i) : '';
+      const b = el('button', { type: 'button', className: 'slMarca', textContent: i >= 0 ? numero(ds[i], i) : '?', title: i >= 0 ? `${nombre} · slide ${numero(ds[i], i)}` : `Ese slide ya no está: «${m.texto}»`, onclick: (e) => menu(m, e.currentTarget) });
+      b.style.cssText = `left:${(m.t / dur) * 100}%;--c:${i >= 0 ? colorDe(nombre) : '#8a8f98'}`;
+      return b;
+    }));
+    pintarCabeza();
+    visto = '';
+    mover();
+  }
+
+  function pintarCabeza() {
+    const i = edicion && ds.length ? edicion.sig : -1;
+    $('#slCabeza').hidden = i < 0;
+    if (i < 0) return;
+    const nombre = nombreDe(i), n = numero(ds[i], i);
+    $('#slCabeza').style.setProperty('--c', colorDe(nombre));
+    $('#slCirculo').textContent = sigla(nombre);
+    $('#slNombre').textContent = `${nombre} · slide ${n}`;
+    $('#slMarcar').textContent = `Marcar slide ${n}`;
+  }
+
+  // Qué slide va encendido: marcando, el último que quedó marcado; tocando, el mismo que ve el proyectero.
+  function mover() {
+    if (!abierta) return;
+    const c = cancion(), marcas = lista();
+    let i = -1;
+    if (c && !mirando()) {
+      const t = aqui();
+      const m = marcas[vigente(marcas, edicion ? t : motor.sonando ? adelante(c, t, motor.proximoSalto()) : t)];
+      if (m) i = hallarMarca(ds, m);
+    }
+    const sig = edicion ? edicion.sig : -1, clave = `${i}|${sig}`;
+    if (clave === visto) return;
+    visto = clave;
+    const nodos = $('#slLista').children;
+    [...nodos].forEach((n, k) => { n.classList.toggle('aqui', k === i); n.classList.toggle('sigue', k === sig); });
+    (nodos[i] || nodos[sig])?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function tocar(i) {
+    if (edicion) { edicion.sig = i; pintarCabeza(); visto = ''; return mover(); }   // el próximo que se va a marcar
+    const m = lista().find((x) => hallarMarca(ds, x) === i);
+    if (m && !motor.sonando) motor.ir(m.t);
+  }
+
+  function marcar() {
+    if (!edicion || edicion.sig < 0 || !ds.length) return;
+    if (mirando()) return aviso('Está sonando otra canción: detenla para marcar esta');
+    if (!motor.duracion) return aviso('Primero espera a que carguen los audios');
+    guardarPaso();
+    edicion.marcas = poner(edicion.marcas, marcaDe(ds[edicion.sig], aqui()));
+    edicion.sig = edicion.sig + 1 < ds.length ? edicion.sig + 1 : -1;
+    pintar();
+  }
+  const guardarPaso = () => edicion.pila.push({ marcas: edicion.marcas, sig: edicion.sig });
+  function deshacer() {
+    const p = edicion?.pila.pop();
+    if (p) { Object.assign(edicion, p); pintar(); }
+  }
+  // Al mover la canción a mano, sigue el slide que viene después del último marcado hasta ahí.
+  function alMover() {
+    if (!edicion || !ds.length) return;
+    const m = edicion.marcas[vigente(edicion.marcas, aqui())], i = m ? hallarMarca(ds, m) : -1;
+    edicion.sig = m && i < 0 ? edicion.sig : i + 1 < ds.length ? i + 1 : -1;
+    pintarCabeza(); visto = ''; mover();
+  }
+
+  function menu(m, boton) {
+    if (!edicion) { if (!motor.sonando) motor.ir(m.t); return; }
+    const caja = $('#slMenu'), cerrar = () => { caja.hidden = true; };
+    const fila = (texto, hacer) => el('button', { type: 'button', className: 'mpFila', textContent: texto, onclick: () => { cerrar(); hacer(); } });
+    caja.replaceChildren(
+      fila('Ir a esta marca', () => { motor.ir(m.t); alMover(); }),
+      fila('Mover a la línea', () => { guardarPaso(); edicion.marcas = ordenar(edicion.marcas.map((x) => (x === m ? { ...m, t: aqui() } : x))); pintar(); }),
+      fila('Eliminar marca', () => { guardarPaso(); edicion.marcas = edicion.marcas.filter((x) => x !== m); pintar(); }));
+    caja.hidden = false;
+    const b = boton.getBoundingClientRect();
+    caja.style.left = `${Math.max(8, Math.min(innerWidth - caja.offsetWidth - 8, b.left - 20))}px`;
+    caja.style.top = `${Math.max(8, Math.min(innerHeight - caja.offsetHeight - 8, b.bottom + 8))}px`;
+  }
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#slMenu')) $('#slMenu').hidden = true; }, true);
+
+  function editar() {
+    const c = cancion();
+    if (edicion) return terminar();
+    if (!c || !ds.length) return aviso(estado || 'Esta canción no tiene slides');
+    if (mirando()) return aviso('Está sonando otra canción: detenla para marcar esta');
+    const marcas = ordenar(c.slides || []);
+    edicion = { c, marcas, sig: 0, antes: JSON.stringify(marcas), pila: [] };
+    alMover();
+    pintar();
+  }
+  // «Listo»: pregunta si se guarda. Cerrar la pregunta sin elegir deja seguir marcando; si ya se cambió de canción, guarda.
+  async function terminar({ obligado = false } = {}) {
+    const e = edicion;
+    if (!e || preguntando) return !e;
+    if (JSON.stringify(e.marcas) !== e.antes) {
+      const d = $('#dSlides');
+      $('#slCancion').textContent = e.c.titulo;
+      d.returnValue = '';
+      preguntando = true;
+      d.showModal();
+      await new Promise((ok) => d.addEventListener('close', ok, { once: true }));
+      preguntando = false;
+      const r = d.returnValue || (obligado || cancion() !== e.c ? 'guardar' : '');
+      if (!r) return false;
+      if (r === 'guardar') {
+        if (e.marcas.length) e.c.slides = e.marcas; else delete e.c.slides;
+        await guardar(e.c);
+        aviso('Marcas guardadas', 2500);
+      }
+    }
+    edicion = null;
+    $('#slMenu').hidden = true;
+    pintar();
+    if (abierta && de !== cancion()?.id) cargar();
+    return true;
+  }
+
+  async function abrir() {
+    if (abierta) return;
+    alAbrir();
+    abierta = true;
+    document.body.classList.add('slides');
+    $('#proyectero').hidden = false;
+    pintar();
+    await cargar();
+  }
+  async function cerrar({ obligado = false } = {}) {
+    if (!abierta) return;
+    if (edicion && !(await terminar({ obligado }))) return;
+    abierta = false;
+    pedido++;
+    $('#slMenu').hidden = true;
+    document.body.classList.remove('slides', 'marcandoSlides');
+    $('#proyectero').hidden = $('#slCabeza').hidden = true;
+    $('#slMarcas').replaceChildren();
+    alCambiar();
+  }
+
+  $('#bProyectero').onclick = abrir;
+  $('#slVolver').onclick = () => cerrar();
+  $('#slMarcar').onclick = marcar;
+  $('#slDeshacer').onclick = deshacer;
+  $('#slBorrar').onclick = () => { guardarPaso(); edicion.marcas = []; edicion.sig = 0; alMover(); pintar(); };
+  document.addEventListener('keydown', (e) => {
+    if (!edicion || document.querySelector('dialog[open]')) return;
+    const atras = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z';
+    if (e.key !== 'Enter' && !atras) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (atras) { if (!e.shiftKey) deshacer(); } else if (!e.repeat) marcar();
+  }, true);
+
+  return {
+    abierta: () => abierta, editando: () => !!edicion, editar, cerrar, alMover,
+    // La canción a la vista cambió o llegó algo nuevo de la nube.
+    refrescar() {
+      if (!abierta) return;
+      if (edicion && edicion.c !== cancion()) return void terminar({ obligado: true });
+      if (de !== (cancion()?.id ?? null)) return void cargar();
+      pintar();
+    },
+    // En cada cuadro, junto con la onda.
+    cuadro(x0, porSeg) {
+      if (!abierta) return;
+      const n = $('#slMarcas');
+      n.style.width = `${motor.duracion * porSeg}px`;
+      n.style.transform = `translateX(${-x0}px)`;
+      mover();
+    },
+  };
+}
+
+// Mientras suena, avisa el slide que toca, un tiempo antes. Vale con la vista abierta o cerrada.
+export function crearAvisador({ motor, avisar }) {
+  let ultimo = null;
+  return (permitido) => {
+    const c = motor.sonando && permitido ? motor.cancion : null;
+    if (!c?.slides?.length) { ultimo = null; return; }
+    const i = vigente(c.slides, adelante(c, motor.posicion(), motor.proximoSalto()));
+    if (i < 0) { ultimo = null; return; }
+    const m = c.slides[i], clave = `${c.id}|${m.t}|${m.seccion}|${m.slide}`;
+    if (clave === ultimo) return;
+    ultimo = clave;
+    avisar(c, m);
+  };
+}

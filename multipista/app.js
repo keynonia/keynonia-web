@@ -17,6 +17,8 @@ import { crearOpcionesRep } from './opciones-rep.js';
 import { crearAjustesRep } from './ajustes-rep.js';
 import * as difusion from './difusion.js';
 import { crearPuesto } from './puesto.js';
+import { crearSlides, crearAvisador } from './slides.js';
+import { alRepetir, alCortar } from './slides-datos.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
 import { prepararTempo, faltaTempo } from './tempoprep.js';
@@ -1120,7 +1122,7 @@ let planInsertar = false;
 const porMarcar = (c) => [...(c?.plan || []).map((p) => ({ nombre: p.name, plan: p })),
   ...pendientes(c, aqui()).map((p) => ({ nombre: p.nombre, k: p.k, kid: p.id }))];
 
-const CAMPOS_EDICION = ['sections', 'plan', 'remix', 'arreglo', 'midi', 'lyrics', 'tempos', 'compases'];
+const CAMPOS_EDICION = ['sections', 'plan', 'remix', 'arreglo', 'midi', 'lyrics', 'slides', 'tempos', 'compases'];
 let sesionMarcas = null;       // { c, antes, firma }: cómo estaba la canción al empezar a editarla
 const firmaMarcas = (c) => JSON.stringify([[...c.sections].sort((a, b) => a.t - b.t).map((x) => [x.name, x.t]), (c.plan || []).map((p) => p.name), c.arreglo || []]);
 function vigilarEdicion() {
@@ -1151,6 +1153,7 @@ function preguntarMarcas(e) {
   }, { once: true });
   d.showModal();
 }
+let slides = null;   // la vista «Proyectero»
 let mapaCues = null;
 let automat = null;
 let compasCues = null;
@@ -1162,8 +1165,10 @@ function pintarEditor() {
   $('#bAuto').hidden = !editor;
   $('#bCompas').hidden = !editor;
   $('#cabezaAviso').classList.toggle('oculto', !!mapaCues?.activo() || !!automat?.activo() || !!compasCues?.activo());
-  $('#bEditar').classList.toggle('activo', editor);
-  $('#bEditar').textContent = editor ? 'Listo' : 'Editar';
+  if (!slides?.abierta()) {
+    $('#bEditar').classList.toggle('activo', editor);
+    $('#bEditar').textContent = editor ? 'Listo' : 'Editar';
+  }
   $('#visor').classList.toggle('editando', editor);
   $('#editor').hidden = $('#editorBarra').hidden = !editor || !actual;
   $('#deshacerRep').hidden = !actual?.arreglo?.length;
@@ -1265,6 +1270,7 @@ async function repetirTrozo(ini, fin, en) {
   const letras = c.lyrics.filter((x) => x.t !== null && dentro(x.t)).map((x) => ({ ...x, id: datos.nuevoId(), t: x.t - ini + en }));
   for (const x of c.lyrics) if (x.t !== null && x.t >= en - 1e-6) x.t += L;
   c.lyrics.push(...letras);
+  alRepetir(c, ini, fin, en);
   if (c.tempos) {
     const r = rejilla(c), alli = r.bpmEn(en);
     const copia = [{ t: en, bpm: r.bpmEn(ini) }, ...c.tempos.filter((x) => x.t > ini + 1e-6 && dentro(x.t)).map((x) => ({ t: x.t - ini + en, bpm: x.bpm }))];
@@ -1284,7 +1290,7 @@ async function cortarTrozo(s, ini, fin) {
   if (motor.sonando || mirando()) return aviso('Detén la canción primero');
   const dentro = (t) => t >= ini - 1e-6 && t < fin - 1e-6;
   const pre = {
-    sections: c.sections.map((x) => ({ ...x })), remix: [...(c.remix || [])], lyrics: c.lyrics.map((x) => ({ ...x })),
+    sections: c.sections.map((x) => ({ ...x })), remix: [...(c.remix || [])], lyrics: c.lyrics.map((x) => ({ ...x })), slides: c.slides?.map((x) => ({ ...x })),
     midi: (c.midi || []).map((m) => m.notas.map((n) => ({ ...n }))), tempos: c.tempos?.map((x) => ({ ...x })),
     compases: c.compases?.map((x) => ({ ...x })), fin: c.fin,
   };
@@ -1300,6 +1306,7 @@ async function cortarTrozo(s, ini, fin) {
   }
   c.lyrics = c.lyrics.filter((x) => x.t === null || !dentro(x.t));
   for (const x of c.lyrics) if (x.t !== null && x.t >= fin - 1e-6) x.t -= L;
+  alCortar(c, ini, fin);
   if (c.tempos) {
     c.tempos = c.tempos.filter((x) => !dentro(x.t)).map((x) => (x.t >= fin - 1e-6 ? { t: x.t - L, bpm: x.bpm } : x));
     if (!c.tempos.some((x) => Math.abs(x.t - ini) < 1e-6)) c.tempos.push({ t: ini, bpm: bpmDespues });
@@ -1327,6 +1334,7 @@ async function deshacerRepeticion() {
     if (p.tempos) c.tempos = p.tempos; else delete c.tempos;
     if (p.compases) c.compases = p.compases; else delete c.compases;
     if (p.fin === undefined) delete c.fin; else c.fin = p.fin;
+    if (p.slides) c.slides = p.slides; else delete c.slides;
     c.arreglo = c.arreglo.slice(0, -1);
     if (!c.arreglo.length) delete c.arreglo;
     return recargarAudios();
@@ -1341,6 +1349,7 @@ async function deshacerRepeticion() {
   }
   c.lyrics = c.lyrics.filter((x) => x.t === null || !dentro(x.t));
   for (const x of c.lyrics) if (x.t !== null && x.t >= hasta - 1e-6) x.t -= L;
+  alCortar(c, desde, hasta);
   if (c.tempos) c.tempos = c.tempos.filter((x) => !dentro(x.t)).map((x) => (x.t >= hasta - 1e-6 ? { t: x.t - L, bpm: x.bpm } : x));
   c.arreglo = c.arreglo.slice(0, -1);
   if (!c.arreglo.length) delete c.arreglo;
@@ -1389,7 +1398,7 @@ $('#planAgregar').onclick = () => agregarAlPlan($('#planOtro').value);
 $('#planOtro').onkeydown = (e) => { if (e.key === 'Enter') agregarAlPlan($('#planOtro').value); };
 $('#planListo').onclick = () => $('#dPlan').close();
 $('#dPlan').addEventListener('close', () => { if (actual) { guardar(); pintarSecciones(); } });
-$('#bEditar').onclick = () => { if (editor) return $('#editorListo').click(); editor = true; traerMarcas(actual); pintarSecciones(); pintarMezcla(); };
+$('#bEditar').onclick = () => { if (slides?.abierta()) return slides.editar(); if (editor) return $('#editorListo').click(); editor = true; traerMarcas(actual); pintarSecciones(); pintarMezcla(); };
 $('#editorListo').onclick = () => { sesionMarcas = null; editor = false; pintarSecciones(); pintarMezcla(); };
 $('#dawSecciones').onclick = () => { if (actual) abrirPlan(false); };
 $('#defSecciones').onclick = () => { if (bloqueado) return aviso('Las secciones están bloqueadas (candado)'); abrirPlan(false); };
@@ -2528,6 +2537,7 @@ let daw = null;
 function verVista(vista) {
   const esDaw = vista === 'daw';
   if (esDaw && editor) salirDeEditar();
+  slides?.cerrar({ obligado: true });
   document.body.classList.toggle('daw', esDaw);
   $('#daw').hidden = !esDaw;
   $('#menuVista').hidden = true;
@@ -2570,35 +2580,6 @@ function pintarMarcas() {
     banda.dataset.id = s.id;
     return banda;
   }));
-}
-
-// ---------- Letras y proyección ----------
-const canalLetras = new BroadcastChannel('km-letras');
-let ultimaLetra = null;
-let fondo = '';
-
-function letraActual() {
-  const c = motor.sonando ? motor.cancion : actual;
-  if (!c) return '';
-  const t = motor.posicion() + Number($('#anticipo').value || 0);
-  const vigente = c.lyrics.filter((l) => l.t !== null && l.t <= t).sort((a, b) => a.t - b.t).pop();
-  return vigente ? vigente.text : '';
-}
-
-function enviarLetra(forzar) {
-  const texto = letraActual();
-  if (!forzar && texto === ultimaLetra) return;
-  ultimaLetra = texto;
-  canalLetras.postMessage({ tipo: 'estado', texto, fondo });
-}
-canalLetras.onmessage = (e) => e.data.tipo === 'hola' && enviarLetra(true);
-
-function pintarLetras() {
-  $('#listaLetras').replaceChildren(...(actual?.lyrics || []).map((l) => el('li', {},
-    el('time', { textContent: l.t === null ? '--:--' : reloj(l.t) }),
-    el('span', { className: 'crece', textContent: l.text }),
-    el('button', { textContent: '◉', className: 'tecla', title: 'Marcar aquí', ariaLabel: 'Marcar aquí', onclick: () => { l.t = aqui(); guardar(); pintarLetras(); enviarLetra(true); } }),
-    el('button', { textContent: '✕', className: 'tecla', ariaLabel: 'Quitar', onclick: () => { actual.lyrics = actual.lyrics.filter((x) => x !== l); guardar(); pintarLetras(); enviarLetra(true); } }))));
 }
 
 // ---------- Visor ----------
@@ -2861,10 +2842,11 @@ function dibujar() {
   // Todo se dibuja en píxeles enteros: a medio píxel las barras cambian de brillo y la onda parpadea.
   const x0 = Math.round(huincha.x);
   const posEdit = editando() && editT !== null ? editT * porSegundo : pos;
-  $('#editor').style.setProperty('--cabeza', `${Math.max(10, Math.round(posEdit) - x0)}px`);
+  $('#visor').style.setProperty('--cabeza', `${Math.max(10, Math.round(posEdit) - x0)}px`);
   mapaCues?.pintar(x0, porSegundo);
   automat?.pintar(x0, porSegundo);
   compasCues?.pintar(x0, porSegundo);
+  slides?.cuadro(x0, porSegundo);
   marcas.style.width = `${huincha.ancho}px`;
   marcas.style.transform = `translateX(${-x0}px)`;
   // El nombre de la sección se queda a la vista mientras la sección siga en pantalla.
@@ -3104,8 +3086,7 @@ function pintarTodo() {
   pintarPistas();
   pintarMezcla();
   pintarSecciones();
-  pintarLetras();
-  enviarLetra(true);
+  slides?.refrescar();
 }
 
 // ---------- Final de canción ----------
@@ -3175,8 +3156,12 @@ const NOTA_SIGUIENTE = 120;
 const ES_KEYNONIA = /ke[yi]non[ií]a/i;
 // Además del MIDI, el mismo aviso sale por internet a Keynonia (si hay repertorio de Keynonia,
 // sesión y permiso: administrador o delegado).
-const difundirNota = (nota, en = 0) => difusion.avisar(repertorio_?.id ? repertorio_ : null, nota, en);   // sin repertorio, va por el canal de Mis canciones
-motor.alNotaMidi = (m, nota, en) => { if (ES_KEYNONIA.test(m.name ?? m.nombre ?? '')) difundirNota(nota, en); };
+const conSlides = (t) => {   // ¿la sección que está en ese instante tiene slides marcados?
+  const c = motor.cancion, l = [...(c?.sections || [])].sort((a, b) => a.t - b.t), i = l.findLastIndex((s) => s.t <= t + 0.05);
+  return i >= 0 && !!c.slides?.some((m) => m.t >= l[i].t - 0.05 && m.t < (l[i + 1]?.t ?? Infinity) - 0.05);
+};
+const difundirNota = (nota, en = 0, slides = false) => difusion.avisar(repertorio_?.id ? repertorio_ : null, nota, en, slides);   // sin repertorio, va por el canal de Mis canciones
+motor.alNotaMidi = (m, nota, en) => { if (ES_KEYNONIA.test(m.name ?? m.nombre ?? '')) difundirNota(nota, en, conSlides(motor.posicion() + en)); };
 
 difusion.alInformar((texto) => aviso(texto, 6000));
 // Cada vez que cambia la canción que suena (siguiente, salto con doble toque, reordenar…), Keynonia recibe «abre la canción N».
@@ -3190,6 +3175,9 @@ cada(() => {
   const i = canciones.indexOf(c);
   if (i >= 0) difusion.avisarCancion(repertorio_, { posicion: i + 1, total: canciones.length, cancionId: c.cancion_id, titulo: c.titulo });
 }, 300);
+// Las marcas de slides: el proyectero recibe cada una un tiempo antes de que se cante.
+const avisarSlides = crearAvisador({ motor, avisar: (c, m) => difusion.avisarSlide(repertorio_, { cancionId: c.cancion_id, miId: lugarEnRep(c), titulo: c.titulo, ...m }) });
+cada(() => avisarSlides(!!repertorio_?.id && !abriendoRep && !slides?.editando() && canciones.includes(motor.cancion)), 50);
 // El proyectero abre, cambia y cierra junto con Multipista: se cuenta qué repertorio está puesto y qué canción está abierta.
 // Por ahora SOLO en la versión de Pruebas: en la real y en el programa instalado no hace nada (Matías, 29-12-2026).
 const mirarPuesto = esPrueba && !CONTROL ? crearPuesto({ api: nube.api, difundir: nube.difundir, manda: difusion.manda }) : null;
@@ -3324,6 +3312,7 @@ const detener = async () => {
   if (mirando()) await volver();
   motor.detener();
   editT = null;
+  slides?.alMover();
 };
 
 // El rango donde suena natural: la original es 0, hasta 5 medios tonos más agudo y 6 más grave.
@@ -4548,6 +4537,7 @@ $('#onda').onclick = (e) => {
   const t = Math.max(0, (e.offsetX + huincha.x) / huincha.ancho) * largo();
   if (mirando()) { cursor = t; huincha.hasta = 0; return; }
   if (editando()) irEdicion(t);                // la línea de edición va justo al punto tocado
+  if (slides?.editando()) { huincha.hasta = 0; motor.ir(t); return slides.alMover(); }   // marcando slides: justo al punto tocado
   const seccion = motor.sonando && ordenadas().filter((x) => x.t <= t).at(-1);
   if (seccion) return motor.pedirSeccion(seccion.id);
   huincha.hasta = 0;
@@ -4583,35 +4573,6 @@ $('#playRemix').onclick = async () => {
   await motor.reproducir();
 };
 $('#limpiarRemix').onclick = () => { if (!actual) return; actual.remix = []; if (!mirando()) motor.usarRemix(false); guardar(); pintarSecciones(); };
-$('#verEscritura').onclick = () => { $('#escritura').hidden = !$('#escritura').hidden; };
-
-$('#abrirProyector').onclick = () => window.open('./proyector.html', 'km-proyector', 'width=900,height=560');
-$('#anticipo').onchange = () => enviarLetra(true);
-$('#fondo').onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => { fondo = r.result; enviarLetra(true); };
-  r.readAsDataURL(f);
-};
-$('#sinFondo').onclick = () => { fondo = ''; $('#fondo').value = ''; enviarLetra(true); };
-$('#cargarLetra').onclick = () => {
-  const partes = $('#textoLetra').value.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  if (!actual || !partes.length) return;
-  actual.lyrics.push(...partes.map((text) => ({ id: datos.nuevoId(), t: null, text })));
-  $('#textoLetra').value = '';
-  guardar();
-  pintarLetras();
-};
-$('#marcarLetra').onclick = () => {
-  const l = actual?.lyrics.find((x) => x.t === null);
-  if (!l) { $('#escritura').hidden = false; return aviso('Escribe la letra primero'); }
-  l.t = aqui();
-  guardar();
-  pintarLetras();
-  enviarLetra(true);
-};
-
 // Ajustes
 function bajarKmt(c) {
   const a = el('a', { href: URL.createObjectURL(datos.exportar(c)), download: `${c.titulo}.kmt` });
@@ -5892,6 +5853,13 @@ compasCues = crearCompases({
   alCambiar: () => { if (!mirando()) motor.enCola = null; pintarSecciones(); },
   alRitmo: (m, ancla) => abrirRitmoCompas(m, ancla),
 });
+slides = crearSlides({
+  $, el, api: nube.api, completa: keynonia.completa, datos, motor, cancion: () => actual, aqui, mirando, reloj, aviso, sigla, tituloVisible,
+  lugar: (c) => (repertorio_?.id && canciones.includes(c) ? { org: repertorio_.org, rep: repertorio_.id, copia: lugarEnRep(c) } : { org: leerOrg() }),
+  guardar: async (c) => { await datos.guardar(c); pintarHistorial(); },
+  alAbrir: () => { if (editor) salirDeEditar(); abrirPanel(null); document.body.classList.remove('vistaFaders'); },
+  alCambiar: () => { pintarSecciones(); pintarMezcla(); },
+});
 // Tempo automatizado: crea una copia de la canción con el audio estirado (mismo tono). La original no se toca.
 let preparando = false;
 async function prepararTempoUI() {
@@ -6036,7 +6004,6 @@ try {
 aplicarSalidasWin();
 // Si el permiso ya está dado, el MIDI queda listo sin abrir la pantalla.
 navigator.permissions?.query({ name: 'midi' }).then((p) => p.state === 'granted' && midi.activar()).catch(() => {});
-cada(() => enviarLetra(false), 100);
 // Un error al dibujar un cuadro no puede detener la animación: la pantalla se congelaría con la música sonando.
 let errorCuadro = 0;
 (function animar() {
@@ -6358,7 +6325,7 @@ addEventListener('pointerdown', mantenerPantalla, true);
     clearTimeout(repintarLuego);
     repintarLuego = setTimeout(() => { pintarMezcla(); pintarPistas(); daw?.pintar(); }, k === 'vol' || k === 'pan' ? 700 : 20);
   }
-  const PESADOS = ['portada', 'midi', 'lyrics', 'plan', 'kids', 'mix', 'tracks', 'derechos'];
+  const PESADOS = ['portada', 'midi', 'lyrics', 'slides', 'plan', 'kids', 'mix', 'tracks', 'derechos'];
   const sinBlobs = (k, v) => (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? undefined : v);
   const fichaDe = (c) => ({
     f: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => !PESADOS.includes(k))), sinBlobs)),

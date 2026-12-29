@@ -48,7 +48,7 @@ export function configBorrador(c, conSalidas, conTransiciones) {
 export const huellaDe = (c) => huella(JSON.stringify(configDe(c)));
 
 // Lo que, si no viene, es porque allá ya no está. (La base ausente vale 1; las listas nunca se borran.)
-const SE_QUITAN = ['ajusteVol', 'padNota', 'clickGen', 'guiaGen', 'auto', 'tempos', 'compases', 'compasDen', 'conteo', 'fin', 'enBucle'];
+const SE_QUITAN = ['ajusteVol', 'padNota', 'clickGen', 'guiaGen', 'auto', 'tempos', 'compases', 'compasDen', 'conteo', 'fin', 'enBucle', 'slides'];
 const SE_QUITAN_PISTA = ['vol', 'pan', 'mute', 'solo', 'apagada', 'clips'];
 
 // Pone la configuración recibida sobre la canción del equipo. Los audios no se tocan.
@@ -68,7 +68,7 @@ export function aplicarConfig(c, cfg, { exacto = false } = {}) {
 // ---------- Qué cambió una persona ----------
 // Se comparan resúmenes que no miran lo que el programa cambia solo, ni los «solo» (escuchar una pista es cosa del momento).
 const INTERNOS = new Set(['grupos', 'escala', 'tonoAudioOk', 'tonalidadManual', 'artista_id', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
-  'derechos', 'firmaCatalogo', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'duracion', 'tracks', 'mix', 'sections', 'remix', 'fin', 'lyrics',
+  'derechos', 'firmaCatalogo', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'duracion', 'tracks', 'mix', 'sections', 'remix', 'fin', 'lyrics', 'slides',
   'bpm', 'compas', 'compasDen', 'tempos', 'compases', 'ajusteVol', 'baseVol']);
 const NOMBRES = { volumenes: 'volúmenes', muteos: 'muteos', marcas: 'marcas', tempo: 'tempo', otros: 'datos de la canción' };
 const vacio = (v) => v === undefined || v === null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length);
@@ -87,7 +87,7 @@ export function resumen(c) {
   const partes = {
     volumenes: [pistas.map((t) => [t.id, nivel(t)]).filter(movido), mix.map(([k, m]) => [k, nivel(m)]).filter(movido), cfg.ajusteVol || 0, cfg.baseVol || 0],
     muteos: [pistas.filter((t) => t.mute || t.apagada).map((t) => [t.id, !!t.mute, !!t.apagada]), mix.filter(([, m]) => m.mute).map(([k]) => k)],
-    marcas: [[...(cfg.sections || [])].sort((a, b) => a.t - b.t).map((x) => [x.name, num(x.t, 0)]), cfg.remix || [], cfg.fin ?? null, cfg.lyrics || []],
+    marcas: [[...(cfg.sections || [])].sort((a, b) => a.t - b.t).map((x) => [x.name, num(x.t, 0)]), cfg.remix || [], cfg.fin ?? null, cfg.lyrics || [], ...(cfg.slides?.length ? [cfg.slides] : [])],   // sin marcas de slides, el resumen queda igual que antes
     tempo: [num(cfg.bpm, 0), num(cfg.compas, 0), cfg.compasDen || 0, cfg.tempos || 0, cfg.compases || 0],
     otros: [resto, pistas.map(({ id, vol, base, pan, mute, solo, apagada, ...t }) => [id, t]),
       mix.map(([k, { vol, base, pan, mute, solo, ...m }]) => [k, m]).filter(([, m]) => Object.values(m).some(Boolean)),

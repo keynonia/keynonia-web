@@ -75,6 +75,7 @@ export async function prepararTempo({ cancion, ctx, avance = () => {}, cancelado
     });
     if (cancion.fin > 0) copia.fin = v.reloj.aNuevo(cancion.fin);
     if (copia.lyrics) copia.lyrics = copia.lyrics.map((x) => (x.t === null ? x : { ...x, t: v.reloj.aNuevo(x.t) }));
+    if (copia.slides) copia.slides = copia.slides.map((x) => ({ ...x, t: v.reloj.aNuevo(x.t) }));
     // Las demás automatizaciones van atadas a su sección: se recolocan igual.
     const { master, ...resto } = copia.auto || {};
     const secs = new Map(v.sections.map((s) => [s.id, s]));
