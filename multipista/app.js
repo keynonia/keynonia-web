@@ -3175,7 +3175,7 @@ cada(() => {
   const i = canciones.indexOf(c);
   if (i >= 0) difusion.avisarCancion(repertorio_, { posicion: i + 1, total: canciones.length, cancionId: c.cancion_id, titulo: c.titulo });
 }, 300);
-// Las marcas de slides: el proyectero recibe cada una un tiempo antes de que se cante.
+// Las marcas de slides: el proyectero recibe cada una dos tiempos antes de que se cante.
 const avisarSlides = crearAvisador({ motor, avisar: (c, m) => difusion.avisarSlide(repertorio_, { cancionId: c.cancion_id, miId: lugarEnRep(c), titulo: c.titulo, ...m }) });
 cada(() => avisarSlides(!!repertorio_?.id && !abriendoRep && !slides?.editando() && canciones.includes(motor.cancion)), 50);
 // El proyectero abre, cambia y cierra junto con Multipista: se cuenta qué repertorio está puesto y qué canción está abierta.

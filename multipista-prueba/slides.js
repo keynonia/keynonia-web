@@ -1,5 +1,5 @@
 // Vista «Proyectero»: la línea de tiempo arriba y, abajo, los slides de la canción tal como están en el proyectero.
-// Con «Editar» se marca, mientras suena, dónde empieza cada slide; al tocar, el proyectero los recibe un tiempo antes.
+// Con «Editar» se marca, mientras suena, dónde empieza cada slide; al tocar, el proyectero los recibe dos tiempos antes.
 import { componer, hallarMarca, numero, marcaDe, conIdentidad, ordenar, poner, vigente, adelante, traer, ediciones } from './slides-datos.js';
 import { colorDe } from './colores.js';
 import { crearOido } from './letra-red.js';
@@ -298,7 +298,7 @@ export function crearSlides({ $, el, api, completa, enVivo, datos, motor, cancio
   };
 }
 
-// Mientras suena, avisa el slide que toca, un tiempo antes. Vale con la vista abierta o cerrada.
+// Mientras suena, avisa el slide que toca, dos tiempos antes. Vale con la vista abierta o cerrada.
 export function crearAvisador({ motor, avisar }) {
   let ultimo = null;
   return (permitido) => {

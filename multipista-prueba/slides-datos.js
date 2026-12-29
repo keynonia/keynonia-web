@@ -31,9 +31,11 @@ export function poner(lista, nueva) {
 }
 export const vigente = (lista, t) => { let r = -1; lista.forEach((m, i) => { if (m.t <= t + 1e-6 && (r < 0 || m.t >= lista[r].t)) r = i; }); return r; };
 
-// El momento que se muestra: un tiempo (un pulso) más adelante de lo que suena, siguiendo los saltos que ya están decididos.
+// El momento que se muestra: dos tiempos más adelante de lo que suena, siguiendo los saltos que ya están decididos.
+// En canciones lentas no pasa de TOPE segundos, para no quitar la línea que todavía se canta.
+const TIEMPOS = 2, TOPE = 1.2;
 export function adelante(c, t, salto = null) {
-  const r = rejilla(c), p = r.tiempoDe(r.pulsoDe(t) + 1);
+  const r = rejilla(c), p = Math.min(r.tiempoDe(r.pulsoDe(t) + TIEMPOS), t + TOPE);
   if (!salto || p < salto.en) return p;
   return salto.a == null ? Math.max(t, salto.en - 0.001) : salto.a + (p - salto.en);
 }
