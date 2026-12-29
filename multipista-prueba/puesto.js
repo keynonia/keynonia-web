@@ -20,7 +20,7 @@ export function crearPuesto({ api, difundir, manda, ahora = Date.now, reintento 
     return true;
   }
   // e: { org, rep, cancion (la copia de la iglesia), filas (cambia al agregar, sacar u ordenar) } o null si no hay repertorio.
-  return async function mirar(e) {
+  async function mirar(e) {
     if (ocupado || ahora() < espera || (partio && clave(e) === hecho)) return;
     if (cedido && cedido === clave(e && { ...e, filas: '' })) return;   // el de otro equipo sigue hasta que aquí se use este
     cedido = null;
@@ -36,5 +36,8 @@ export function crearPuesto({ api, difundir, manda, ahora = Date.now, reintento 
       hecho = clave(e);
     } catch { espera = ahora() + reintento; }   // sin internet: se intenta de nuevo, siempre con lo último
     finally { ocupado = false; }
-  };
+  }
+  // Al cerrarse solo uno pasado, se avisa aunque este equipo recién haya partido. Solo cierra ese: si hay otro puesto, no lo toca.
+  mirar.cerrar = async (r) => { await cerrar(r); if (mio?.rep === r.rep) mio = null; };
+  return mirar;
 }

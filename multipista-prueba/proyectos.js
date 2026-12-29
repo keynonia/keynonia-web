@@ -17,6 +17,7 @@ const MAX_BYTES = 300000;
 import { traducir, emparejar } from './pistas.js';
 import { escalaNueva } from './escala.js';
 import { normalizar, fundirBase, limpiarBases } from './base.js';
+import { huella, heredarSlides, anotarHeredadas, conMarcas } from './herencia-slides.js';
 
 
 // JSON sin blobs ni buffers, por si algo pesado se coló.
@@ -32,12 +33,6 @@ export function configDe(c, conSalidas = false, conTransiciones = false) {
   return limpio(r);
 }
 
-// Hash corto del contenido, para saber si algo cambió.
-function huella(texto) {
-  let h = 2166136261;
-  for (let i = 0; i < texto.length; i++) h = Math.imul(h ^ texto.charCodeAt(i), 16777619);
-  return `${texto.length}:${(h >>> 0).toString(36)}`;
-}
 // Borrador: la misma configuración, sin lo que solo vale en este equipo.
 const SOLO_EQUIPO = ['respaldoSeguro', 'fueraSetList', 'guardarEn', 'firmaCatalogo', 'derechos'];
 export function configBorrador(c, conSalidas, conTransiciones) {
@@ -48,7 +43,7 @@ export function configBorrador(c, conSalidas, conTransiciones) {
 export const huellaDe = (c) => huella(JSON.stringify(configDe(c)));
 
 // Lo que, si no viene, es porque allá ya no está. (La base ausente vale 1; las listas nunca se borran.)
-const SE_QUITAN = ['ajusteVol', 'padNota', 'clickGen', 'guiaGen', 'auto', 'tempos', 'compases', 'compasDen', 'conteo', 'fin', 'enBucle', 'slides'];
+const SE_QUITAN = ['ajusteVol', 'padNota', 'clickGen', 'guiaGen', 'auto', 'tempos', 'compases', 'compasDen', 'conteo', 'fin', 'enBucle', 'slides', 'slidesCat'];
 const SE_QUITAN_PISTA = ['vol', 'pan', 'mute', 'solo', 'apagada', 'clips'];
 
 // Pone la configuración recibida sobre la canción del equipo. Los audios no se tocan.
@@ -68,7 +63,7 @@ export function aplicarConfig(c, cfg, { exacto = false } = {}) {
 // ---------- Qué cambió una persona ----------
 // Se comparan resúmenes que no miran lo que el programa cambia solo, ni los «solo» (escuchar una pista es cosa del momento).
 const INTERNOS = new Set(['grupos', 'escala', 'tonoAudioOk', 'tonalidadManual', 'artista_id', 'enviadoPor', 'desdeRespaldo', 'borradorDe',
-  'derechos', 'firmaCatalogo', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'duracion', 'tracks', 'mix', 'sections', 'remix', 'fin', 'lyrics', 'slides',
+  'derechos', 'firmaCatalogo', 'respaldoSeguro', 'fueraSetList', 'guardarEn', 'duracion', 'tracks', 'mix', 'sections', 'remix', 'fin', 'lyrics', 'slides', 'slidesCat',
   'bpm', 'compas', 'compasDen', 'tempos', 'compases', 'ajusteVol', 'baseVol']);
 const NOMBRES = { volumenes: 'volúmenes', muteos: 'muteos', marcas: 'marcas', tempo: 'tempo', otros: 'datos de la canción' };
 const vacio = (v) => v === undefined || v === null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length);
@@ -104,8 +99,8 @@ const firmaSonido = (c) => JSON.stringify([c.tracks.map((t) => [t.id, t.ch, t.cl
 function configDeCatalogo(fila) {
   const { tracks = [], revisada, ...resto } = fila.datos || {};
   const { id, titulo, artista, version, etiquetas, tonalidad, bpm, compas } = fila;
-  return { ...resto, titulo, artista, version, etiquetas, tonalidad, bpm: Number(bpm), compas,
-    tracks: tracks.map(({ clave, bytes, ...t }) => t) };
+  return anotarHeredadas({ ...resto, titulo, artista, version, etiquetas, tonalidad, bpm: Number(bpm), compas,
+    tracks: tracks.map(({ clave, bytes, ...t }) => t) });
 }
 
 const COLUMNAS_VALIDAS = {
@@ -248,7 +243,8 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
       ...fila.datos, ...propias,
       tracks: (fila.datos.tracks || []).map((p) => ({ ...(porId.get(p.id) || {}), ...(p.salida && { salida: p.salida }), clave: p.clave, bytes: p.bytes, id: p.id })),
     };
-    for (const k of [...SE_QUITAN, 'baseVol']) if (!(k in propias)) delete nuevos[k];
+    for (const k of [...SE_QUITAN, 'baseVol']) if (!(k in propias) && k !== 'slides') delete nuevos[k];   // las marcas de slides solo se quitan si se borraron a propósito ([])
+    delete nuevos.slidesCat;
     if (JSON.stringify(nuevos).length > MAX_BYTES) throw new Error('El proyecto es demasiado grande');
     const [hecha] = await nube.api(`mt_canciones?id=eq.${c.id}&select=actualizado`, { method: 'PATCH', headers: { prefer: 'return=representation' }, cuerpo: { ...columnas, datos: nuevos } });
     return { cat: hecha?.actualizado };
@@ -371,7 +367,10 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     const vistas = new Set(enMemoria.map((c) => c.id));
     return [...enMemoria, ...(await datos.todas()).filter((c) => !vistas.has(c.id))].filter(elegible);
   }
-  const datosDelCatalogo = async (id) => (await nube.api(`mt_canciones?select=datos&id=eq.${id}`))[0]?.datos;
+  const datosDelCatalogo = async (id) => {
+    const [f] = await nube.api(`mt_canciones?select=datos,bpm&id=eq.${id}`);
+    return f && { ...f.datos, bpm: Number(f.bpm) };
+  };
   let trayendo = Promise.resolve();
   // lista: solo esas canciones (al abrir un repertorio). abierta: también la que está a la vista.
   function traer(opciones) { const r = trayendo.then(() => traerYa(opciones)); trayendo = r.catch(() => {}); return r; }
@@ -400,8 +399,8 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
           const base = f ? await datosDelCatalogo(c.id) : null;
           if (huellaDe(c) !== antes) continue;       // la tocaron mientras llegaba
           const copia = JSON.parse(JSON.stringify({ ...c, portada: null, tracks: c.tracks.map(({ blob, ...t }) => t) }));
-          if (!otroProyecto && !(base && fundirBase(copia, base))) { e.baseCat = f.actualizado; continue; }
-          const pintar = await aplicar(c, () => { if (otroProyecto) aplicarConfig(c, r.datos); if (base) fundirBase(c, base); });
+          if (!otroProyecto && !(base && [fundirBase(copia, base), heredarSlides(copia, base)].some(Boolean))) { e.baseCat = f.actualizado; continue; }
+          const pintar = await aplicar(c, () => { if (otroProyecto) aplicarConfig(c, r.datos); if (base) { fundirBase(c, base); heredarSlides(c, base); } });
           estado[c.id] = { ...e, hash: huellaDe(c), ref: resumen(c), ...(otroProyecto && { visto: r.actualizado }), ...(base && { baseCat: f.actualizado }) };
           pintar();
           continue;
@@ -409,7 +408,15 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
         // Sin proyecto propio, se sigue al catálogo: si la cuenta maestra lo actualizó, llega acá.
         e = estado[c.id] ||= { hash: huellaDe(c), ref: resumen(c) };
         if (!f) continue;
-        if (!e.cat) { e.cat = f.actualizado; continue; }   // primera vez: lo que hay ya es lo del catálogo
+        if (!e.cat) {   // primera vez: lo que hay ya es lo del catálogo. Solo pueden faltarle las marcas de slides
+          if (c.slides === undefined && !admin && quieto(c, abierta)) {
+            const antes = huellaDe(c), base = await datosDelCatalogo(c.id);
+            if (huellaDe(c) !== antes) continue;
+            if (conMarcas(base)) { const pintar = await aplicar(c, () => heredarSlides(c, base)); Object.assign(e, { hash: huellaDe(c), ref: resumen(c) }); pintar(); }
+          }
+          e.cat = f.actualizado;
+          continue;
+        }
         if (e.cat === f.actualizado || e.aqui || !quieto(c, abierta)) continue;
         const antes = huellaDe(c);
         const [fila] = await nube.api(`mt_canciones?select=*&id=eq.${c.id}`);
@@ -437,6 +444,21 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
     igualar(c, { cat: fila.actualizado });
     pintar();
     return true;
+  }
+
+  // Marcas de slides que cada iglesia hizo en esta canción (solo las ve la cuenta maestra).
+  const marcasDeIglesias = (id) => nube.api('rpc/mt_slides_de_iglesias', { cuerpo: { p_cancion: id } });
+  // Lleva al catálogo las de una iglesia. `version`: la que se mostró; si la iglesia las cambió mientras tanto, falla.
+  async function llevarMarcas(id, org, version) {
+    const r = await nube.api('rpc/mt_llevar_slides', { cuerpo: { p_cancion: id, p_organizacion: org, p_version: version } });
+    cargarEstado();
+    const c = await buscar(id), e = estado[id];
+    if (!c || !elegible(c)) return r;
+    // Esta copia las toma ya: si después se actualiza el catálogo desde aquí, no las pisa con otras.
+    const pintar = await aplicar(c, () => automatico(c, () => { c.slides = r.slides; anotarHeredadas(c); }));
+    if (e) { if (e.cat === r.antes) e.cat = r.actualizado; if (!pendientes.has(id) && !e.duda) e.hash = huellaDe(c); guardarEstado(); }
+    pintar();
+    return r;
   }
 
   // ---------- Preguntas a la cuenta maestra ----------
@@ -592,6 +614,6 @@ export function crearProyectos({ nube, datos, canciones, org, ocupada, avisar = 
   setTimeout(() => traer({ abierta: true }), 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { espera.hasta = 0; traer({ abierta: true }); } });
   addEventListener('online', () => { espera.hasta = 0; subir(); traer(); });
-  return { traer, subir, adoptarDelCatalogo, migrarSalidas, migrarTransiciones, automatico, repasar, porRevisar, enPantalla,
+  return { traer, subir, adoptarDelCatalogo, marcasDeIglesias, llevarMarcas, migrarSalidas, migrarTransiciones, automatico, repasar, porRevisar, enPantalla,
     siguientePregunta, preguntar, responder, subirAhora, rol, esMaestra, pendientes: () => pendientes.size + pendientesB.size };
 }

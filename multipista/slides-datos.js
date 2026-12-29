@@ -55,7 +55,6 @@ export function alRepetir(c, ini, fin, en) {
 export function alCortar(c, ini, fin) {
   if (!c.slides) return;
   c.slides = c.slides.filter((m) => m.t < ini - 1e-6 || m.t >= fin - 1e-6).map((m) => (m.t >= fin - 1e-6 ? { ...m, t: m.t - (fin - ini) } : m));
-  if (!c.slides.length) delete c.slides;
 }
 
 // La letra se pide siempre a la base real: la canción de la iglesia, lo cambiado en ese repertorio y lo editado en el proyectero.

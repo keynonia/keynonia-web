@@ -227,7 +227,7 @@ export function crearSlides({ $, el, api, completa, enVivo, datos, motor, cancio
       const r = d.returnValue || (obligado || cancion() !== e.c ? 'guardar' : '');
       if (!r) return false;
       if (r === 'guardar') {
-        if (e.marcas.length) e.c.slides = e.marcas; else delete e.c.slides;
+        e.c.slides = e.marcas;   // vacía también se guarda: así se sabe que se borraron a propósito
         await guardar(e.c);
         aviso('Marcas guardadas', 2500);
       }

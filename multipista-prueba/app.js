@@ -19,6 +19,8 @@ import * as difusion from './difusion.js';
 import { crearPuesto } from './puesto.js';
 import { crearSlides, crearAvisador } from './slides.js';
 import { seccionMarcada } from './slides-datos.js';
+import { mismoAudio } from './herencia-slides.js';
+import { esActual, tocaCerrar, hoy as hoyEs } from './rep-pasado.js';
 import { alRepetir, alCortar } from './slides-datos.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
@@ -1854,7 +1856,12 @@ const sello = (o) => ({ ...o, rev: Date.now() });
 const canalRep = typeof BroadcastChannel === 'function' ? new BroadcastChannel('km-repertorio') : null;
 async function adoptarRepGuardado() {
   const g = await datos.leerAjuste('repertorio').catch(() => undefined);
-  if (g && (g.rev || 0) > (repertorio_?.rev || 0)) { repertorio_ = g; pintarRep(); return true; }
+  if (g && (g.rev || 0) > (repertorio_?.rev || 0)) {
+    repertorio_ = g;
+    if (g.id && !esActual(g)) elegirPasado(g.id);   // lo abrieron a propósito en otra ventana
+    pintarRep();
+    return true;
+  }
   return false;
 }
 async function guardarRep() {
@@ -2075,7 +2082,7 @@ async function abrirDeKeynonia(org, r, { elegida, callado } = {}) {
   if (borrador()) return $('#dSalir').showModal();
   if (abriendoRep) return;
   abriendoRep = true;
-  if (!callado) abriendoPuesto = { org, id: r.id };
+  if (!callado) { abriendoPuesto = { org, id: r.id }; elegirPasado(esActual(r) ? null : r.id); }
   const listaDeAntes = canciones;
   try {
     const [filas, catalogo, transiciones] = await Promise.all([nube.cancionesDeRep(r.id), nube.catalogo(), opcionesRep.leer(r.id).catch(() => null)]);
@@ -2524,6 +2531,32 @@ datos.leerAjuste('repertorio').then((r) => {
   if (borrador()) $('#dSalir').showModal();   // quedó sin enviar la vez anterior
   cerrarSiEsAjeno();
 }).catch(() => {});
+// El repertorio que ya pasó a «Anteriores» se cierra solo. Si se abrió uno anterior a propósito, se respeta hasta cerrar el programa.
+const elegirPasado = (id) => { try { if (id) sessionStorage.setItem('km-pasado', id); else sessionStorage.removeItem('km-pasado'); } catch { /* sin almacenamiento */ } };
+const pasadoElegido = () => { try { return sessionStorage.getItem('km-pasado'); } catch { return null; } };
+const sonoHace = () => { try { return Number(localStorage.getItem('km-sono')) || 0; } catch { return 0; } };
+let mirandoPasado = false;
+async function cerrarSiPaso() {
+  if (motor.sonando) { try { localStorage.setItem('km-sono', Date.now()); } catch { /* sin almacenamiento */ } return; }
+  const r = repertorio_;
+  const libre = () => repertorio_ === r && !motor.sonando && !abriendoRep && !subiendoRep && !subiendo && !editor && !slides?.editando()
+    && !document.querySelector('dialog[open], :popover-open') && (r.firma === JSON.stringify(paraKeynonia()) || r.fecha < hoyEs(new Date(Date.now() - 48 * 3600e3)));   // primero sube lo que falte; si no pudo en dos días, igual se cierra
+  if (mirandoPasado || !listaPuesta || !tocaCerrar(r, { elegido: pasadoElegido(), sono: sonoHace() }) || !libre() || !navigator.onLine || !nube.correo()) return;
+  mirandoPasado = true;
+  try {
+    // Quizás lo cambiaron de día en Keynonia: manda la fecha de allá.
+    const [fila] = await nube.api(`repertorios?select=fecha&id=eq.${r.id}`);
+    if (!fila || !libre()) return;
+    if (fila.fecha !== r.fecha) { r.fecha = fila.fecha; await guardarRep(); }
+    if (!tocaCerrar(r, { elegido: pasadoElegido(), sono: sonoHace() }) || !libre()) return;
+    await mirarPuesto?.cerrar({ org: r.org, rep: r.id }).catch(() => {});
+    if (!libre()) return;
+    await cerrarRepertorio();
+    aviso(`«${r.titulo}» ya pasó y se cerró. Está en En Vivo → Anteriores`, 7000);
+  } catch { /* sin internet: se mira de nuevo más tarde */ } finally { mirandoPasado = false; }
+}
+cada(cerrarSiPaso, 10000);
+if (!CONTROL) setTimeout(cerrarSiPaso, 2500);
 // Un repertorio guardado aquí que no es de una organización de esta cuenta se cierra.
 async function cerrarSiEsAjeno() {
   const org = repertorio_?.org;
@@ -4637,6 +4670,40 @@ $('#menuCatalogo').onclick = () => {
   if (motor.sonando) return aviso('Detén la música primero', 4000);
   preguntarCatalogo(c.id);
 };
+// Marcas de slides de cada iglesia: la cuenta maestra elige cuáles van al catálogo, y de ahí llegan a las demás.
+$('#menuMarcas').onclick = async () => {
+  const c = enMenu;
+  $('#menuCancion').hidePopover();
+  if (!c) return;
+  const d = $('#dMarcasCat'), caja = $('#maLista');
+  $('#maTitulo').textContent = `Marcas de slides · «${c.titulo}»`;
+  $('#maCat').textContent = '';
+  caja.replaceChildren(el('p', { textContent: 'Buscando…' }));
+  d.showModal();
+  const pintar = async () => {
+    try {
+      const { catalogo, iglesias } = await proyectos.marcasDeIglesias(c.id);
+      if (!d.open) return;
+      const n = catalogo.slides?.length || 0;
+      $('#maCat').textContent = n ? `En el catálogo: ${n} marcas` : 'En el catálogo: ninguna';
+      caja.replaceChildren(...(iglesias.length ? iglesias.map((x) => {
+        const igual = JSON.stringify(x.datos.slides) === JSON.stringify(catalogo.slides), calza = mismoAudio(catalogo, x.datos);
+        const b = el('button', { className: 'tecla activo', type: 'button', textContent: igual ? '✓ En el catálogo' : n ? 'Reemplazar' : 'Llevar al catálogo', disabled: igual || !calza });
+        b.onclick = async () => {
+          for (const y of caja.querySelectorAll('button')) y.disabled = true;
+          try {
+            await proyectos.llevarMarcas(c.id, x.organizacion_id, x.actualizado);
+            aviso(`Marcas de «${c.titulo}» en el catálogo`, 5000);
+          } catch (e) { aviso(`No se pudo: ${e.message}`, 7000); }
+          await pintar();
+        };
+        return el('div', { className: 'maFila' }, el('span', {}, el('b', { textContent: x.nombre }),
+          el('small', { textContent: `${x.datos.slides.length} marcas · ${new Date(x.actualizado).toLocaleDateString('es-CL')}${calza ? '' : ' · otros cortes o tempo: no calzan'}` })), b);
+      }) : [el('p', { textContent: 'Ninguna iglesia ha marcado esta canción' })]));
+    } catch (e) { caja.replaceChildren(el('p', { textContent: `No se pudo leer: ${e.message}` })); }
+  };
+  await pintar();
+};
 $('#menuEditar').onclick = async () => {
   const c = enMenu;
   $('#menuCancion').hidePopover();
@@ -4926,7 +4993,7 @@ function opcionesCancion(c, ancla) {
   pintarVol(c);
   $('#menuVol').hidden = soloMidi(c);
   $('#menuKeynonia').disabled = $('#menuEnviar').disabled = soloMidi(c);     // un proyecto MIDI no va a Keynonia
-  $('#menuCatalogo').hidden = !!CONTROL || !proyectos.esMaestra() || !(c.nube || c.firmaSubida);
+  $('#menuMarcas').hidden = $('#menuCatalogo').hidden = !!CONTROL || !proyectos.esMaestra() || !(c.nube || c.firmaSubida);
   $('#menuEstado').textContent = estadoDeSubida(c);
   menu.showPopover();
   lugarMenu = ancla.getBoundingClientRect();

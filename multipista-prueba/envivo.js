@@ -1,4 +1,5 @@
 // Los repertorios, con la misma pinta que «En Vivo» de Keynonia.
+import { esActual } from './rep-pasado.js';
 const nodo = (tag, className, ...hijos) => {
   const n = document.createElement(tag);
   if (className) n.className = className;
@@ -22,14 +23,13 @@ const foto = (url, clase) => {
   return caja;
 };
 const fecha = (f, formato) => new Date(`${f}T12:00:00`).toLocaleDateString('es-CL', formato);
-const hoy = () => new Date().toLocaleDateString('sv');   // AAAA-MM-DD de aquí
 
 let vista = 'actuales';
 
 // «abierto»: el repertorio puesto en el Set List; aquí se ve cuál es y se cierra.
 export function pintarRepertorios(caja, repertorios, opciones) {
   const { abrir, crear, abierto } = opciones;
-  const actual = (r) => !r.fecha || r.fecha >= hoy();
+  const actual = (r) => esActual(r);
   const lista = repertorios.filter((r) => actual(r) === (vista === 'actuales'));
   lista.sort((a, b) => (vista === 'actuales' ? 1 : -1) * String(a.fecha || '').localeCompare(String(b.fecha || '')));
   const pestana = (id, texto) => {

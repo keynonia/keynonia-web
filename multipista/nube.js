@@ -8,6 +8,7 @@ import { emparejar, traducir } from './pistas.js';
 import { CAMPOS_REP, sinOpciones } from './opciones-rep.js';
 import { armarDesdeZip, armarDesdeRespaldo, portadaPorDefecto } from './nube/recibir.js';
 import { normalizar, limpiarBases } from './base.js';
+import { anotarHeredadas } from './herencia-slides.js';
 
 const SUPABASE = 'https://awjkpafyrcblglnvmkyp.supabase.co';
 const CLAVE = 'sb_publishable_POJ4tKW3DWWo3BZvT0MiGw_0ag53ZEv';   // es pública
@@ -298,6 +299,8 @@ export async function subir(c, motor, avance, { aMano = false } = {}) {
   if (aMano) fila.datos = normalizar(JSON.parse(JSON.stringify(fila.datos)));
   for (const k of ['tonoPedido', 'fueraSetList', 'aMano', 'guardarEn', 'respaldoSeguro']) delete fila.datos[k];   // cosas de este equipo
   if (aMano && previa) { if (previa.datos.tono === undefined) delete fila.datos.tono; else fila.datos.tono = previa.datos.tono; }
+  if (fila.datos.slides === undefined && previa?.datos.slides) fila.datos.slides = previa.datos.slides;   // marcas llevadas al catálogo desde otra copia
+  delete fila.datos.slidesCat;
   fila.datos.revisada = aprobada;
   // Quién la envió y de qué borrador viene se conservan; en una nueva de otra cuenta, se anota.
   for (const k of ['enviadoPor', 'desdeRespaldo', 'borradorDe']) if (previa?.datos[k] !== undefined) fila.datos[k] = previa.datos[k];
@@ -482,5 +485,5 @@ export async function descargar(id, orden, avance) {
     avance(`Descargando ${++hechas} de ${total}`, hechas, total);
     return cerrado;
   }, orden);
-  return { ...c, nube: true };
+  return anotarHeredadas({ ...c, nube: true });
 }
