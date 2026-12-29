@@ -40,6 +40,12 @@ export function adelante(c, t, salto = null) {
   return salto.a == null ? Math.max(t, salto.en - 0.001) : salto.a + (p - salto.en);
 }
 
+// ¿La sección que está en ese instante tiene slides marcados? Si no los tiene, manda su propio aviso (la nota de la sección).
+export function seccionMarcada(c, t) {
+  const l = [...(c?.sections || [])].sort((a, b) => a.t - b.t), i = l.findLastIndex((s) => s.t <= t + 0.05);
+  return i >= 0 && !!c.slides?.some((m) => m.t >= l[i].t - 0.05 && m.t < (l[i + 1]?.t ?? Infinity) - 0.05);
+}
+
 // Al repetir o cortar una parte de la canción, las marcas se mueven con el audio.
 export function alRepetir(c, ini, fin, en) {
   if (!c.slides?.length) return;

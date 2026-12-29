@@ -188,7 +188,7 @@ export function avisos(marcas, { desde, hasta, salto, adelanto, ultima }) {
     const marca = queSuena(p);
     const clave = marca && `${marca.t}|${marca.nota}`;
     if (!marca || clave === ultima) continue;
-    envios.push({ en: p, nota: marca.nota });
+    envios.push({ en: p, nota: marca.nota, t: marca.t });   // t: dónde empieza la sección anunciada
     ultima = clave;
   }
   return { envios, ultima };

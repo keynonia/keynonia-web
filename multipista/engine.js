@@ -1492,9 +1492,9 @@ export class Motor {
         const { envios, ultima } = avisos(m.marcas, {
           desde: this.midiDesde, hasta, salto: this.salto, adelanto: 60 / rejilla(this.cancion).bpmEn(this.posicion()), ultima: this.avisada,
         });
-        for (const { en, nota } of envios) {
+        for (const { en, nota, t } of envios) {
           const on = this.aCtx(en);
-          this.alNotaMidi?.(m, nota, on - this.ctx.currentTime);
+          this.alNotaMidi?.(m, nota, on - this.ctx.currentTime, t);
           if (!m.salida) continue;
           this.midi.nota(m.salida, m.canal, nota, 100, on);
           this.abiertas.push({ salida: m.salida, canal: m.canal, nota, on, off: on + 0.1 });

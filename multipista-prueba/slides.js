@@ -1,6 +1,6 @@
 // Vista «Proyectero»: la línea de tiempo arriba y, abajo, los slides de la canción tal como están en el proyectero.
 // Con «Editar» se marca, mientras suena, dónde empieza cada slide; al tocar, el proyectero los recibe dos tiempos antes.
-import { componer, hallarMarca, numero, marcaDe, conIdentidad, ordenar, poner, vigente, adelante, traer, ediciones } from './slides-datos.js';
+import { componer, hallarMarca, numero, marcaDe, conIdentidad, ordenar, poner, vigente, adelante, seccionMarcada, traer, ediciones } from './slides-datos.js';
 import { colorDe } from './colores.js';
 import { crearOido } from './letra-red.js';
 const CADA = 5000, COMPLETA = 60000;       // cada cuánto se vuelve a leer lo editado, y la letra entera
@@ -299,13 +299,16 @@ export function crearSlides({ $, el, api, completa, enVivo, datos, motor, cancio
 }
 
 // Mientras suena, avisa el slide que toca, dos tiempos antes. Vale con la vista abierta o cerrada.
-export function crearAvisador({ motor, avisar }) {
+// `callar`: todavía no toca ninguna marca (antes de la primera, o al volver atrás).
+export function crearAvisador({ motor, avisar, callar = () => {} }) {
   let ultimo = null;
   return (permitido) => {
     const c = motor.sonando && permitido ? motor.cancion : null;
-    if (!c?.slides?.length) { ultimo = null; return; }
-    const i = vigente(c.slides, adelante(c, motor.posicion(), motor.proximoSalto()));
-    if (i < 0) { ultimo = null; return; }
+    if (!c?.slides?.length) { if (ultimo) callar(); ultimo = null; return; }
+    const t = adelante(c, motor.posicion(), motor.proximoSalto()), i = vigente(c.slides, t);
+    // En una sección sin marcas, la última marca de la sección anterior ya no vale: manda el aviso de la sección.
+    const ajena = i >= 0 && !seccionMarcada(c, t) && c.sections?.some((s) => s.t <= t + 0.05 && s.t > c.slides[i].t + 0.05);
+    if (i < 0 || ajena) { if (ultimo) callar(); ultimo = null; return; }
     const m = c.slides[i], clave = `${c.id}|${m.t}|${m.seccion}|${m.slide}`;
     if (clave === ultimo) return;
     ultimo = clave;

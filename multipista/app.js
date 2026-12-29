@@ -18,6 +18,7 @@ import { crearAjustesRep } from './ajustes-rep.js';
 import * as difusion from './difusion.js';
 import { crearPuesto } from './puesto.js';
 import { crearSlides, crearAvisador } from './slides.js';
+import { seccionMarcada } from './slides-datos.js';
 import { alRepetir, alCortar } from './slides-datos.js';
 import * as puenteRed from './puente.js';
 import { crearAutomatizacion } from './automatizacion.js';
@@ -3157,11 +3158,15 @@ const ES_KEYNONIA = /ke[yi]non[ií]a/i;
 // Además del MIDI, el mismo aviso sale por internet a Keynonia (si hay repertorio de Keynonia,
 // sesión y permiso: administrador o delegado).
 const conSlides = (t) => {   // ¿la sección que está en ese instante tiene slides marcados?
-  const c = motor.cancion, l = [...(c?.sections || [])].sort((a, b) => a.t - b.t), i = l.findLastIndex((s) => s.t <= t + 0.05);
-  return i >= 0 && !!c.slides?.some((m) => m.t >= l[i].t - 0.05 && m.t < (l[i + 1]?.t ?? Infinity) - 0.05);
+  return seccionMarcada(motor.cancion, t);
 };
-const difundirNota = (nota, en = 0, slides = false) => difusion.avisar(repertorio_?.id ? repertorio_ : null, nota, en, slides);   // sin repertorio, va por el canal de Mis canciones
-motor.alNotaMidi = (m, nota, en) => { if (ES_KEYNONIA.test(m.name ?? m.nombre ?? '')) difundirNota(nota, en, conSlides(motor.posicion() + en)); };
+const cancionQueSuena = () => {
+  const c = motor.cancion, i = canciones.indexOf(c);
+  return i < 0 ? null : { cancion_id: c.cancion_id || null, mi_id: lugarEnRep(c) || null, titulo: c.titulo || '', posicion: i + 1 };
+};
+const difundirNota = (nota, en = 0, slides = false) => difusion.avisar(repertorio_?.id ? repertorio_ : null, nota, en, slides, cancionQueSuena());   // sin repertorio, va por el canal de Mis canciones
+// El aviso sale un golpe antes: vale la sección que se anuncia (`t`), no la que todavía suena.
+motor.alNotaMidi = (m, nota, en, t = motor.posicion() + en) => { if (ES_KEYNONIA.test(m.name ?? m.nombre ?? '')) difundirNota(nota, en, conSlides(t)); };
 
 difusion.alInformar((texto) => aviso(texto, 6000));
 // Cada vez que cambia la canción que suena (siguiente, salto con doble toque, reordenar…), Keynonia recibe «abre la canción N».
@@ -3173,11 +3178,13 @@ cada(() => {
   if (avisadaPos.id === c.id) return;
   avisadaPos.id = c.id;
   const i = canciones.indexOf(c);
-  if (i >= 0) difusion.avisarCancion(repertorio_, { posicion: i + 1, total: canciones.length, cancionId: c.cancion_id, titulo: c.titulo });
+  if (i >= 0) difusion.avisarCancion(repertorio_, { posicion: i + 1, total: canciones.length, cancionId: c.cancion_id, miId: lugarEnRep(c), titulo: c.titulo });
 }, 300);
 // Las marcas de slides: el proyectero recibe cada una dos tiempos antes de que se cante.
-const avisarSlides = crearAvisador({ motor, avisar: (c, m) => difusion.avisarSlide(repertorio_, { cancionId: c.cancion_id, miId: lugarEnRep(c), titulo: c.titulo, ...m }) });
+const avisarSlides = crearAvisador({ motor, callar: difusion.sinSlide, avisar: (c, m) => difusion.avisarSlide(repertorio_, { cancionId: c.cancion_id, miId: lugarEnRep(c), titulo: c.titulo, posicion: canciones.indexOf(c) + 1, ...m }) });
 cada(() => avisarSlides(!!repertorio_?.id && !abriendoRep && !slides?.editando() && canciones.includes(motor.cancion)), 50);
+// Mientras suena se repite la última orden, para el proyectero que se abrió tarde o se quedó sin internet.
+cada(() => difusion.latido(motor.sonando && repertorio_?.id && repertorio_.org && !abriendoRep && !slides?.editando() && canciones.includes(motor.cancion) ? repertorio_ : null), 250);
 // El proyectero abre, cambia y cierra junto con Multipista: se cuenta qué repertorio está puesto y qué canción está abierta.
 // Por ahora SOLO en la versión de Pruebas: en la real y en el programa instalado no hace nada (Matías, 29-12-2026).
 const mirarPuesto = esPrueba && !CONTROL ? crearPuesto({ api: nube.api, difundir: nube.difundir, manda: difusion.manda }) : null;
