@@ -7,6 +7,7 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
   let abierta = false;
   let ds = [], de = null, estado = '';       // slides a la vista, de qué canción son y qué decir si no hay
   let edicion = null;                        // { c, marcas, sig, antes, pila }
+  let ultimaPos = 0;
   let pedido = 0, visto = '', preguntando = false;
 
   const lista = () => (edicion ? edicion.marcas : ordenar(cancion()?.slides || []));
@@ -96,7 +97,9 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
     visto = clave;
     const nodos = $('#slLista').children;
     [...nodos].forEach((n, k) => { n.classList.toggle('aqui', k === i); n.classList.toggle('sigue', k === sig); });
-    (nodos[i] || nodos[sig])?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Se desliza solo la lista, nunca la pantalla entera.
+    const n = nodos[i] || nodos[sig], caja = $('#slLista');
+    if (n) caja.scrollTo({ top: caja.scrollTop + n.getBoundingClientRect().top - caja.getBoundingClientRect().top - (caja.clientHeight - n.offsetHeight) / 2, behavior: 'smooth' });
   }
 
   function tocar(i) {
@@ -228,6 +231,10 @@ export function crearSlides({ $, el, api, completa, datos, motor, cancion, lugar
       const n = $('#slMarcas');
       n.style.width = `${motor.duracion * porSeg}px`;
       n.style.transform = `translateX(${-x0}px)`;
+      // Un salto (tocar una sección, repetir) también deja listo el slide que sigue.
+      const t = aqui();
+      if (edicion && Math.abs(t - ultimaPos) > 1) alMover();
+      ultimaPos = t;
       mover();
     },
   };
