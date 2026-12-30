@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyectero, de Keynonia</title>
+<meta name="description" content="Proyecta letras, Biblia, fondos y cámaras en el culto, con el mismo repertorio de Keynonia.">
+<link rel="icon" type="image/png" href="icono.png?v=1">
+<meta property="og:title" content="Proyectero, de Keynonia">
+<meta property="og:description" content="Proyecta letras, Biblia, fondos y cámaras en el culto, con el mismo repertorio de Keynonia.">
+<meta property="og:image" content="https://www.keynonia.com/proyectero/icono.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;background:#0a0a0c;color:#fff;line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
+a{color:inherit}
+nav{padding:18px 24px;font-weight:700}nav a{text-decoration:none}
+main{flex:1;width:100%;max-width:640px;margin:0 auto;padding:32px 24px 72px;text-align:center}
+.icono{width:128px;height:128px;margin-bottom:20px}
+h1{font-size:clamp(2.6rem,9vw,4rem);font-weight:800;letter-spacing:-.04em;line-height:1.05;margin-bottom:16px}
+.que{font-size:1.15rem;color:#ffffffb8;margin-bottom:32px}
+.boton{display:inline-block;background:#0071e3;color:#fff;text-decoration:none;font-weight:700;font-size:1.1rem;padding:16px 34px;border-radius:999px}
+.boton:hover{background:#0077ed}.boton:focus-visible{outline:3px solid #6fb1ff;outline-offset:3px}
+.boton:not([href]){background:#33343a;color:#ffffffa0}
+.dato{margin-top:12px;font-size:.92rem;color:#ffffff99}
+section{margin-top:56px;text-align:left;background:#ffffff0d;border-radius:20px;padding:26px 28px}
+h2{font-size:1.2rem;margin-bottom:12px}
+ol{padding-left:22px}li{margin:8px 0;color:#ffffffd0}li b{color:#fff}
+section p{margin-top:14px;color:#ffffffb0;font-size:.95rem}
+footer{padding:24px;text-align:center;color:#ffffff80;font-size:.85rem}
+</style>
+</head>
+<body>
+<nav><a href="https://www.keynonia.com/">Keynonia</a></nav>
+<main>
+<img class="icono" src="icono.png?v=1" alt="">
+<h1>Proyectero</h1>
+<p class="que">Letras, Biblia, fondos y cámaras en las pantallas del culto, con el mismo repertorio de Keynonia.</p>
+<a class="boton" id="bajar">Descargar para Windows</a>
+<p class="dato" id="dato">Windows 10 y 11, de 64 bits</p>
+<section>
+<h2>Cómo instalarlo</h2>
+<ol>
+<li>Abre el archivo que se descargó.</li>
+<li>Si Windows avisa que no conoce al editor, toca <b>Más información</b> y luego <b>Ejecutar de todas formas</b>. Hazlo solo si lo descargaste desde esta página.</li>
+<li>Entra con la misma cuenta que usas en Keynonia.</li>
+</ol>
+<p>Cuando haya una versión nueva, el programa te avisa arriba y la instalas con un botón.</p>
+</section>
+</main>
+<footer>© Keynonia · <a href="https://www.keynonia.com/privacy.html">Privacidad</a></footer>
+<script>
+fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(d => {
+  if (!/^\d+\.\d+\.\d+$/.test(d.version)) throw 0;
+  document.getElementById('bajar').href = 'https://github.com/keynonia/keynonia-web/releases/download/proyectero-v' + d.version + '/Proyectero-Setup-' + d.version + '.exe';
+  document.getElementById('dato').textContent = 'Versión ' + d.version + ' · ' + Math.round(d.peso / 1e6) + ' MB · Windows 10 y 11, de 64 bits';
+}).catch(() => { document.getElementById('dato').textContent = 'No se pudo preparar la descarga. Recarga la página en un momento.'; });
+</script>
+</body>
+</html>
