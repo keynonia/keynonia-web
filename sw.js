@@ -1,4 +1,4 @@
-// sw.js — Service Worker de Keynonia (versión web / app.html)
+// sw.js — Service Worker de Cantacorde (versión web / app.html, ecosistema Keynonia)
 // Solo se encarga de recibir notificaciones push y abrir/enfocar la app al hacer clic.
 // No cachea nada (aditivo, no cambia el comportamiento de carga normal de la app).
 
@@ -15,14 +15,14 @@ self.addEventListener('push', function (event) {
   try {
     datos = event.data ? event.data.json() : {}
   } catch (e) {
-    datos = { title: 'Keynonia', body: event.data ? event.data.text() : '' }
+    datos = { title: 'Cantacorde', body: event.data ? event.data.text() : '' }
   }
 
-  var titulo = datos.title || 'Keynonia'
+  var titulo = datos.title || 'Cantacorde'
   var opciones = {
     body: datos.body || '',
-    icon: datos.icon || 'https://keynonia.com/icons/icon-192.png',
-    badge: datos.badge || 'https://keynonia.com/icons/icon-192.png',
+    icon: datos.icon || 'https://keynonia.com/cantacorde-icon-192.png',
+    badge: datos.badge || 'https://keynonia.com/cantacorde-icon-192.png',
     data: { url: datos.url || 'https://keynonia.com/app.html' },
     tag: datos.tag || 'keynonia-notif',
     renotify: !!datos.tag
