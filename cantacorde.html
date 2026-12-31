@@ -3735,7 +3735,7 @@ window.kxComenzarPro = async function() {
   var info = null
   try { var r = await supabase.rpc('org_plan_info', { p_org: o.id }); info = r.data } catch (e) {}
   if (info && info.exenta) { showToast('Tu cuenta no necesita un plan de pago.'); return }
-  if (info && info.prueba_usada) { iniciarSuscripcion('36723486083944b8bd60a7eb31699e56', 'Suscribirse — $2.000 / mes'); return }
+  if (info && info.prueba_usada) { iniciarSuscripcion('36723486083944b8bd60a7eb31699e56', 'Suscribirse — $4.000 / mes'); return }
   if (!(await kxConfirmarPlan('¿Activar el plan Pro?', '¿Deseas suscribirte al plan Pro durante <b>3 meses gratis, sin registrar tarjeta</b>?<br><br>Recuerda que <b>al 4.º mes tendrás que registrar tu tarjeta</b> para seguir con el Pro. Si pasas al plan Básico, <b>perderás la opción de seguir con la prueba gratuita</b>.', 'Aceptar y activar'))) return
   var r2 = await supabase.rpc('activar_prueba_pro', { p_org: o.id })
   if (r2.error) { if (/PRUEBA_YA_USADA/.test(r2.error.message)) { showToast('Tu cuenta ya usó los 3 meses gratis.', '#e74c3c'); _kxPlanInfoOrg = null; actualizarPanelSuscripcion(); return } showToast('No se pudo activar: ' + r2.error.message, '#e74c3c'); return }
@@ -3765,7 +3765,7 @@ window.kxConfirmarPlan = function(titulo, html, okTxt) {
 window.kxVolverBasico = async function() {
   var o = (orgs || []).find(function(x){ return x.activa })
   if (!o) return
-  if (!(await kxConfirmarPlan('¿Pasar al plan Básico?', 'Si pasas al plan Básico <b>perderás los 3 meses gratis</b> que te quedan. Si más adelante vuelves al Pro, <b>tendrás que pagar el valor mensual ($2.000 CLP)</b>: la prueba gratuita no se repite.', 'Sí, pasar a Básico'))) return
+  if (!(await kxConfirmarPlan('¿Pasar al plan Básico?', 'Si pasas al plan Básico <b>perderás los 3 meses gratis</b> que te quedan. Si más adelante vuelves al Pro, <b>tendrás que pagar el valor mensual ($4.000 CLP)</b>: la prueba gratuita no se repite.', 'Sí, pasar a Básico'))) return
   var r = await supabase.rpc('cancelar_prueba_pro', { p_org: o.id })
   if (r.error) { showToast('No se pudo cambiar: ' + r.error.message, '#e74c3c'); return }
   showToast('✓ Ahora estás en el plan Básico. No se cobrará nada.')
@@ -3916,8 +3916,8 @@ function actualizarPanelSuscripcion() {
           (I.prueba_activa && hasta ? '<div style="font-size:.68rem;color:var(--text2);text-align:center;margin-top:4px">Prueba gratis hasta el ' + hasta + '</div>' : '')) +
         (!_kxSubPersonal && I.prueba_activa ? kxPagoNota() : '')
     } else {
-      var etiqueta = (p === 'mes') ? (I.prueba_usada ? 'Suscribirse — $2.000 / mes' : 'Comenzar gratis — 3 meses') : 'Suscribirse — $23.000 / año'
-      var fn = (p === 'mes') ? 'kxComenzarPro()' : 'iniciarSuscripcion(\'e783875699b54b08a1179084a576171e\',\'Suscribirse — $23.000 / año\')'
+      var etiqueta = (p === 'mes') ? (I.prueba_usada ? 'Suscribirse — $4.000 / mes' : 'Comenzar gratis — 3 meses') : 'Suscribirse — $46.000 / año'
+      var fn = (p === 'mes') ? 'kxComenzarPro()' : 'iniciarSuscripcion(\'e783875699b54b08a1179084a576171e\',\'Suscribirse — $46.000 / año\')'
       accion = '<button class="plan-btn plan-btn-primary" onclick="' + fn + '">' + etiqueta + '</button>' + (p === 'mes' ? kxPagoNota() : soporteBtn())
     }
     var cabecera
@@ -3931,10 +3931,10 @@ function actualizarPanelSuscripcion() {
           '<div style="font-size:.82rem;font-weight:700;margin-top:2px">SIN REGISTRAR TARJETA</div>' +
         '</div>' +
         '<div class="plan-price" style="font-size:2.3rem;text-align:center">$0</div>' +
-        '<div style="font-size:.78rem;color:var(--text2);text-align:center;margin-top:-4px">Desde el mes 4: <strong style="color:var(--text)">$2.000 CLP</strong> al mes' + kxLocalSpan(2000, '/mes') + '</div>'
+        '<div style="font-size:.78rem;color:var(--text2);text-align:center;margin-top:-4px">Desde el mes 4: <strong style="color:var(--text)">$4.000 CLP</strong> al mes' + kxLocalSpan(4000, '/mes') + '</div>'
     } else {
       cabecera =
-        '<div class="plan-price">$23.000 <span class="plan-price-sub">CLP / año</span></div>' +
+        '<div class="plan-price">$46.000 <span class="plan-price-sub">CLP / año</span></div>' +
         '<div style="font-size:.72rem;color:var(--text2);margin-top:2px">Equivale a $1.917 al mes' + kxLocalSpan(23000, '/año') + '</div>'
     }
     var pro =
