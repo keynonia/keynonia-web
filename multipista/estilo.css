@@ -1567,3 +1567,12 @@ body.movil.slides #slBarra .tecla { min-height: 32px; padding: 2px 10px; }
 body.movil.slides #slVolver { min-height: 40px; }
 .control #bProyectero { opacity: .35; }
 html:has(body.slides), body.slides { height: 100dvh; min-height: 0; overflow: hidden; }   /* también en ventanas angostas: se desliza solo la lista */
+
+/* La franja de versión nueva: arriba de todo, a lo ancho. Mismos colores que la del Proyectero. */
+#franjaVersion { flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; position: relative; min-height: 44px; margin: -8px calc(-1 * clamp(8px, 1.2vw, 18px)) 0; padding: 5px 14px; background: #2468cf; color: #fff; }
+#franjaVersion.falla { background: #6b4a16; }
+#franjaVersion button { min-height: 34px; padding: 4px 16px; border: 0; border-radius: 9px; background: #fff; color: #174a96; font-weight: 700; cursor: pointer; }
+#franjaVersion.falla button:not(.luego) { color: #6b4a16; }
+#franjaVersion button.luego { background: none; color: #fff; font-weight: 600; }
+#franjaVersion button.luego:hover { background: #ffffff24; }
+#franjaVersion i { position: absolute; left: 0; bottom: 0; height: 3px; background: #fff; transition: width .25s; }

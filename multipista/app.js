@@ -31,6 +31,7 @@ import { crearSeleccion } from './seleccion.js';
 import { grupoDe, nombreVisible } from './grupos.js';
 import { COLOR_CANAL, colorPista, ordenarPistas } from './colores.js';
 import { crearCandado, aplicarCandado } from './candado.js';
+import { crearVersionNueva } from './version-nueva.js';
 import { hayAsio, asioGuardada, listarAsio, ponerAsio, quitarAsio, alCaerAsio, salidasElegidas, guardarSalidas, activasEn } from './asio.js';
 import { delNombre } from './tonalidad.js';
 import { colorDe, plano } from './colores.js';
@@ -3427,6 +3428,12 @@ setInterval(pintarInfoVersion, 3000);
 $('#copiarRegistro').onclick = async () => {
   try { await navigator.clipboard.writeText(`${nombrePrograma()} · ${$('#infoVersion').textContent}\n${registroEnTexto()}`); aviso('Registro copiado', 3000); } catch { aviso('No se pudo copiar', 3000); }
 };
+// El aviso de versión nueva del programa de Windows. En la web y en el celular no existe: ahí se actualiza sola.
+crearVersionNueva({
+  puente: window.escritorioActualizar, franja: $('#franjaVersion'), boton: $('#buscarVersion'), aviso,
+  sonando: () => motor.sonando || pad.activa() !== null,
+  impide: () => (subiendo ? 'Espera a que termine de subir la canción' : abriendoRep || subiendoRep ? 'Espera a que termine de cargar el repertorio' : borrador() || slides?.editando() ? 'Primero guarda lo que estás editando' : ''),
+});
 document.body.append($('#menuAjustes'));   // fuera del encabezado, para que nada lo recorte
 function pintarSw(boton, activo) {
   boton.classList.toggle('active', !!activo);
