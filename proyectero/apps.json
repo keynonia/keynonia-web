@@ -1,3 +1,4 @@
 {
-  "control": { "codigo": 2, "version": "0.1.1", "url": "https://github.com/keynonia/keynonia-web/releases/download/proyectero-android-v0.1.1/Proyectero-0.1.1.apk" }
+  "control": { "codigo": 2, "version": "0.1.1", "url": "https://github.com/keynonia/keynonia-web/releases/download/proyectero-android-v0.1.1/Proyectero-0.1.1.apk" },
+  "cam": { "codigo": 5, "version": "0.1.4", "url": "https://github.com/keynonia/keynonia-web/releases/download/proyectero-cam-v0.1.4/Proyectero-Cam-0.1.4.apk" }
 }
