@@ -28,7 +28,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --bg:#1e1f23;--bg2:#1a1d24;--bg3:#13151a;--border:#2a2d35;
+  --bg:#060607;--bg2:#0a0a0c;--bg3:#000000;--border:#2a2d35;
   --accent:#FF4E6B;--accent2:#E6395A;--text:#e8eaed;--text2:#9aa0a6;
   --nav-h:64px;--header-h:54px;--ic:#ffffff;
 }
@@ -2357,7 +2357,7 @@ async function cargarPerfil() {
     var nombreSug = ((currentUser.user_metadata && (currentUser.user_metadata.nombre || currentUser.user_metadata.full_name)) || '').split(' ')[0]
     if (document.getElementById('onb-org-nombre')) return   // ya visible: no borrar lo que el usuario escribió
     var _onb = document.getElementById('kx-onboarding')
-    if (!_onb) { _onb = document.createElement('div'); _onb.id = 'kx-onboarding'; _onb.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#1e1f23);color:var(--text,#fff);overflow:auto;font-family:Poppins,sans-serif'; document.body.appendChild(_onb) }
+    if (!_onb) { _onb = document.createElement('div'); _onb.id = 'kx-onboarding'; _onb.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#060607);color:var(--text,#fff);overflow:auto;font-family:Poppins,sans-serif'; document.body.appendChild(_onb) }
     var _spx = document.getElementById('kn-splash'); if (_spx) _spx.remove()
     _onb.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;padding:32px;text-align:center;gap:14px;max-width:440px;margin:0 auto;box-sizing:border-box">' +
       '<h2 style="margin:0;font-size:1.35rem">¡Bienvenido' + (nombreSug ? ', ' + nombreSug.replace(/[<>&"]/g, '') : '') + '!</h2>' +
@@ -2386,7 +2386,7 @@ function kxMostrarInvitaciones() {
   var ov = document.getElementById('kx-onboarding')
   var _clave = _kxInvPend.map(function(i){ return i.id }).join(',')
   if (ov && ov.dataset.inv === _clave) return
-  if (!ov) { ov = document.createElement('div'); ov.id = 'kx-onboarding'; ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#1e1f23);color:var(--text,#fff);overflow:auto;font-family:Poppins,sans-serif'; document.body.appendChild(ov) }
+  if (!ov) { ov = document.createElement('div'); ov.id = 'kx-onboarding'; ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#060607);color:var(--text,#fff);overflow:auto;font-family:Poppins,sans-serif'; document.body.appendChild(ov) }
   ov.dataset.inv = _clave
   var sp = document.getElementById('kn-splash'); if (sp) sp.remove()
   if (!_kxInvLog) { _kxInvLog = true; kxLog('invitacion_vista', null, { n: _kxInvPend.length }) }
@@ -4250,9 +4250,9 @@ window.cerrarSesion = async function() {
 window.toggleTema = function() {
   temaOscuro = !temaOscuro
   const r = document.documentElement
-  r.style.setProperty('--bg', temaOscuro ? '#1e1f23' : '#f0f0f0')
-  r.style.setProperty('--bg2', temaOscuro ? '#1a1d24' : '#ffffff')
-  r.style.setProperty('--bg3', temaOscuro ? '#13151a' : '#e2e2e2')
+  r.style.setProperty('--bg', temaOscuro ? '#060607' : '#f0f0f0')
+  r.style.setProperty('--bg2', temaOscuro ? '#0a0a0c' : '#ffffff')
+  r.style.setProperty('--bg3', temaOscuro ? '#000000' : '#e2e2e2')
   r.style.setProperty('--text', temaOscuro ? '#e8eaed' : '#111')
   r.style.setProperty('--text2', temaOscuro ? '#9aa0a6' : '#555')
   r.style.setProperty('--border', temaOscuro ? '#2a2d35' : '#ccc')
@@ -12791,7 +12791,7 @@ aplicarNavegacionPendiente()
     <div class="clock-body">
       <div class="clock-face">
         <svg id="clock-svg" viewBox="0 0 200 200">
-          <circle cx="100" cy="100" r="96" fill="#13151a" stroke="#2a2d35" stroke-width="2"/>
+          <circle cx="100" cy="100" r="96" fill="#000000" stroke="#2a2d35" stroke-width="2"/>
           <text x="100" y="24" text-anchor="middle" fill="#9aa0a6" font-size="13" font-family="Poppins">12</text>
           <text x="176" y="105" text-anchor="middle" fill="#9aa0a6" font-size="13" font-family="Poppins">3</text>
           <text x="100" y="186" text-anchor="middle" fill="#9aa0a6" font-size="13" font-family="Poppins">6</text>
