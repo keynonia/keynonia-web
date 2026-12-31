@@ -1,0 +1,14 @@
+.lamina { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: 6px; }
+.fondoL, .textoL { position: absolute; inset: 0; }
+.fondoL img, .fondoL video { width: 100%; height: 100%; display: block; }
+.textoL { inset: 4%; display: flex; align-items: center; justify-content: center; }
+.letraL { width: 100%; text-align: center; color: #fff; font: 700 10px/1.2 Tahoma, sans-serif; text-shadow: 0 0 .06em #000, 0 0 .06em #000, .04em .05em .08em #000; overflow-wrap: break-word; }
+.letraL p { margin: 0; }
+.letraL > p { overflow-wrap: break-word; }
+.numL { vertical-align: super; }
+.refL { margin-top: .3em !important; }
+.refL:first-child { margin: 0 0 .3em !important; }
+.parteL { margin-bottom: .4em !important; opacity: .85; }
+.diceCam { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 8px; text-align: center; font: 600 13px/1.35 system-ui, sans-serif; color: #d6d7db; } .diceCam[hidden] { display: none; }
+.dibujoL { display: grid; place-items: center; background: #2b2c30; color: #a9abb2; } .dibujoL .icono { width: 34%; height: 60%; stroke-width: 1.2; }
+.textoL.biblia .versosL p { text-wrap: balance; }

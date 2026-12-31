@@ -1,0 +1,36 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; color: #fff; font: 700 5vh/1.2 Tahoma, sans-serif; }
+[hidden] { display: none !important; }
+#marco { position: fixed; inset: 0; overflow: hidden; }
+#marco > div { position: absolute; } :where(#marco > div) { position: absolute; inset: 0; }
+/* Canal alfa: lo que lleva letra sale blanco y el resto negro, para que la mesa de video recorte. */
+.alfa #fondos, .alfa #camara { display: none; } .alfa #textos, .alfa #parte, .alfa #sigue, .alfa #reloj, .alfa #cuenta, .alfa #logo, .alfa #guarderia, .alfa #mensaje { filter: brightness(0) invert(1); }
+.sinCamara #camara { background: linear-gradient(#5d6470, #2c3038); }
+#camara video { width: 100%; height: 100%; object-fit: cover; display: block; }
+#logo, #tapa { background: #000; z-index: 8; } #tapa { z-index: 10; } .fuera { opacity: 0; }
+.musicos #textos { inset: 13vh 0; }
+.musicos.conSigue #textos { bottom: 27vh; }
+#parte { inset: 2.5vh auto auto 50%; translate: -50%; padding: .5vh 3vh; border-radius: 1.2vh; background: var(--franja, #333); color: var(--tinta, #fff); white-space: nowrap; }
+#sigue { inset: auto 0 0; height: 25vh; padding: 2vh 4vw; box-sizing: border-box; border-top: 2px solid #ffffff40; color: #ffe14d; text-align: center; font-size: 5.4vh; overflow: hidden; }
+#sigue small { display: block; color: #b9bcc4; }
+#sigue small { font-size: .56em; }
+#sigue p { margin: .4vh 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#reloj, #cuenta { inset: auto; z-index: 3; padding: 1.2vh 2vh; font-size: 7vh; line-height: 1; font-variant-numeric: tabular-nums; }
+#cuenta { color: #8df08d; } #cuenta.pasado { color: #ff5a52; }
+.arriba { top: 1.5vh !important; } .abajo { bottom: 1.5vh !important; } .izquierda { left: 1.5vw !important; } .derecha { right: 1.5vw !important; }
+/* Alertas: sobre todo, menos sobre Negro */
+#guarderia, #mensaje { z-index: 9; line-height: 1.2; }
+#guarderia { inset: auto; display: flex; gap: .6em; padding: .15em .6em; border-radius: .2em; font-variant-numeric: tabular-nums; }
+#mensaje { inset: auto 0; height: 1.6em; overflow: hidden; }
+#mensaje p { position: absolute; left: 0; margin: 0; white-space: nowrap; line-height: 1.6em; will-change: transform; }
+#mensaje.arriba { top: 0 !important; } #mensaje.abajo { bottom: 0 !important; }
+.musicos #textos { bottom: calc(13vh + var(--sube, 0vh)); }
+.musicos.conSigue #textos { bottom: calc(27vh + var(--sube, 0vh)); }
+.musicos #sigue { bottom: var(--sube, 0vh); }
+/* Fondo detrás de la letra: el mismo fondo de la salida principal, a pantalla completa, y una máscara que deja ver solo la zona de la letra. */
+@property --a { syntax: '<length>'; inherits: true; initial-value: 0px; } @property --b { syntax: '<length>'; inherits: true; initial-value: 0px; } @property --cx { syntax: '<length>'; inherits: true; initial-value: 0px; } @property --cy { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --ra { syntax: '<length>'; inherits: true; initial-value: 1px; } @property --rb { syntax: '<length>'; inherits: true; initial-value: 1px; } @property --k { syntax: '<percentage>'; inherits: true; initial-value: 99%; }
+#banda { --s: 0px; --t: 0ms; transition: --a var(--t) ease, --b var(--t) ease, --cx var(--t) ease, --cy var(--t) ease, --ra var(--t) ease, --rb var(--t) ease, --k var(--t) ease; }
+#banda > div { position: absolute; inset: 0; } .alfa #banda { filter: brightness(0) invert(1); }
+#banda.franja { mask-image: linear-gradient(transparent calc(var(--a) - var(--s)), #0004 calc(var(--a) - var(--s) * .7), #000c calc(var(--a) - var(--s) * .3), #000 var(--a), #000 var(--b), #000c calc(var(--b) + var(--s) * .3), #0004 calc(var(--b) + var(--s) * .7), transparent calc(var(--b) + var(--s))); }
+#banda.ovalo { mask-image: radial-gradient(ellipse var(--ra) var(--rb) at var(--cx) var(--cy), #000 var(--k), transparent 100%); }
+#banda.arco { mask-image: radial-gradient(ellipse var(--ra) var(--rb) at var(--cx) var(--cy), #000 var(--k), transparent 100%), linear-gradient(transparent calc(var(--a) - var(--s) / 2), #000 var(--a), #000 var(--b), transparent calc(var(--b) + var(--s) / 2)); mask-composite: intersect; }

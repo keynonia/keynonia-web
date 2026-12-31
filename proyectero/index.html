@@ -1,37 +1,26 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Proyectero, de Keynonia</title>
-<meta name="description" content="Proyecta letras, Biblia, fondos y cámaras en el culto, con el mismo repertorio de Keynonia.">
-<link rel="icon" type="image/png" href="icono.png?v=1">
-<meta property="og:title" content="Proyectero, de Keynonia">
-<meta property="og:description" content="Proyecta letras, Biblia, fondos y cámaras en el culto, con el mismo repertorio de Keynonia.">
-<meta property="og:image" content="https://www.keynonia.com/proyectero/icono.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;background:#0a0a0c;color:#fff;line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
-a{color:inherit}
-nav{padding:18px 24px;font-weight:700}nav a{text-decoration:none}
-main{flex:1;width:100%;max-width:640px;margin:0 auto;padding:32px 24px 72px;text-align:center}
-.icono{width:128px;height:128px;margin-bottom:20px}
-h1{font-size:clamp(2.6rem,9vw,4rem);font-weight:800;letter-spacing:-.04em;line-height:1.05;margin-bottom:16px}
-.que{font-size:1.15rem;color:#ffffffb8;margin-bottom:32px}
-.dato{margin-top:12px;font-size:.92rem;color:#ffffff99}
-footer{padding:24px;text-align:center;color:#ffffff80;font-size:.85rem}
-</style>
-</head>
-<body>
-<nav><a href="https://www.keynonia.com/">Keynonia</a></nav>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Proyectero</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://awjkpafyrcblglnvmkyp.supabase.co wss://awjkpafyrcblglnvmkyp.supabase.co https://www.googleapis.com https://*.googleusercontent.com; img-src 'self' data: blob: https://awjkpafyrcblglnvmkyp.supabase.co; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<link rel="stylesheet" href="pantalla/ventanitas.css?v=e8d72c8250"><link rel="stylesheet" href="salida/lienzo.css?v=e8d72c8250"><link rel="stylesheet" href="pantalla/pantalla.css?v=e8d72c8250"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="icono.png?v=e8d72c8250"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="web/web.css?v=e8d72c8250"></head><body class="web">
+<div id="huincha" role="status" hidden></div>
+<header>
+  <button class="tecla" data-menu="lista" data-icono="lista">Lista</button><button class="tecla" id="bGuardar" data-icono="guardar">Guardar</button>
+  <button class="tecla" id="bControl" disabled title="Manejar el proyectero desde el celular" data-icono="control">Control</button><button class="tecla" id="bOpciones" data-icono="opciones">Configuraciones</button><button class="tecla" id="bCam" data-icono="cam">Proyectero Cam</button><button class="tecla" id="bRevisiones" data-icono="editar" hidden>Revisiones</button><i></i>
+  <button class="tecla vivo" id="bVivo" data-icono="vivo">En vivo</button><button class="tecla" id="bAlertas" data-icono="alertas">Alertas</button>
+  <button class="tecla" data-tapa="logo" data-icono="logo">Logo</button><button class="tecla" data-tapa="negro" data-icono="negro">Negro</button><button class="tecla" data-tapa="limpiar" data-icono="limpiar">Limpiar</button><button class="tecla" id="bDetras" data-icono="detras">Fondo letra</button>
+  <button class="tecla" data-menu="pantalla" id="bPantalla" data-icono="pantalla">Pantalla</button>
+</header>
 <main>
-<img class="icono" src="icono.png?v=1" alt="">
-<h1>Proyectero</h1>
-<p class="que">Letras, Biblia, fondos y cámaras en las pantallas del culto, con el mismo repertorio de Keynonia.</p>
-<p class="dato">Muy pronto</p>
+  <section id="cLista"><h2><span id="tLista">Lista del culto</span></h2><div class="rollo" id="lista"></div></section>
+  <section id="cPrevia"><h2><span>Vista previa</span><b id="tPrevia"></b><button class="accion" id="bAgrupar" title="Cuántos slides se ven a la vez" hidden data-icono="repartir">Agrupar</button><button class="accion" id="bEditar" hidden data-icono="editar">Editar</button><button class="accion" id="bVista" title="Cambiar la vista previa" data-icono="vista">Vista</button></h2><div class="rollo laminas" id="previa"></div></section>
+  <section id="cVivo"><h2><span>En vivo</span><b id="tVivo"></b><button class="accion" id="bVistaVivo" title="Cambiar la vista de En vivo" data-icono="vista">Vista</button></h2><div class="rollo laminas" id="vivo"></div>
+    <div class="monitor"><div id="monitor"></div><div class="paso"><button class="tecla" data-paso="anterior" aria-label="Diapositiva anterior">‹</button><span id="nVivo"></span><span id="autoV" hidden></span><button class="tecla" id="bPausa" hidden>Pausa</button><button class="tecla" data-paso="siguiente" aria-label="Diapositiva siguiente">›</button></div></div></section>
 </main>
-<footer>© Keynonia · <a href="https://www.keynonia.com/privacy.html">Privacidad</a></footer>
-</body>
-</html>
+<section id="biblioteca">
+  <nav role="tablist"><button class="pestana" data-tab="canciones" data-icono="canciones">Canciones</button><button class="pestana" data-tab="biblia" data-icono="biblia">Biblia</button><button class="pestana" data-tab="medios" data-icono="medios">Multimedia</button><button class="pestana" data-tab="presentaciones" data-icono="presentaciones">Presentaciones</button><button class="pestana" data-tab="temas" data-icono="temas">Temas</button>
+    <button class="tecla" id="bNueva" data-icono="mas">Crear canción</button><input id="busca" type="search" autocomplete="off" spellcheck="false"><span id="cuenta"></span></nav>
+  <div class="columnas"><div class="rollo columna" id="fuentes" role="listbox" aria-label="De dónde"></div><div class="rollo columna" id="libros" role="listbox" aria-label="Libros" hidden></div><div class="rollo columna" id="capitulos" role="listbox" aria-label="Capítulos" hidden></div><div class="rollo" id="resultados" tabindex="0"></div></div>
+</section>
+<form id="editor" autocomplete="off" hidden></form>
+<dialog id="opciones" class="panel conPie"></dialog><dialog id="camara" class="panel conPie"></dialog><dialog id="unFondo"></dialog><dialog id="presenta" class="panel conPie"></dialog><dialog id="revisiones" class="panel"></dialog>
+<div id="aviso" role="status" hidden></div>
+<script src="web/programa.js?v=e8d72c8250"></script><script src="pantalla/iconos.js?v=e8d72c8250"></script><script src="datos/etiquetas.js?v=e8d72c8250"></script><script src="salida/lienzo.js?v=e8d72c8250"></script><script src="salida/celular.js?v=e8d72c8250"></script><script src="pantalla/qrcode.js?v=e8d72c8250"></script><script src="salida/camara.js?v=e8d72c8250"></script><script src="pantalla/rueda.js?v=e8d72c8250"></script><script src="datos/pasajes.js?v=e8d72c8250"></script><script src="datos/letra.js?v=e8d72c8250"></script><script src="datos/partes.js?v=e8d72c8250"></script><script src="pantalla/comun.js?v=e8d72c8250"></script><script src="pantalla/app.js?v=e8d72c8250"></script><script src="pantalla/keynonia.js?v=e8d72c8250"></script><script src="pantalla/editor.js?v=e8d72c8250"></script><script src="pantalla/camaras.js?v=e8d72c8250"></script><script src="pantalla/fondos.js?v=e8d72c8250"></script><script src="pantalla/presentaciones.js?v=e8d72c8250"></script><script src="pantalla/biblias.js?v=e8d72c8250"></script><script src="pantalla/crear.js?v=e8d72c8250"></script><script src="pantalla/revisiones.js?v=e8d72c8250"></script><script src="pantalla/opciones.js?v=e8d72c8250"></script><script src="pantalla/alertas.js?v=e8d72c8250"></script><script src="mando/notas.js?v=e8d72c8250"></script><script src="pantalla/midi.js?v=e8d72c8250"></script><script src="pantalla/medidas.js?v=e8d72c8250"></script><script src="pantalla/atajos.js?v=e8d72c8250"></script><script src="pantalla/actualizar.js?v=e8d72c8250"></script><script src="pantalla/control.js?v=e8d72c8250"></script></body></html>

@@ -1,0 +1,1 @@
+const r = new Map(); onmessage = ({ data: [q, id, ms] }) => { if (q === 'saca') { clearTimeout(r.get(id)); r.delete(id); } else r.set(id, q === 'cada' ? setInterval(() => postMessage(id), ms) : setTimeout(() => { r.delete(id); postMessage(id); }, ms)); };
