@@ -2,7 +2,7 @@
   "name": "Cantacorde",
   "short_name": "Cantacorde",
   "description": "Cantacorde — herramienta para líderes de alabanza, parte del ecosistema Keynonia",
-  "start_url": "/app.html",
+  "start_url": "/cantacorde.html",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
