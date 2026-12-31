@@ -29,7 +29,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#1e1f23;--bg2:#1a1d24;--bg3:#13151a;--border:#2a2d35;
-  --accent:#2B6EFF;--accent2:#1C53E6;--text:#e8eaed;--text2:#9aa0a6;
+  --accent:#FF4E6B;--accent2:#E6395A;--text:#e8eaed;--text2:#9aa0a6;
   --nav-h:64px;--header-h:54px;--ic:#ffffff;
 }
 body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100svh;height:100dvh;overflow:hidden;padding-top:env(safe-area-inset-top,0px)}
@@ -320,7 +320,7 @@ body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);dis
 .kx-an-cols{flex-wrap:nowrap}
 .kx-an-tools{display:flex;gap:8px;margin-bottom:12px}
 .kx-an-t{flex:1;height:46px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:none;background:var(--bg3);color:var(--text);cursor:pointer;padding:0}
-.kx-an-t.on{background:#2563eb;color:#fff}
+.kx-an-t.on{background:#FF4E6B;color:#fff}
 .kx-an-aa{font-weight:700;font-size:1.05rem;letter-spacing:-.02em}
 .kx-an-cols{justify-content:space-between;margin-bottom:14px}
 .kx-an-cols .kx-an-col{width:32px;height:32px}
@@ -1082,7 +1082,7 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
 .ens-modorow .ens-foco-btn.sube .tri{color:#1DB89A}
 .ens-modorow .ens-foco-btn.baja .tri{color:#E74C3C}
 .ens-modorow.inactivo .ens-foco-btn{opacity:.55}
-.afin-card{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));box-sizing:border-box;bottom:calc(100% + 10px);z-index:60;display:flex;align-items:center;gap:12px;background:#0a0b0d;border:2px solid #2563eb;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.6);color:#e74c3c;transition:border-color .15s,color .15s}
+.afin-card{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));box-sizing:border-box;bottom:calc(100% + 10px);z-index:60;display:flex;align-items:center;gap:12px;background:#0a0b0d;border:2px solid #FF4E6B;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.6);color:#e74c3c;transition:border-color .15s,color .15s}
 .afin-card.ok{border-color:#2ecc71;color:#2ecc71}
 .afin-card.mudo{color:#6b7078}
 .afin-note{display:flex;align-items:flex-start;min-width:58px;font-weight:700;line-height:.9}
@@ -1178,12 +1178,12 @@ button,.nav-btn,.song-item,.album-card,.artist-card,.lib-tab,.hgrid-item,.panel-
   .ens-aumdis-circ.sube{border-color:#1DB89A;color:#1DB89A}
   .ens-aumdis-circ.baja{border-color:#E74C3C;color:#E74C3C}
 
-  .instr-panel{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));bottom:calc(100% + 10px);z-index:60;background:#16181C;border:2px solid #2563eb;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .instr-panel{position:absolute;left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 20px));bottom:calc(100% + 10px);z-index:60;background:#16181C;border:2px solid #FF4E6B;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
   .instr-sel{width:100%;background:#1E2128;color:var(--text);border:1px solid #2B2F36;border-radius:10px;padding:9px 10px;font-size:14px}
   .instr-sel.disabled{opacity:.4}
   .instr-estado{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text2)}
   .instr-error{font-size:12.5px;color:#E07A5F}
-  .instr-spin{width:13px;height:13px;border-radius:50%;border:2px solid #2B6EFF;border-top-color:transparent;animation:instr-spin .7s linear infinite;flex:0 0 auto}
+  .instr-spin{width:13px;height:13px;border-radius:50%;border:2px solid #FF4E6B;border-top-color:transparent;animation:instr-spin .7s linear infinite;flex:0 0 auto}
   @keyframes instr-spin{to{transform:rotate(360deg)}}
 }
 </style>
@@ -12797,8 +12797,8 @@ aplicarNavegacionPendiente()
           <text x="100" y="186" text-anchor="middle" fill="#9aa0a6" font-size="13" font-family="Poppins">6</text>
           <text x="24" y="105" text-anchor="middle" fill="#9aa0a6" font-size="13" font-family="Poppins">9</text>
           <line id="hand-hour" x1="100" y1="100" x2="100" y2="45" stroke="#e8eaed" stroke-width="4" stroke-linecap="round"/>
-          <line id="hand-min" x1="100" y1="100" x2="100" y2="28" stroke="#2B6EFF" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="100" cy="100" r="5" fill="#2B6EFF"/>
+          <line id="hand-min" x1="100" y1="100" x2="100" y2="28" stroke="#FF4E6B" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="5" fill="#FF4E6B"/>
           <circle cx="100" cy="100" r="96" fill="transparent" id="clock-touch"/>
         </svg>
       </div>
@@ -13379,7 +13379,7 @@ iniciarTour = function() { try { verificarTerminos() } catch(e) {} };
 #nov-ft{padding:8px 18px 16px;display:flex;flex-direction:column;gap:8px}
 #nov-nav{display:flex;gap:8px}
 #nov-nav button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--border,#2b2f36);background:var(--bg3,#2a2d34);color:var(--text,#fff);font-family:inherit;font-weight:700;font-size:.88rem;cursor:pointer}
-#nov-nav button.pri{background:#2563eb;border-color:#2563eb;color:#fff}
+#nov-nav button.pri{background:#FF4E6B;border-color:#FF4E6B;color:#fff}
 #nov-nav button[disabled]{visibility:hidden}
 #nov-nomas{padding:11px;border-radius:12px;border:1px solid var(--border,#2b2f36);background:transparent;color:var(--text,#fff);font-family:inherit;font-weight:600;font-size:.8rem;cursor:pointer}
 #nov-nomas[disabled]{opacity:.38;cursor:not-allowed}
